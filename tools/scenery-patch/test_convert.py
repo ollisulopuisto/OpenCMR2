@@ -384,6 +384,43 @@ class SolidCrownTests(unittest.TestCase):
         self.assertEqual(outer_open, [],
                          'outer crown shell is open (hollow): %d boundary edges at the outer radius' % len(outer_open))
 
+    def test_shell_normals_follow_face_winding(self):
+        import numpy as np
+
+        root = self.base
+        source = root / 'source.dds'
+        source.write_bytes(self.raw)
+        old_root = patcher.root
+        try:
+            patcher.root = root
+            for adaptive in (False, True):
+                rel = Path(f'tree-{adaptive}')
+                patcher.tree({'path': source, 'texture': 'tre_md1.dds'}, rel,
+                             adaptive=adaptive)
+                positions, normals = [], []
+                counts = {'crown': 0, 'core': 0}
+                material = None
+                for line in (root / rel / 'tree.obj').read_text().splitlines():
+                    tag, *values = line.split()
+                    if tag == 'v':
+                        positions.append(np.array(values, dtype=float))
+                    elif tag == 'vn':
+                        normals.append(np.array(values, dtype=float))
+                    elif tag == 'usemtl':
+                        material = values[0]
+                    elif tag == 'f' and material in counts:
+                        refs = [[int(k) - 1 for k in ref.split('/')] for ref in values]
+                        a, b, c = (positions[v] for v, _, _ in refs)
+                        expected = np.cross(b - a, c - a)
+                        expected /= max(np.linalg.norm(expected), 1e-12)
+                        for _, _, n in refs:
+                            np.testing.assert_allclose(normals[n], expected, atol=3e-6, rtol=0)
+                        counts[material] += 1
+                self.assertGreater(counts['crown'], 0)
+                self.assertEqual(counts['crown'], counts['core'])
+        finally:
+            patcher.root = old_root
+
     def test_inner_core_shades_darker_by_texture(self):
         # The renderer disables lighting for scenery packs (SceneryPack.cpp State: SetLighting FALSE),
         # so reversed normals cannot darken the core; the depth cue must come from darker texels.
