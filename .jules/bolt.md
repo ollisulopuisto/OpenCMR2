@@ -1,5 +1,16 @@
 # Bolt's Performance Journal
 
+## 2026-12-12 - Batch crown-shell face normals
+
+One NumPy batch replaces a cross product and norm dispatch per triangle in
+`tools/scenery-patch/convert.py`. On Linux with NumPy 2.2.6, median elapsed
+conversion time for pairs of 32, 64, 128 and 256 px synthetic tree cards fell
+from 80/162/313/439 ms to 60/117/234/351 ms (20–28% less time over eight paired
+samples per size). All 64 generated files matched byte for byte. The test
+checks inner and outer normals against each face's winding in both shell modes.
+This measures fresh generation only, not game FPS; the converter source hash
+changes the preparation cache key, so the first prepare rebuilds the pack.
+
 ## 2026-11-11 - Single-pass sweep and direct row pointers in Measure
 **Learning:** In `Measure` (`src/render/outline_font.cpp`), characterizing glyph cell metrics across font fitting and texture generation was executing two separate passes over cell pixels: a row-major sweep for ink mass, centre, and row bounds, followed by a column-major sweep across columns and rows to find column maximum coverages for `ink.width`. Each cell pixel visit invoked `bm.At` with 2D bounds checking and address multiplication `(size_t)y * width + x`. Consolidating both passes into a single row-major sweep by maintaining column maximums in a stack-allocated buffer (`float stack_cols[256]` with heap fallback for larger cells) and accessing rows directly via pointer arithmetic for interior cells eliminates the second column-major sweep and per-pixel address arithmetic. This yields an observed ~60-65% speedup (244 ms → 97 ms per 10k passes of 8 glyph cells) with 100% bit-exact equivalence across all ink metrics.
 **Action:** When gathering row-wise and column-wise statistics over a 2D raster cell, merge the passes into a single row-major traversal using a small stack-allocated column buffer, and use direct row pointers for interior cells to eliminate redundant bounds checks and memory passes.

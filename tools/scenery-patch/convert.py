@@ -88,9 +88,12 @@ def tree(a,rel,adaptive=False,stem=True):
  for j in range(len(rows)-1):
   for k in range(RING-1):
    aa=inner0+j*RING+k;bb=aa+RING;triangles.extend([(aa,bb,aa+1),(aa+1,bb,bb+1)])
+ # Compute face normals in one NumPy batch rather than dispatching once per face.
+ points=np.array(verts)[:,:3][triangles]
+ normals=np.cross(points[:,1]-points[:,0],points[:,2]-points[:,0])
+ normals/=np.maximum(np.linalg.norm(normals,axis=1),1e-12)[:,None]
  out=[];faces=[]
- for fi,f in enumerate(triangles):
-  q=np.array([verts[i][:3] for i in f]);nm=np.cross(q[1]-q[0],q[2]-q[0]);nm/=max(np.linalg.norm(nm),1e-12)
+ for fi,(f,nm) in enumerate(zip(triangles,normals)):
   faces.append(('crown' if fi<outer_tris else 'core',len(out)+1))
   for idx in f:
    x,y,z,sy,lo,hi=verts[idx];theta=(idx%RING)/(RING-1)
