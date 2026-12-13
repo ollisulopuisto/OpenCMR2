@@ -1,5 +1,15 @@
 # Bolt's Performance Journal
 
+## 2026-12-13 - Replay damage-reset properties (regression coverage)
+
+The description of OpenCMR2 #392 records the replay opening with the race's
+end-state windshield damage. The fixed regression stays in place; four
+repeatable seeds add 512 end-of-race states and check reset idempotence and
+preservation of all performance scale and wheel-drag slots. The old and new
+tests both reject clearing flags without damage values. Only the new test
+rejects clipping a nonzero scale or wheel-drag slot during reset. No game code
+changed; this measures added test coverage, not runtime performance.
+
 ## 2026-12-12 - Batch crown-shell face normals
 
 One NumPy batch replaces a cross product and norm dispatch per triangle in
