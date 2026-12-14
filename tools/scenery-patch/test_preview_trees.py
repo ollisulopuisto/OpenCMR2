@@ -60,6 +60,24 @@ class PreviewTreesTests(unittest.TestCase):
             trunk = ((top[:, :, 0] > 70) & (top[:, :, 1] < 80) & (top[:, :, 2] < 70)).sum()
             self.assertGreater(trunk, 50)                       # trunk pixels drawn
 
+    def test_render_preserves_alpha_depth_and_equal_depth_order(self):
+        xy = [(-1, 0), (1, 0), (0, 1)]
+        verts = np.array([(x, y, z) for z in (0, 1, 1, 2) for x, y in xy])
+        uvs = np.zeros((12, 2))
+        tris = [([0, 1, 2], 'back'), ([3, 4, 5], 'front'),
+                ([6, 7, 8], 'tied'), ([9, 10, 11], 'transparent'),
+                ([0, 0, 0], 'back'), ([0, 1, 2], 'missing')]
+        colors = {'back': (255, 0, 0, 255), 'front': (0, 255, 0, 128),
+                  'tied': (0, 0, 255, 255), 'transparent': (255, 255, 0, 127)}
+        textures = {k: (np.array([[v]], dtype=np.uint8), 1, 1)
+                    for k, v in colors.items()}
+        y, x = 235, m.VIEW_W // 2
+        np.testing.assert_array_equal(m.render(verts, uvs, tris, textures, 0)[y, x],
+                                      colors['front'][:3])
+        tris[1], tris[2] = tris[2], tris[1]
+        np.testing.assert_array_equal(m.render(verts, uvs, tris, textures, 0)[y, x],
+                                      colors['tied'][:3])
+
     def test_undecodable_candidate_is_reported_not_fatal(self):
         with tempfile.TemporaryDirectory() as tmp:
             z = Path(tmp) / 'export.zip'; out = Path(tmp) / 'sheet.png'
