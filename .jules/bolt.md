@@ -1,5 +1,13 @@
 # Bolt's Performance Journal
 
+## 2026-12-14 - Use 32-bit scratch for mip filtering
+
+Weighted premultiplied pixel sums are bounded by 260102, so use signed
+32-bit scratch arrays without changing rounding or coverage counts. Paired
+opaque/cutout mip generation took 4.64/12.26/44.63/169.31 ms before and
+3.69/9.30/32.54/117.21 ms after at 64/128/256/512 px. All bytes matched.
+
+
 ## 2026-12-14 - Score mip alpha thresholds with cumulative counts
 
 A rounded cutoff candidate covers its bucket and all larger alphas, so

@@ -14,7 +14,9 @@ def half(a):
  return (a[y[:,None],x]+a[y[:,None],np.minimum(x+1,w-1)]+a[np.minimum(y+1,h-1)[:,None],x]+a[np.minimum(y+1,h-1)[:,None],np.minimum(x+1,w-1)]+2)//4
 
 def levels(image,repeat=(False,False)):
- src=np.array(image.convert('RGBA'),dtype=np.int64);h,w,_=src.shape
+ # Premultiplied channels max at 255*255; interpolation and mip sums
+ # max at 4*255*255+2 before rounding. Keep pixel math in signed 32 bits.
+ src=np.array(image.convert('RGBA'),dtype=np.int32);h,w,_=src.shape
  # Premultiply without division so alpha association loses no source bits.
  p=src.copy();p[:,:,:3]*=p[:,:,3:4]
  def axis(a,axis):
@@ -23,7 +25,7 @@ def levels(image,repeat=(False,False)):
   else:lo=np.maximum(0,lo);hi=np.minimum(n-1,hi)
   # Pixel-centre mapping: odd output samples lie 1/4 after source centre,
   # even ones 1/4 before it. Endpoints clamp to the same source sample.
-  weight=np.where(i%2,1,3);shape=[1]*a.ndim;shape[axis]=n*2;weight=weight.reshape(shape)
+  weight=np.where(i%2,1,3).astype(np.int32);shape=[1]*a.ndim;shape[axis]=n*2;weight=weight.reshape(shape)
   return (np.take(a,lo,axis=axis)*(4-weight)+np.take(a,hi,axis=axis)*weight+2)//4
  target=int(np.count_nonzero(src[:,:,3]>=128));pixels=w*h
  a=axis(axis(p,1),0);out=[]
