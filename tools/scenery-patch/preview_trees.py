@@ -64,20 +64,32 @@ def render(verts, uvs, tris, textures, angle_deg):
     img[VIEW_H - VIEW_H // 6 :] = (70, 60, 50)
     zb = np.full((VIEW_H, VIEW_W), -1e18)
     yy, xx = np.mgrid[0:VIEW_H, 0:VIEW_W]
-    for idx, mat in tris:
-        tex = textures.get(mat)
-        if tex is None: continue
-        ta, tw, thh = tex
-        p = np.stack([sx[idx], sy[idx]], 1)
-        d = rz[idx]
-        t = uvs[idx].copy(); t[:, 1] = 1 - t[:, 1]
-        x0 = max(int(p[:, 0].min()) - 1, 0); x1 = min(int(p[:, 0].max()) + 2, VIEW_W)
-        y0 = max(int(p[:, 1].min()) - 1, 0); y1 = min(int(p[:, 1].max()) + 2, VIEW_H)
-        if x0 >= x1 or y0 >= y1: continue
-        a = p[1] - p[0]; b = p[2] - p[0]
-        den = a[0] * b[1] - a[1] * b[0]
-        if abs(den) < 1e-9: continue
-        gx = xx[y0:y1, x0:x1] - p[0][0]; gy = yy[y0:y1, x0:x1] - p[0][1]
+    # Batch setup for finite converter-generated meshes. Keep raster writes in
+    # face order so the first opaque face still wins a depth tie.
+    visible = [(idx, tex) for idx, mat in tris if (tex := textures.get(mat)) is not None]
+    if not visible:
+        return img
+    indices, texs = zip(*visible)
+    indices = np.asarray(indices)
+    p = np.stack((sx[indices], sy[indices]), axis=-1)
+    depths = rz[indices]
+    texcoords = uvs[indices]
+    texcoords[:, :, 1] = 1 - texcoords[:, :, 1]
+    lows = np.maximum(p.min(axis=1).astype(int) - 1, 0)
+    highs = np.minimum(p.max(axis=1).astype(int) + 2, [VIEW_W, VIEW_H])
+    aa = p[:, 1] - p[:, 0]
+    bb = p[:, 2] - p[:, 0]
+    dens = aa[:, 0] * bb[:, 1] - aa[:, 1] * bb[:, 0]
+    visible_ids = np.flatnonzero(np.all(lows < highs, axis=1) & (np.abs(dens) >= 1e-9))
+    for i in visible_ids:
+        ta, tw, thh = texs[i]
+        d = depths[i]
+        t = texcoords[i]
+        x0, y0 = lows[i]
+        x1, y1 = highs[i]
+        a, b, den = aa[i], bb[i], dens[i]
+        px0, py0 = p[i, 0]
+        gx = xx[y0:y1, x0:x1] - px0; gy = yy[y0:y1, x0:x1] - py0
         w1 = (gx * b[1] - gy * b[0]) / den
         w2 = (a[0] * gy - a[1] * gx) / den
         w0 = 1 - w1 - w2
