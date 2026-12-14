@@ -1,5 +1,13 @@
 # Bolt's Performance Journal
 
+## 2026-12-14 - Batch triangle setup in the offline tree preview
+
+Batch the per-face screen bounds, UV flip and edge setup, but rasterize in
+original face order. Full preview generation on two synthetic trees at four
+angles took 411.4 to 353.5 ms median (10/10 paired wins). The sheets matched
+byte for byte; the parity test checks alpha 127/128 and equal-depth face order.
+This changes preview generation only, not gameplay or FPS.
+
 ## 2026-12-13 - Replay damage-reset properties (regression coverage)
 
 The description of OpenCMR2 #392 records the replay opening with the race's
