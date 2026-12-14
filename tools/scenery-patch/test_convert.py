@@ -181,6 +181,16 @@ class Tests(unittest.TestCase):
         shutil.rmtree(self.output);self.run_patch('--tree-geometry','crossed')
         self.assertEqual(before,{str(p.relative_to(self.output)):p.read_bytes() for p in self.output.rglob('*') if p.is_file()})
 
+    def test_atlas_projection_matches_nearest_silhouette_with_earliest_ties(self):
+        # Sparse silhouettes can skip several rows; also cover the single-row
+        # scale, odd spacing, ties, and extrapolation at both ends.
+        for ys in ((4,), (2, 4, 9, 10, 20), (0, 3, 7, 18, 21)):
+            rows = [(y, 0, 1) for y in ys]
+            height = (ys[-1] + 5) * 4
+            expected = [min(range(len(ys)), key=lambda k: abs(ys[k] - iy / 4))
+                        for iy in range(height)]
+            self.assertEqual(list(patcher.atlas_silhouette_indices(rows, height)), expected)
+
     def test_tree_generation_is_deterministic(self):
         self.run_patch();before={str(p.relative_to(self.output)):p.read_bytes() for p in self.output.rglob('*') if p.is_file()}
         shutil.rmtree(self.output);self.run_patch()

@@ -1,5 +1,13 @@
 # Bolt's Performance Journal
 
+## 2026-12-14 - Reuse horizontal crown atlas projections
+
+Walk the ordered silhouette rows once and redo the horizontal texture
+indices only when the nearest row changes. Four synthetic card sizes
+converted in 4.2–8.4% less time and all 64 generated files matched byte for
+byte. The midpoint reference checks require the earlier row on ties. This
+speeds fresh conversion, not the game; the script hash changes the cache key.
+
 ## 2026-12-14 - Batch triangle setup in the offline tree preview
 
 Batch the per-face screen bounds, UV flip and edge setup, but rasterize in
