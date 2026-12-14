@@ -28,6 +28,14 @@ def is_sparse(alpha):
  if len(cols)<2 or len(ys)<2:return True
  return crown.sum()/((cols.max()-cols.min()+1)*(ys.max()-ys.min()+1))<.50
 
+def atlas_silhouette_indices(rows, height):
+ # In quarter-pixel units, only advance after the midpoint: ties keep the earlier row.
+ silhouette_y=[row[0]*4 for row in rows]
+ ri=0
+ for iy in range(height):
+  while ri+1<len(rows) and 2*iy>silhouette_y[ri]+silhouette_y[ri+1]:ri+=1
+  yield ri
+
 class NoStemData(ValueError):
  pass
 
@@ -120,10 +128,15 @@ def tree(a,rel,adaptive=False,stem=True):
  ts=np.arange(aw)/aw*math.tau;co=np.cos(ts);si=np.sin(ts)
  # Smooth, symmetric source image projection for front/back and side.
  wx=np.abs(si)**4;wz=np.abs(co)**4;den=np.maximum(wx+wz,1e-8)
- for iy in range(ah):
-  sy=iy/4;ri=min(range(len(rows)),key=lambda k:abs(rows[k][0]-sy));_,lo,hi=rows[ri];cx=((lo+hi)/2-w/2)/h;r=(hi-lo)/h/2
-  xx=cx+r*co;zz=r*si
-  u0=np.clip((.5+xx*h/w)*ww,0,ww-1).astype(int);u1=np.clip((.5+zz*h/w)*ww,0,ww-1).astype(int);yy=min(hh-1,round(sy*hh/h));ca=color[yy,u0];cb=color[yy,u1]
+ # Consecutive atlas rows often share the same horizontal projection.
+ projected=-1
+ for iy,ri in enumerate(atlas_silhouette_indices(rows,ah)):
+  if ri!=projected:
+   projected=ri
+   _,lo,hi=rows[ri];cx=((lo+hi)/2-w/2)/h;r=(hi-lo)/h/2
+   xx=cx+r*co;zz=r*si
+   u0=np.clip((.5+xx*h/w)*ww,0,ww-1).astype(int);u1=np.clip((.5+zz*h/w)*ww,0,ww-1).astype(int)
+  yy=min(hh-1,round(iy/4*hh/h));ca=color[yy,u0];cb=color[yy,u1]
   alpha=(ca[:,3]*wx+cb[:,3]*wz)/den;prem=(ca[:,:3]*ca[:,3,None]*wx[:,None]+cb[:,:3]*cb[:,3,None]*wz[:,None])/den[:,None];rgb=prem/np.maximum(alpha[:,None],1e-6)
   atlas[iy,:,:3]=np.clip(rgb*255,0,255).astype('uint8');atlas[iy,:,3]=np.clip(alpha*255,0,255).astype('uint8')
  Image.fromarray(atlas).save(p/'crown.tga')
