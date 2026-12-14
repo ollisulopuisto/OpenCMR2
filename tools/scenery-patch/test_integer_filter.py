@@ -31,4 +31,11 @@ class Tests(unittest.TestCase):
    with self.subTest(repeat=repeat):
     output=b''.join(mip.tobytes() for mip in levels(im,repeat))
     self.assertEqual(hashlib.sha256(output).hexdigest(),expected)
+ def test_max_premultiplied_channels_survive_interpolation_and_mips(self):
+  # Interpolation can round alpha separately, but an opaque saturated
+  # source must stay saturated through sums that exceed 16 bits.
+  im=Image.new('RGBA',(3,5),(255,0,255,255))
+  for repeat in ((False,False),(True,True)):
+   for mip in levels(im,repeat):
+    self.assertEqual(mip.tobytes(),bytes((255,0,255,255))*(mip.width*mip.height))
 if __name__=='__main__':unittest.main()
