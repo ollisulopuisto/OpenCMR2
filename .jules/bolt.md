@@ -1,5 +1,14 @@
 # Bolt's Performance Journal
 
+## 2026-12-14 - Score mip alpha thresholds with cumulative counts
+
+A rounded cutoff candidate covers its bucket and all larger alphas, so
+one suffix sum replaces a histogram scan per candidate. Keep the exact
+rational rounding and tie rules. Synthetic binary-alpha cutout chains at
+64/128/256 px took 11.352/21.586/43.095 ms before and
+2.812/7.297/22.579 ms after, with identical bytes. The separate parity
+test covers mixed alpha, odd dimensions and all four address modes.
+
 ## 2026-12-14 - Reuse horizontal crown atlas projections
 
 Walk the ordered silhouette rows once and redo the horizontal texture

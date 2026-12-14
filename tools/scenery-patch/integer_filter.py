@@ -6,7 +6,6 @@ All round-to-nearest ties round up. Explicit clamp/repeat addressing is supporte
 from PIL import Image
 import numpy as np
 from fractions import Fraction
-from collections import Counter
 
 def half(a):
  h,w,_=a.shape
@@ -32,10 +31,15 @@ def levels(image,repeat=(False,False)):
   rgba=np.empty(a.shape,dtype=np.uint8);alpha=a[:,:,3];rgba[:,:,3]=np.clip(alpha,0,255)
   den=np.maximum(1,alpha[:,:,None]);rgb=(a[:,:,:3]+den//2)//den;rgb=np.where(alpha[:,:,None]>0,rgb,0);rgba[:,:,:3]=np.clip(rgb,0,255)
   if out and target!=pixels:
-   hist=Counter(int(v)for v in alpha.flat);wanted=(target*alpha.size*2+pixels)//(pixels*2)
-   scales={Fraction(1)}|{Fraction(255,2*v)for v in hist if v}
+   hist=np.bincount(alpha.ravel(),minlength=256)
+   wanted=(target*alpha.size*2+pixels)//(pixels*2)
+   # Each candidate makes one populated alpha the first covered bucket.
+   # A suffix sum scores it without rescanning the histogram.
+   remaining=np.cumsum(hist[::-1])[::-1]
+   candidates=[(Fraction(1),int(remaining[128]))]
+   candidates.extend((Fraction(255,2*v),int(remaining[v])) for v in range(1,256) if hist[v])
+   scale,_=min(candidates,key=lambda item:(abs(item[1]-wanted),abs(item[0]-1),item[0]))
    def rounded(v,s):return min(255,(v*s.numerator*2+s.denominator)//(2*s.denominator))
-   scale=min(scales,key=lambda s:(abs(sum(c for v,c in hist.items()if rounded(v,s)>=128)-wanted),abs(s-1),s))
    lut=np.array([rounded(v,scale)for v in range(256)],dtype=np.uint8);rgba[:,:,3]=lut[alpha]
   out.append(Image.fromarray(rgba))
   if a.shape[:2]==(1,1):return out
