@@ -38,4 +38,16 @@ class Tests(unittest.TestCase):
   for repeat in ((False,False),(True,True)):
    for mip in levels(im,repeat):
     self.assertEqual(mip.tobytes(),bytes((255,0,255,255))*(mip.width*mip.height))
+ def test_opaque_and_nearly_opaque_mip_bytes(self):
+  for alpha,repeat,expected in (
+   (255,(False,False),'7165b8acc8b16405d5cf00b5324dfc401b7bede7745c0278f846863b00d66d0b'),
+   (255,(True,True),'e3107b0ca5e1863184c5caadc3ab3b430fb12795652e2db2ae38362f2c9c9b58'),
+   (254,(False,False),'a7d883d8f085bf8723b5db87ad91baa6951cdb22fa16f63408bff72cc80e8718'),
+   (254,(True,True),'ec402bc9ade3990e61a9a2fa75c5d4db733e90a9c4aea8fc25b5ec06c196d73c'),
+  ):
+   with self.subTest(alpha=alpha,repeat=repeat):
+    im=Image.new('RGBA',(9,5))
+    im.putdata([(i*29%256,i*47%256,i*83%256,255 if i else alpha) for i in range(45)])
+    output=b''.join(mip.tobytes() for mip in levels(im,repeat))
+    self.assertEqual(hashlib.sha256(output).hexdigest(),expected)
 if __name__=='__main__':unittest.main()

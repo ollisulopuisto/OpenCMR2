@@ -1,5 +1,14 @@
 # Bolt's Performance Journal
 
+## 2026-12-15 - Skip filtering constant opaque alpha
+
+When every source alpha is 255, filter the three premultiplied color channels
+with unchanged rounding and restore constant alpha at output. Opaque mip-chain
+medians at 64/128/256/512 px went from 1.412/4.813/18.027/65.887 ms to
+0.737/2.321/8.920/33.730 ms. All bytes matched; a fixture with one alpha 254
+pixel guards against applying the fast path to nearly opaque images.
+
+
 ## 2026-12-14 - Use 32-bit scratch for mip filtering
 
 Weighted premultiplied pixel sums are bounded by 260102, so use signed
