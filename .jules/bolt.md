@@ -1,5 +1,14 @@
 # Bolt's Performance Journal
 
+## 2026-12-15 - Downsample mips with strided taps
+
+Use four strided views instead of allocating advanced-index gathers. Keep the
+trailing odd pixel drop, singleton-axis duplication, and exact rounding.
+The isolated 1024 px downsample chain took 11.984 to 5.619 ms; paired full
+opaque and cutout chains saw smaller gains. Output bytes matched, and the
+scalar reference covers every 1–9 px width and height with 3 and 4 channels.
+
+
 ## 2026-12-15 - Skip filtering constant opaque alpha
 
 When every source alpha is 255, filter the three premultiplied color channels
