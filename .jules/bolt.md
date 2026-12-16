@@ -1,5 +1,20 @@
 # Bolt's Performance Journal
 
+## 2026-12-16 - Skip discarded shell meshes for crossed trees
+
+Crossed trees keep the same validation and trunk construction, but skip the
+shell and cap faces that would be discarded before writing the final mesh.
+Synthetic broadleaf/conifer pairs took 97.58/192.73/237.25 to 7.33/12.84/38.86
+ms at 64/128/256 px, comparing with the texture-only improvement in #411.
+Files, no-stem fallback and the generated preview matched byte for byte.
+
+## 2026-12-16 - Skip discarded shell textures in crossed-tree conversion
+
+Crossed trees still use the same canopy validation and stem mesh, but no longer
+bake three textures that the crossed output discards. Synthetic broadleaf and
+conifer pairs at 64/128/256 px took 134.96/267.98/370.56 ms before and
+92.43/186.73/206.82 ms after. All files and the synthetic preview matched.
+
 ## 2026-12-15 - Downsample mips with strided taps
 
 Use four strided views instead of allocating advanced-index gathers. Keep the
