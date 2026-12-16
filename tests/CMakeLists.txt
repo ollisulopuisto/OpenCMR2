@@ -808,6 +808,7 @@ add_test(NAME corner_camera_roll COMMAND corner_camera_roll_test)
 
 if(Python3_Interpreter_FOUND)
  add_test(NAME asset_upgrade_wiring COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/asset_upgrade_wiring.py)
+ add_test(NAME package_release_checksum COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/package_release_checksum.py)
 endif()
 
 add_executable(strip_hedge_test strip_hedge.cpp)

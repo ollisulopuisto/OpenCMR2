@@ -11,6 +11,14 @@ byte. The red test detects the old grid allocation; a scalar oracle checks
 clipping, transparency, and frame bytes at several gains.
 
 
+## 2026-12-16 - Hash release archives in bounded chunks
+
+Reading the completed ZIP all at once for its SHA-256 added an archive-sized
+allocation. With a 64 MiB synthetic executable, median peak packaging RSS
+fell from 81,976 to 18,340 KiB across three process pairs. The ZIP and checksum
+sidecar matched byte for byte. Both archive formats have a red-first test;
+this changes no release contents or workflow and does not publish a release.
+
 ## 2026-12-16 - Skip discarded shell meshes for crossed trees
 
 Crossed trees keep the same validation and trunk construction, but skip the
