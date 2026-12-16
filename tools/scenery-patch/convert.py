@@ -39,7 +39,35 @@ def atlas_silhouette_indices(rows, height):
 class NoStemData(ValueError):
  pass
 
-def tree(a,rel,adaptive=False,stem=True):
+def write_shell_textures(src,a,p,rows,cut,aw,ah):
+ h,w=a.shape[:2]
+ # Original canopy detail only, no generated foliage. The planar cap spans the central
+ # half of the source crown, avoiding the transparent silhouette border and bare stem.
+ Image.fromarray(a[:cut]).crop((w//4,cut//4,3*w//4,3*cut//4)).resize((256,256),Image.Resampling.LANCZOS).save(p/'cap.tga')
+ # Bake a continuous cross-projection atlas, not repeated image stripes.
+ # Adjacent shell faces share exactly the same texture coordinates at seams.
+ color=np.array(src.convert('RGBa').resize((w*4,h*4),Image.Resampling.LANCZOS).convert('RGBA')).astype(float)/255
+ hh,ww=color.shape[:2];atlas=np.zeros((ah,aw,4),np.uint8)
+ ts=np.arange(aw)/aw*math.tau;co=np.cos(ts);si=np.sin(ts)
+ # Smooth, symmetric source image projection for front/back and side.
+ wx=np.abs(si)**4;wz=np.abs(co)**4;den=np.maximum(wx+wz,1e-8)
+ # Consecutive atlas rows often share the same horizontal projection.
+ projected=-1
+ for iy,ri in enumerate(atlas_silhouette_indices(rows,ah)):
+  if ri!=projected:
+   projected=ri
+   _,lo,hi=rows[ri];cx=((lo+hi)/2-w/2)/h;r=(hi-lo)/h/2
+   xx=cx+r*co;zz=r*si
+   u0=np.clip((.5+xx*h/w)*ww,0,ww-1).astype(int);u1=np.clip((.5+zz*h/w)*ww,0,ww-1).astype(int)
+  yy=min(hh-1,round(iy/4*hh/h));ca=color[yy,u0];cb=color[yy,u1]
+  alpha=(ca[:,3]*wx+cb[:,3]*wz)/den;prem=(ca[:,:3]*ca[:,3,None]*wx[:,None]+cb[:,:3]*cb[:,3,None]*wz[:,None])/den[:,None];rgb=prem/np.maximum(alpha[:,None],1e-6)
+  atlas[iy,:,:3]=np.clip(rgb*255,0,255).astype('uint8');atlas[iy,:,3]=np.clip(alpha*255,0,255).astype('uint8')
+ Image.fromarray(atlas).save(p/'crown.tga')
+ # Lighting is off for these meshes, so the inner core's depth cue is baked: same atlas, darker rgb.
+ core=atlas.copy();core[:,:,:3]=np.clip(atlas[:,:,:3].astype(float)*.55,0,255).astype('uint8')
+ Image.fromarray(core).save(p/'core.tga')
+
+def tree(a,rel,adaptive=False,stem=True,*,shell_textures=True):
  name=Path(a['texture']).stem;src=Image.open(a['path']).convert('RGBA');a=np.array(src);h,w=a.shape[:2];p=root/rel;p.mkdir(parents=True,exist_ok=True)
  # Source projection, not circumference repetition. Source alpha is retained.
  crown_bottom=.74 if name.startswith('tre_md') else .88
@@ -118,31 +146,9 @@ def tree(a,rel,adaptive=False,stem=True):
    faces.append(('cap',len(out)+1))
    for x,y,z in corners:
     out.append(((x,y,z),(.5+(x-cx)/(2*r),.5+z/(2*r*.8)),nm))
- # Original canopy detail only, no generated foliage. The planar cap spans the central
- # half of the source crown, avoiding the transparent silhouette border and bare stem.
- Image.fromarray(a[:cut]).crop((w//4,cut//4,3*w//4,3*cut//4)).resize((256,256),Image.Resampling.LANCZOS).save(p/'cap.tga')
- # Bake a continuous cross-projection atlas, not repeated image stripes.
- # Adjacent shell faces share exactly the same texture coordinates at seams.
- color=np.array(src.convert('RGBa').resize((w*4,h*4),Image.Resampling.LANCZOS).convert('RGBA')).astype(float)/255
- hh,ww=color.shape[:2];aw=1024;ah=cut*4;atlas=np.zeros((ah,aw,4),np.uint8)
- ts=np.arange(aw)/aw*math.tau;co=np.cos(ts);si=np.sin(ts)
- # Smooth, symmetric source image projection for front/back and side.
- wx=np.abs(si)**4;wz=np.abs(co)**4;den=np.maximum(wx+wz,1e-8)
- # Consecutive atlas rows often share the same horizontal projection.
- projected=-1
- for iy,ri in enumerate(atlas_silhouette_indices(rows,ah)):
-  if ri!=projected:
-   projected=ri
-   _,lo,hi=rows[ri];cx=((lo+hi)/2-w/2)/h;r=(hi-lo)/h/2
-   xx=cx+r*co;zz=r*si
-   u0=np.clip((.5+xx*h/w)*ww,0,ww-1).astype(int);u1=np.clip((.5+zz*h/w)*ww,0,ww-1).astype(int)
-  yy=min(hh-1,round(iy/4*hh/h));ca=color[yy,u0];cb=color[yy,u1]
-  alpha=(ca[:,3]*wx+cb[:,3]*wz)/den;prem=(ca[:,:3]*ca[:,3,None]*wx[:,None]+cb[:,:3]*cb[:,3,None]*wz[:,None])/den[:,None];rgb=prem/np.maximum(alpha[:,None],1e-6)
-  atlas[iy,:,:3]=np.clip(rgb*255,0,255).astype('uint8');atlas[iy,:,3]=np.clip(alpha*255,0,255).astype('uint8')
- Image.fromarray(atlas).save(p/'crown.tga')
- # Lighting is off for these meshes, so the inner core's depth cue is baked: same atlas, darker rgb.
- core=atlas.copy();core[:,:,:3]=np.clip(atlas[:,:,:3].astype(float)*.55,0,255).astype('uint8')
- Image.fromarray(core).save(p/'core.tga')
+ aw,ah=1024,cut*4
+ if shell_textures:
+  write_shell_textures(src,a,p,rows,cut,aw,ah)
  # Stem diameter measured from source opaque pixels, capped at 6% source width.
  stem_rows=[y for y in (range(min(cut+2,last_row-2),max(cut+3,last_row-1)) if adaptive else range(round(h*.82),round(h*.90))) if y<h] # rows past the image do not exist (canopy to the last row)
  stemwidth=min(w*.06,np.median([np.sum(a[y,:,3]>=220) for y in stem_rows])) if stem_rows else 0
@@ -163,7 +169,7 @@ def tree(a,rel,adaptive=False,stem=True):
 
 def crossed_tree(a,rel,with_stem=True):
  # Explicit opt-in cutout candidate, not a full3Dtree or private restored art.
- asset=tree(a,rel,stem=with_stem);p=root/rel;src=Image.open(a['path']).convert('RGBA');ar=np.array(src);h,w=ar.shape[:2]
+ asset=tree(a,rel,stem=with_stem,shell_textures=False);p=root/rel;src=Image.open(a['path']).convert('RGBA');ar=np.array(src);h,w=ar.shape[:2]
  name=Path(a['texture']).stem;broad=name.startswith('tre_md')
  if broad:
   yy,xx=np.mgrid[:h,:w];ar[(yy>h*.72)&(abs(xx-w/2)<w*.08),3]=0
@@ -201,7 +207,7 @@ def crossed_tree(a,rel,with_stem=True):
  (p/'source-vertices.json').write_text(json.dumps({'schema':'source-uv-per-obj-v-1','source_canvas_wh':[w,h],'vertices':[{'source_uv':[.5+v[0]*h/w,1-v[1]]}for v in points]},indent=2))
  metadata=json.loads((p/'recipe.json').read_text());metadata.update(method='4x premultiplied interpolation, no new detail; fixed source-projection cutouts',crown_pixels=[w*4,h*4],geometry='four fixed intersecting cutout planes, not full3D',triangles=len(faces)+(len(stem) if broad else 0),alpha_changes='broadleaf lower central stem and bottom6% removed from canopy; separate original stem' if broad else 'original source alpha interpolated')
  (p/'recipe.json').write_text(json.dumps(metadata,indent=2)+'\n')
- for shell_only in ('crown.tga','cap.tga','core.tga'): # crossed planes replace the shell; drop its textures
+ for shell_only in ('crown.tga','cap.tga','core.tga'): # A prior shell attempt may have left textures.
   (p/shell_only).unlink(missing_ok=True)
  return asset
 def articulated_spectator(src):
