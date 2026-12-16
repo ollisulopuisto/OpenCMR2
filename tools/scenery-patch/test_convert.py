@@ -3,6 +3,7 @@
 import gzip, hashlib, importlib.util, io, json, shutil, struct, subprocess, sys
 import tempfile, unittest
 from pathlib import Path
+from unittest.mock import patch
 from PIL import Image, ImageDraw
 
 HERE = Path(__file__).parent
@@ -190,6 +191,26 @@ class Tests(unittest.TestCase):
             expected = [min(range(len(ys)), key=lambda k: abs(ys[k] - iy / 4))
                         for iy in range(height)]
             self.assertEqual(list(patcher.atlas_silhouette_indices(rows, height)), expected)
+
+    def test_crossed_tree_does_not_write_shell_only_textures(self):
+        source = self.base / 'source.dds'
+        source.write_bytes(self.raw)
+        original_save = Image.Image.save
+        written = []
+
+        def track_save(image, path, *args, **kwargs):
+            written.append(Path(path).name)
+            return original_save(image, path, *args, **kwargs)
+
+        with patch.object(patcher, 'root', self.output), patch.object(Image.Image, 'save', track_save):
+            for texture in ('tre_md1.dds', 'tre_fir2.dds'):
+                with self.subTest(texture=texture):
+                    written.clear()
+                    patcher.crossed_tree({'path': source, 'texture': texture}, Path(texture))
+                    self.assertEqual(written, ['trunk.tga', 'crossed.tga'])
+            written.clear()
+            patcher.tree({'path': source, 'texture': 'tre_md1.dds'}, Path('shell'))
+            self.assertCountEqual(written, ['trunk.tga', 'cap.tga', 'crown.tga', 'core.tga'])
 
     def test_tree_generation_is_deterministic(self):
         self.run_patch();before={str(p.relative_to(self.output)):p.read_bytes() for p in self.output.rglob('*') if p.is_file()}
