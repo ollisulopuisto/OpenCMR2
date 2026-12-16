@@ -212,6 +212,18 @@ class Tests(unittest.TestCase):
             patcher.tree({'path': source, 'texture': 'tre_md1.dds'}, Path('shell'))
             self.assertCountEqual(written, ['trunk.tga', 'cap.tga', 'crown.tga', 'core.tga'])
 
+    def test_crossed_tree_skips_shell_face_normals(self):
+        source = self.base / 'source.dds'
+        source.write_bytes(self.raw)
+        with patch.object(patcher, 'root', self.output):
+            for texture in ('tre_md1.dds', 'tre_fir2.dds'):
+                with self.subTest(texture=texture), patch.object(patcher.np, 'cross', wraps=patcher.np.cross) as cross:
+                    patcher.crossed_tree({'path': source, 'texture': texture}, Path(texture))
+                    cross.assert_not_called()
+            with patch.object(patcher.np, 'cross', wraps=patcher.np.cross) as cross:
+                patcher.tree({'path': source, 'texture': 'tre_md1.dds'}, Path('shell'))
+                cross.assert_called()
+
     def test_tree_generation_is_deterministic(self):
         self.run_patch();before={str(p.relative_to(self.output)):p.read_bytes() for p in self.output.rglob('*') if p.is_file()}
         shutil.rmtree(self.output);self.run_patch()
