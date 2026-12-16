@@ -67,36 +67,7 @@ def write_shell_textures(src,a,p,rows,cut,aw,ah):
  core=atlas.copy();core[:,:,:3]=np.clip(atlas[:,:,:3].astype(float)*.55,0,255).astype('uint8')
  Image.fromarray(core).save(p/'core.tga')
 
-def tree(a,rel,adaptive=False,stem=True,*,shell_textures=True):
- name=Path(a['texture']).stem;src=Image.open(a['path']).convert('RGBA');a=np.array(src);h,w=a.shape[:2];p=root/rel;p.mkdir(parents=True,exist_ok=True)
- # Source projection, not circumference repetition. Source alpha is retained.
- crown_bottom=.74 if name.startswith('tre_md') else .88
- last_row=round(h*.94)
- if adaptive:crown_bottom,last_row=crown_profile(a[:,:,3])
- cut=round(h*crown_bottom)
- # Opaque stem-only texels; no nearest-fill transparency or ground colors.
- bark=[]
- bark_rows=range(min(cut+2,last_row-2),max(cut+3,last_row-1)) if adaptive else range(round(h*.78),round(h*.94))
- for y in bark_rows:
-  if y>=h:break # canopy to the last row: no stem rows exist below it
-  ix=np.where(a[y,:,3]>=220)[0];ix=ix[(ix>w*.3)&(ix<w*.7)]
-  if len(ix)<2:continue
-  center=int(np.median(ix));half=max(1,min(3,len(ix)//4));row=a[y,max(0,center-half):center+half+1];row=row[row[:,3]>=220]
-  if len(row):bark.append(row[np.linspace(0,len(row)-1,16).astype(int)])
- if not bark and stem:raise NoStemData('No opaque stem data '+name)
- # A source with no opaque stem texels and stem=False builds no stem faces; tree.mtl still names trunk.tga, so write a 1x1 fully transparent placeholder (no colour is invented, no face uses it).
- if bark:ba=np.array(bark);ba[:,:,3]=255;Image.fromarray(ba).resize((64,len(ba)*4),Image.Resampling.LANCZOS).save(p/'trunk.tga')
- else:Image.new('RGBA',(1,1),(0,0,0,0)).save(p/'trunk.tga')
- # Alpha outline shapes the shell. Model horizontal extent exactly supplied source W/H.
- rows=[]
- for y in range(0,cut,max(2,h//64)):
-  ix=np.where(a[y,:,3]>=128)[0]
-  if len(ix):rows.append((y,ix.min(),ix.max()+1))
- if len(rows)<2:raise ValueError("Insufficient crown silhouette "+name)
- if adaptive and len(rows)>=5:
-  # Smooth the silhouette so tiered branches become one shell, not a stack of discs; the source alpha still cuts the holes.
-  lo_s=np.convolve(np.pad([r[1] for r in rows],2,mode='edge'),np.ones(5)/5,mode='valid');hi_s=np.convolve(np.pad([r[2] for r in rows],2,mode='edge'),np.ones(5)/5,mode='valid')
-  rows=[(r[0],int(round(l)),int(round(hh))) for r,l,hh in zip(rows,lo_s,hi_s)]
+def build_shell_geometry(rows,w,h,cut):
  extent=w
  RING=17 # vertices per row: 16 segments + 1 seam duplicate; the theta lookup below divides by this
  verts=[]
@@ -146,8 +117,42 @@ def tree(a,rel,adaptive=False,stem=True,*,shell_textures=True):
    faces.append(('cap',len(out)+1))
    for x,y,z in corners:
     out.append(((x,y,z),(.5+(x-cx)/(2*r),.5+z/(2*r*.8)),nm))
+ return out,faces
+
+def tree(a,rel,adaptive=False,stem=True,*,include_shell=True):
+ name=Path(a['texture']).stem;src=Image.open(a['path']).convert('RGBA');a=np.array(src);h,w=a.shape[:2];p=root/rel;p.mkdir(parents=True,exist_ok=True)
+ # Source projection, not circumference repetition. Source alpha is retained.
+ crown_bottom=.74 if name.startswith('tre_md') else .88
+ last_row=round(h*.94)
+ if adaptive:crown_bottom,last_row=crown_profile(a[:,:,3])
+ cut=round(h*crown_bottom)
+ # Opaque stem-only texels; no nearest-fill transparency or ground colors.
+ bark=[]
+ bark_rows=range(min(cut+2,last_row-2),max(cut+3,last_row-1)) if adaptive else range(round(h*.78),round(h*.94))
+ for y in bark_rows:
+  if y>=h:break # canopy to the last row: no stem rows exist below it
+  ix=np.where(a[y,:,3]>=220)[0];ix=ix[(ix>w*.3)&(ix<w*.7)]
+  if len(ix)<2:continue
+  center=int(np.median(ix));half=max(1,min(3,len(ix)//4));row=a[y,max(0,center-half):center+half+1];row=row[row[:,3]>=220]
+  if len(row):bark.append(row[np.linspace(0,len(row)-1,16).astype(int)])
+ if not bark and stem:raise NoStemData('No opaque stem data '+name)
+ # A source with no opaque stem texels and stem=False builds no stem faces; tree.mtl still names trunk.tga, so write a 1x1 fully transparent placeholder (no colour is invented, no face uses it).
+ if bark:ba=np.array(bark);ba[:,:,3]=255;Image.fromarray(ba).resize((64,len(ba)*4),Image.Resampling.LANCZOS).save(p/'trunk.tga')
+ else:Image.new('RGBA',(1,1),(0,0,0,0)).save(p/'trunk.tga')
+ # Alpha outline shapes the shell. Model horizontal extent exactly supplied source W/H.
+ rows=[]
+ for y in range(0,cut,max(2,h//64)):
+  ix=np.where(a[y,:,3]>=128)[0]
+  if len(ix):rows.append((y,ix.min(),ix.max()+1))
+ if len(rows)<2:raise ValueError("Insufficient crown silhouette "+name)
+ if adaptive and len(rows)>=5:
+  # Smooth the silhouette so tiered branches become one shell, not a stack of discs; the source alpha still cuts the holes.
+  lo_s=np.convolve(np.pad([r[1] for r in rows],2,mode='edge'),np.ones(5)/5,mode='valid');hi_s=np.convolve(np.pad([r[2] for r in rows],2,mode='edge'),np.ones(5)/5,mode='valid')
+  rows=[(r[0],int(round(l)),int(round(hh))) for r,l,hh in zip(rows,lo_s,hi_s)]
+ extent=w
+ out,faces=build_shell_geometry(rows,w,h,cut) if include_shell else ([],[])
  aw,ah=1024,cut*4
- if shell_textures:
+ if include_shell:
   write_shell_textures(src,a,p,rows,cut,aw,ah)
  # Stem diameter measured from source opaque pixels, capped at 6% source width.
  stem_rows=[y for y in (range(min(cut+2,last_row-2),max(cut+3,last_row-1)) if adaptive else range(round(h*.82),round(h*.90))) if y<h] # rows past the image do not exist (canopy to the last row)
@@ -169,7 +174,7 @@ def tree(a,rel,adaptive=False,stem=True,*,shell_textures=True):
 
 def crossed_tree(a,rel,with_stem=True):
  # Explicit opt-in cutout candidate, not a full3Dtree or private restored art.
- asset=tree(a,rel,stem=with_stem,shell_textures=False);p=root/rel;src=Image.open(a['path']).convert('RGBA');ar=np.array(src);h,w=ar.shape[:2]
+ asset=tree(a,rel,stem=with_stem,include_shell=False);p=root/rel;src=Image.open(a['path']).convert('RGBA');ar=np.array(src);h,w=ar.shape[:2]
  name=Path(a['texture']).stem;broad=name.startswith('tre_md')
  if broad:
   yy,xx=np.mgrid[:h,:w];ar[(yy>h*.72)&(abs(xx-w/2)<w*.08),3]=0
