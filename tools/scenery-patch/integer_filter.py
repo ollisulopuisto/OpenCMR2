@@ -9,9 +9,11 @@ from fractions import Fraction
 
 def half(a):
  h,w,_=a.shape
- # A one-pixel axis is repeated, preserving constant colour/alpha.
- x=np.minimum(np.arange(max(1,w//2))*2,w-1);y=np.minimum(np.arange(max(1,h//2))*2,h-1)
- return (a[y[:,None],x]+a[y[:,None],np.minimum(x+1,w-1)]+a[np.minimum(y+1,h-1)[:,None],x]+a[np.minimum(y+1,h-1)[:,None],np.minimum(x+1,w-1)]+2)//4
+ # Discard a trailing odd row/column; duplicate the tap on singleton axes.
+ y0=slice(0,max(1,h//2)*2,2);y1=y0 if h==1 else slice(1,h//2*2,2)
+ x0=slice(0,max(1,w//2)*2,2);x1=x0 if w==1 else slice(1,w//2*2,2)
+ return (a[y0,x0]+a[y0,x1]+a[y1,x0]+a[y1,x1]+2)//4
+
 
 def levels(image,repeat=(False,False)):
  # Premultiplied channels max at 255*255; interpolation and mip sums
