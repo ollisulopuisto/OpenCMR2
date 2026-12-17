@@ -1,5 +1,16 @@
 # Bolt's Performance Journal
 
+## 2026-12-17 - Copy spectator sway in row spans
+
+Generic spectator sway and bob offset every pixel in a row identically. Build
+one-dimensional offsets and copy runs of rows with the same shift and lift,
+instead of making per-pixel coordinate grids. Authored animations are unchanged.
+On synthetic inputs at the sizes recorded in the source index (32, 64 and 128
+px), the 12-frame export took 26–53% less time and every TGA matched byte for
+byte. The red test detects the old grid allocation; a scalar oracle checks
+clipping, transparency, and frame bytes at several gains.
+
+
 ## 2026-12-16 - Skip discarded shell meshes for crossed trees
 
 Crossed trees keep the same validation and trunk construction, but skip the

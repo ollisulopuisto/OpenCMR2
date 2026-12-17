@@ -447,14 +447,24 @@ def spectator(a,rel):
   return frames
  src=src.resize((src.width*2,src.height*2),Image.Resampling.NEAREST);ar=np.array(src);h,w=ar.shape[:2]
  # Subtle upper-body sway: original cutout remapped, lower 30% and feet fixed. No invented limbs.
- yy,xx=np.mgrid[:h,:w]
+ # Sway and bob are constant across each row. Copy rectangular spans for
+ # consecutive rows with the same offsets, leaving clipped pixels transparent.
+ y=np.arange(h);envelope=np.clip((.70-y/h)/.70,0,1);weight=envelope**2
  for i in range(12):
-  weight=np.clip((.70-yy/h)/.70,0,1)**2;dx=np.rint(math.sin(i*math.tau/12)*max(1,w*.009)*ANIM_GAIN*weight).astype(int);sx=xx-dx;ok=(sx>=0)&(sx<w)
-  sy=yy
+  dx=np.rint(math.sin(i*math.tau/12)*max(1,w*.009)*ANIM_GAIN*weight).astype(int)
+  lift=np.zeros_like(y)
   if ANIM_GAIN>1.0:
-   # Above gain 1 the sway-only people also bob: the upper body rises and settles twice per loop (lower 30 percent and feet stay put), so a pure shear is not the only motion.
-   lift=np.rint(abs(math.sin(i*math.tau/12*2))*h*.012*(ANIM_GAIN-1.0)*np.clip((.70-yy/h)/.70,0,1)).astype(int);sy=yy+lift;ok&=(sy<h)
-  out=np.zeros_like(ar);out[ok]=ar[sy[ok],sx[ok]];path=p/f'frame-{i:02}.tga';Image.fromarray(out).save(path,compression=None);frames.append(str(rel/path.name))
+   # Above gain 1 the sway-only people also bob; the lower 30 percent and feet stay put.
+   lift=np.rint(abs(math.sin(i*math.tau/12*2))*h*.012*(ANIM_GAIN-1.0)*envelope).astype(int)
+  ends=np.flatnonzero((dx[1:]!=dx[:-1])|(lift[1:]!=lift[:-1]))+1
+  out=np.zeros_like(ar);start=0
+  for stop in (*ends,h):
+   shift=int(dx[start]);up=int(lift[start]);bottom=min(stop,h-up)
+   left=max(0,shift);right=min(w,w+shift)
+   if bottom>start and right>left:
+    out[start:bottom,left:right]=ar[start+up:bottom+up,left-shift:right-shift]
+   start=stop
+  path=p/f'frame-{i:02}.tga';Image.fromarray(out).save(path,compression=None);frames.append(str(rel/path.name))
  return frames
 
 def read_archive(path, name, index):
