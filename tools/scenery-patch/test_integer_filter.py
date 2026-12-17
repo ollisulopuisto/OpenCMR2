@@ -1,7 +1,8 @@
 import unittest,hashlib
 from random import Random
 from PIL import Image
-from integer_filter import levels
+import numpy as np
+from integer_filter import half,levels
 class Tests(unittest.TestCase):
  def test_constant_and_sizes(self):
   for size in [(1,1),(1,8),(8,1),(4,8)]:
@@ -50,4 +51,17 @@ class Tests(unittest.TestCase):
     im.putdata([(i*29%256,i*47%256,i*83%256,255 if i else alpha) for i in range(45)])
     output=b''.join(mip.tobytes() for mip in levels(im,repeat))
     self.assertEqual(hashlib.sha256(output).hexdigest(),expected)
+ def test_half_matches_scalar_taps_for_odd_and_singleton_axes(self):
+  rng=np.random.default_rng(17)
+  for h in range(1,10):
+   for w in range(1,10):
+    for channels in (3,4):
+     with self.subTest(h=h,w=w,channels=channels):
+      source=rng.integers(0,65026,(h,w,channels),dtype=np.int32)
+      expected=np.empty((max(1,h//2),max(1,w//2),channels),dtype=np.int32)
+      for y,x,c in np.ndindex(expected.shape):
+       total=sum(int(source[min(2*y+dy,h-1),min(2*x+dx,w-1),c])
+                 for dy in (0,1) for dx in (0,1))
+       expected[y,x,c]=(total+2)//4
+      np.testing.assert_array_equal(half(source),expected)
 if __name__=='__main__':unittest.main()
