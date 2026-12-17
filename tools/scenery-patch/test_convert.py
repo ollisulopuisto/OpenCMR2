@@ -332,6 +332,52 @@ class Tests(unittest.TestCase):
         cut, last = patcher.crown_profile(dense)
         self.assertTrue(0.5 < cut < 0.9, cut)
 
+    def test_generic_sway_does_not_allocate_per_pixel_coordinate_grids(self):
+        source = self.base / 'source.dds'
+        source.write_bytes(self.raw)
+        grids = []
+        original = patcher.np.mgrid
+
+        class RecordGridReads:
+            def __getitem__(self, key):
+                grids.append(key)
+                return original[key]
+
+        with patch.object(patcher, 'root', self.output), patch.object(patcher.np, 'mgrid', RecordGridReads()):
+            rel = Path('sway')
+            frames = patcher.spectator({'path': source, 'texture': 'generic.dds'}, rel)
+        self.assertEqual(len(frames), 12)
+        self.assertEqual(grids, [], 'generic sway needs row offsets, not per-pixel coordinates')
+
+    def test_generic_sway_preserves_bob_edges_and_transparent_fill(self):
+        # Distinct RGBA bytes (including RGB under zero alpha) catch
+        # wrong source coordinates as well as wrong edge fill.
+        import math
+        np = patcher.np
+        for size in ((1, 1), (17, 63), (128, 128)):
+            src = np.random.default_rng(sum(size)).integers(0, 256, (*size[::-1], 4), dtype=np.uint8)
+            path = self.base / 'generic.png'
+            image = Image.fromarray(src)
+            image.save(path)
+            doubled = np.array(image.resize((size[0]*2, size[1]*2), Image.Resampling.NEAREST))
+            h, w = doubled.shape[:2]
+            for gain in (1.0, 1.75, 4.0):
+                with self.subTest(size=size, gain=gain), patch.object(patcher, 'root', self.output), patch.object(patcher, 'ANIM_GAIN', gain):
+                    frames = patcher.spectator({'path': path}, Path('sway'))
+                    for i, frame in enumerate(frames):
+                        expected = np.zeros_like(doubled)
+                        for y in range(h):
+                            weight = max(0, (.70-y/h)/.70)
+                            dx = round(math.sin(i*math.tau/12)*max(1,w*.009)*gain*weight**2)
+                            dy = round(abs(math.sin(i*math.tau/12*2))*h*.012*(gain-1.0)*weight)
+                            if y+dy >= h:
+                                continue
+                            for x in range(w):
+                                if 0 <= x-dx < w:
+                                    expected[y,x] = doubled[y+dy,x-dx]
+                        with Image.open(self.output / frame) as actual:
+                            self.assertEqual(actual.tobytes(), expected.tobytes(), frame)
+
     def test_animation_gain_scales_limb_angle_and_defaults_to_one(self):
         self.assertEqual(patcher.ANIM_GAIN, 1.0)
         self.assertEqual(patcher.gained(20.0), 20.0)
