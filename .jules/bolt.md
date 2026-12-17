@@ -24,6 +24,15 @@ medians at 64/128/256/512 px went from 1.412/4.813/18.027/65.887 ms to
 pixel guards against applying the fast path to nearly opaque images.
 
 
+## 2026-12-15 - Downsample mips with strided taps
+
+Use four strided views instead of allocating advanced-index gathers. Keep the
+trailing odd pixel drop, singleton-axis duplication, and exact rounding.
+The isolated 1024 px downsample chain took 11.984 to 5.619 ms; paired full
+opaque and cutout chains saw smaller gains. Output bytes matched, and the
+scalar reference covers every 1–9 px width and height with 3 and 4 channels.
+
+
 ## 2026-12-14 - Use 32-bit scratch for mip filtering
 
 Weighted premultiplied pixel sums are bounded by 260102, so use signed
