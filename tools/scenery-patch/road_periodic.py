@@ -20,9 +20,11 @@ def resize(image,size,repeat):
  tiled=Image.new('RGB',(rgba.width*nx,rgba.height*ny));rgb=rgba.convert('RGB')
  for y in range(ny):
   for x in range(nx):tiled.paste(rgb,(x*rgb.width,y*rgb.height))
- scaled=tiled.resize((size[0]*nx,size[1]*ny),Image.Resampling.LANCZOS)
- x=(nx//2)*size[0];y=(ny//2)*size[1]
- return scaled.crop((x,y,x+size[0],y+size[1])).convert('RGBA')
+ # Pillow samples beyond the source box for Lanczos, so the surrounding
+ # tiles still supply wrap taps without being resized into the output.
+ x=(nx//2)*rgb.width;y=(ny//2)*rgb.height
+ box=(x,y,x+rgb.width,y+rgb.height)
+ return tiled.resize(size,Image.Resampling.LANCZOS,box=box).convert('RGBA')
 
 def mip_chain(image,repeat):
  levels=[];w,h=image.size

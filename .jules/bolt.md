@@ -1,5 +1,14 @@
 # Bolt's Performance Journal
 
+## 2026-12-18 - Resize only the center periodic road tile
+
+Keep the same seven-tile source halo per repeat axis for Lanczos taps, but use
+Pillow's source box to generate only the central output. On synthetic 64 and
+128 px textures, 2x export plus every mip took 48.008 to 3.940 ms and 224.177
+to 14.496 ms respectively, with identical RGBA bytes. Verified all four repeat
+policies against the former tiled resize; original game assets not available.
+
+
 ## 2026-12-17 - Copy spectator sway in row spans
 
 Generic spectator sway and bob offset every pixel in a row identically. Build
