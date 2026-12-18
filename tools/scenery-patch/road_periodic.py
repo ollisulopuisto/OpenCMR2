@@ -20,6 +20,14 @@ def resize(image,size,repeat):
  tiled=Image.new('RGB',(rgba.width*nx,rgba.height*ny));rgb=rgba.convert('RGB')
  for y in range(ny):
   for x in range(nx):tiled.paste(rgb,(x*rgb.width,y*rgb.height))
+ # The France1 coefficients are unchanged for square power-of-two sizes:
+ # the scale and the center offset are exact, and equal axis deltas preserve
+ # Pillow's pass order. Other geometries keep the original full resize/crop;
+ # Pillow 13 can otherwise reorder filters and round RGB differently.
+ if repeat==(True,True) and rgb.width==rgb.height and size[0]==size[1] and rgb.width<=8192:
+  src=rgb.width;dst=size[0]
+  if not (src&(src-1) or dst&(dst-1)):
+   return tiled.resize(size,Image.Resampling.LANCZOS,box=(3*src,3*src,4*src,4*src)).convert('RGBA')
  scaled=tiled.resize((size[0]*nx,size[1]*ny),Image.Resampling.LANCZOS)
  x=(nx//2)*size[0];y=(ny//2)*size[1]
  return scaled.crop((x,y,x+size[0],y+size[1])).convert('RGBA')
