@@ -475,7 +475,8 @@ def read_archive(path, name, index):
   blob = stream.read(256 * 1024 * 1024 + 1)
  if len(blob) > 256 * 1024 * 1024 or len(blob) < 12 or blob[:4] != b'CMPR':
   raise ValueError('Unsupported BFL header or size: ' + name)
- b = blob[8:]
+ # Parse offsets against the same bounded buffer; copy only selected members.
+ b = memoryview(blob)[8:]
  directory = struct.unpack_from('<I', b, len(b)-4)[0]
  if directory > len(b)-4:
   raise ValueError('BFL directory outside file: ' + name)
@@ -490,14 +491,14 @@ def read_archive(path, name, index):
   padded = (n+3)//4*4
   if n == 0 or n > 255 or pos+padded > len(b)-4:
    raise ValueError('Invalid BFL entry name')
-  leaf = b[pos:pos+n].decode('ascii')
+  leaf = b[pos:pos+n].tobytes().decode('ascii')
   pos += padded
   if '/' in leaf or chr(92) in leaf or '..' in leaf or offset+size > directory or leaf in seen:
    raise ValueError('Unsafe or duplicate BFL entry')
   seen.add(leaf)
   key = name+'/'+leaf
   if key in index:
-   raw = b[offset:offset+size]
+   raw = b[offset:offset+size].tobytes()
    if hashlib.sha256(raw).hexdigest() != index[key]['sha256']:
     raise ValueError('Unsupported source texture hash: '+key+'; no output written')
    with Image.open(__import__('io').BytesIO(raw)) as image:

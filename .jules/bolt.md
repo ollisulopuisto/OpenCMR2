@@ -1,5 +1,13 @@
 # Bolt's Performance Journal
 
+## 2026-12-19 - Scan BFL archives without copying the decompressed body
+
+Use a view over the original bounded buffer and copy selected texture payloads
+into independent bytes. A synthetic 96 MiB archive body with one pinned DDS
+went from 245.5 to 192.8 ms and 238,702 to 140,358 KiB peak RSS, with identical
+returned texture data. Original game archives were not measured.
+
+
 ## 2026-12-18 - Resize only the center periodic road tile
 
 For the France1 recipe's doubly repeating square power-of-two textures, retain
