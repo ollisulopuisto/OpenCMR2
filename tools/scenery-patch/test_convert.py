@@ -295,6 +295,37 @@ class Tests(unittest.TestCase):
         self.run_patch(ok=False)
         self.assertEqual(self.output.joinpath('mine').read_text(), 'retain')
 
+    def test_archive_scan_does_not_copy_whole_body(self):
+        archive = self.base / 'probe.bfl'
+        archive.write_bytes(bfl([('kept.dds', self.raw), ('skipped.bin', b'0' * 8192)]))
+        key = 'probe.bfl/kept.dds'
+        index = {key: {'width': 32, 'height': 32, 'sha256': hashlib.sha256(self.raw).hexdigest()}}
+        real_open = gzip.open
+        large_slices, read_limits = [], []
+
+        class ObservedBlob(bytes):
+            def __getitem__(self, item):
+                if isinstance(item, slice) and len(range(*item.indices(len(self)))) >= len(self) - 8:
+                    large_slices.append(item)
+                return super().__getitem__(item)
+
+        class ObservedStream:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self, limit):
+                read_limits.append(limit)
+                with real_open(archive, 'rb') as stream:
+                    return ObservedBlob(stream.read(limit))
+
+        with patch.object(gzip, 'open', return_value=ObservedStream()):
+            self.assertEqual(patcher.read_archive(archive, 'probe.bfl', index), {key: self.raw})
+        self.assertEqual(read_limits, [256 * 1024 * 1024 + 1])
+        self.assertEqual(large_slices, [], 'scanning the BFL directory must not copy its full body')
+
     def test_corrupt_archive(self):
         for raw in [b'not gzip', gzip.compress(b'bad'),
                     gzip.compress(b'CMPR' + bytes(4) + struct.pack('<I', 99999)),
