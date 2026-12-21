@@ -119,8 +119,11 @@ def build_shell_geometry(rows,w,h,cut):
     out.append(((x,y,z),(.5+(x-cx)/(2*r),.5+z/(2*r*.8)),nm))
  return out,faces
 
-def tree(a,rel,adaptive=False,stem=True,*,include_shell=True):
- name=Path(a['texture']).stem;src=Image.open(a['path']).convert('RGBA');a=np.array(src);h,w=a.shape[:2];p=root/rel;p.mkdir(parents=True,exist_ok=True)
+def tree(a,rel,adaptive=False,stem=True,*,include_shell=True,source=None):
+ name=Path(a['texture']).stem
+ if source is None:
+  with Image.open(a['path']) as image:source=image.convert('RGBA')
+ src=source;a=np.array(src);h,w=a.shape[:2];p=root/rel;p.mkdir(parents=True,exist_ok=True)
  # Source projection, not circumference repetition. Source alpha is retained.
  crown_bottom=.74 if name.startswith('tre_md') else .88
  last_row=round(h*.94)
@@ -174,7 +177,9 @@ def tree(a,rel,adaptive=False,stem=True,*,include_shell=True):
 
 def crossed_tree(a,rel,with_stem=True):
  # Explicit opt-in cutout candidate, not a full3Dtree or private restored art.
- asset=tree(a,rel,stem=with_stem,include_shell=False);p=root/rel;src=Image.open(a['path']).convert('RGBA');ar=np.array(src);h,w=ar.shape[:2]
+ with Image.open(a['path']) as image:src=image.convert('RGBA')
+ asset=tree(a,rel,stem=with_stem,include_shell=False,source=src);p=root/rel
+ ar=np.array(src);h,w=ar.shape[:2]
  name=Path(a['texture']).stem;broad=name.startswith('tre_md')
  if broad:
   yy,xx=np.mgrid[:h,:w];ar[(yy>h*.72)&(abs(xx-w/2)<w*.08),3]=0

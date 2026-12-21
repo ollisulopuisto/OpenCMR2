@@ -1,5 +1,13 @@
 # Bolt's Performance Journal
 
+## 2026-12-21 - Decode crossed-tree textures once
+
+Share decoded RGBA between trunk preparation and crossed-plane textures; the
+crossed-plane alpha edits still happen on a separate array. Two-tree conversion
+with synthetic 128x128 and 128x256 DDS inputs took 91.9 to 53.4 ms and 178.5 to
+101.8 ms respectively, with identical output files. Native FPS is unchanged by
+this offline conversion change.
+
 ## 2026-12-19 - Scan BFL archives without copying the decompressed body
 
 Use a view over the original bounded buffer and copy selected texture payloads
