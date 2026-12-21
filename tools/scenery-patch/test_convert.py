@@ -265,6 +265,27 @@ class Tests(unittest.TestCase):
         self.assertTrue((folder / 'trunk.tga').is_file())
         self.assertNotIn('usemtl trunk\nf', (folder / 'tree.obj').read_text())
 
+    def test_all_trees_reuses_classified_image_on_stem_fallback(self):
+        image = Image.new('RGBA', (32, 32)); draw = ImageDraw.Draw(image)
+        draw.ellipse((0, 0, 9, 31), fill=(40, 160, 60, 255))
+        draw.ellipse((22, 0, 31, 31), fill=(40, 160, 60, 255))
+        buffer = io.BytesIO(); image.save(buffer, format='DDS'); raw = buffer.getvalue()
+        leaf = 'tre_xx9.dds'
+        (self.input/'frahit.bfl').write_bytes(bfl([(leaf, raw)]))
+        self.index.pop('frahit.bfl/tre_md1.dds')
+        self.index['frahit.bfl/'+leaf] = {'sha256': hashlib.sha256(raw).hexdigest(), 'width': 32,
+                                         'height': 32, 'category': 'individual-tree', 'kind': 'tree'}
+        self.write_index()
+        argv = [str(self.script),'--input-dir',str(self.input),'--output-dir',str(self.output),
+                '--all-trees','--tree-geometry','crossed']
+        with patch.object(patcher, '__file__', str(self.script)), patch.object(patcher, 'root', None), \
+             patch.object(sys, 'argv', argv), patch.object(Image, 'open', wraps=Image.open) as opened:
+            patcher.main()
+        self.assertIn('adaptive-crossed-no-stem-data', (self.output/'coverage.json').read_text())
+        counts = sum(isinstance(call.args[0], (str, Path)) and Path(call.args[0]).name==leaf
+                     for call in opened.call_args_list)
+        self.assertEqual(counts, 1, 'reuse the classified DDS even when retrying without a stem')
+
     def test_check_only(self):
         self.run_patch('--check-only')
         self.assertFalse(self.output.exists())
