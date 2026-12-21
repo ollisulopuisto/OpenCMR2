@@ -897,6 +897,7 @@ void View_GetFovDolly(unsigned int view, int *scale, int *widening)
 void ChaseCamera_Restart(CameraRecord *pObj, FixMatrix *pRef)
 {
     CameraOperator_Reset(pObj->index);
+    DynamicShake::ResetRecord(pObj->index);
     FixMatrix_GetUp(&g_chaseCameraOffsets[2 + pObj->index], pRef);
     FixMatrix_GetRight(&g_chaseCameraViewOffsets[2 + pObj->index], pRef);
     ChaseCamera_BuildMatrix(pObj, pRef);
@@ -966,8 +967,7 @@ void ChaseCamera_BuildMatrix(CameraRecord *pObj, FixMatrix *pRef)
         if (g_playerCameraMode[index] == 4 && Sys_GetOption("video.camera_shake_dynamic",0) != 0) {
             // Opt-in dynamic style (--camera-shake-style dynamic): roughness-driven
             // vertical tremor plus one damped kick per hit, replacing the random jitter.
-            static DynamicShakeState dynShake[8];
-            DynamicShakeState &ds = dynShake[pObj->index & 7];
+            DynamicShakeState &ds = DynamicShake::RecordState(pObj->index);
             int rough = pCar->cornerGrip[1].field_0x1c + pCar->cornerGrip[0].field_0x1c;  // same suspension signal as the road-noise force feedback
             DynamicShake::Step(ds, g_physicsTimeStep / (65536.f * 25.f), pCar->speed / 65536.f / 1.5f,
                                rough / 65536.f, pCar->shakeLevel, Sys_GetOption("video.camera_shake_amount",100));

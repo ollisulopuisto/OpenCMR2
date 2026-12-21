@@ -24,6 +24,18 @@ struct DynamicShakeState {
 };
 
 namespace DynamicShake {
+// One state per chase record, shared by setup/restart and matrix updates.
+inline DynamicShakeState &RecordState(unsigned index)
+{
+    static DynamicShakeState states[8];
+    return states[index & 7];
+}
+
+inline void ResetRecord(unsigned index)
+{
+    if (index < 8) RecordState(index).Reset();
+}
+
 constexpr float kTremorPeak = 0.035f;  // world units at full speed, full roughness, amount 100
 constexpr float kKickPeak = 0.12f;     // world units for the hardest hit at amount 100
 constexpr float kKickOmega = 22.f;     // rad/s, about 3.5 Hz

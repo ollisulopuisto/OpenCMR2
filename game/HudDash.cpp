@@ -1,5 +1,6 @@
 #include "CornerCameraRoll.h"
 #include "CameraOperator.h"
+#include "DynamicShake.h"
 #include "port/sys.h"
 #include <stdio.h>
 #include "FloatToInt.h"
@@ -884,6 +885,7 @@ void ChaseCamera_Start(CameraRecord *param_1, FixMatrix *param_2, int param_3)
 
     BYTE prevMode = pSettings->index < 8 ? g_playerCameraMode[pSettings->index] : 0xff;
     CameraOperator_Reset(pSettings->index);
+    DynamicShake::ResetRecord(pSettings->index);
     CornerCameraRoll_Reset(pSettings->index);
     index = pSettings->view;
     g_playerCameraMode[pSettings->index] = (BYTE)param_3;
