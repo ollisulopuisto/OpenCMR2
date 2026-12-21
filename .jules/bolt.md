@@ -1,5 +1,12 @@
 # Bolt's Performance Journal
 
+## 2026-12-21 - Reuse the image decoded for tree classification
+
+Pass the decoded image through adaptive tree generation and the no-stem retry.
+A synthetic four-tree crossed pack went from 707.2 to 322.8 ms median over
+eight alternating pairs, with all 28 generated files identical. This measures
+optional offline pack generation, not original assets or native frame rate.
+
 ## 2026-12-21 - Decode crossed-tree textures once
 
 Share decoded RGBA between trunk preparation and crossed-plane textures; the

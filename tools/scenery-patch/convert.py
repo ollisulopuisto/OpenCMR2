@@ -175,9 +175,11 @@ def tree(a,rel,adaptive=False,stem=True,*,include_shell=True,source=None):
  (p/'tree.obj').write_text('\n'.join(lines)+'\n');(p/'tree.mtl').write_text('newmtl crown\nKd 1 1 1\nd 1\nmap_Kd crown.tga\nnewmtl cap\nKd 1 1 1\nd 1\nmap_Kd cap.tga\nnewmtl core\nKd 1 1 1\nd 1\nmap_Kd core.tga\nnewmtl trunk\nKd 1 1 1\nd 1\nmap_Kd trunk.tga\n')
  return str(rel/'tree.obj')
 
-def crossed_tree(a,rel,with_stem=True):
+def crossed_tree(a,rel,with_stem=True,*,source=None):
  # Explicit opt-in cutout candidate, not a full3Dtree or private restored art.
- with Image.open(a['path']) as image:src=image.convert('RGBA')
+ if source is None:
+  with Image.open(a['path']) as image:source=image.convert('RGBA')
+ src=source
  asset=tree(a,rel,stem=with_stem,include_shell=False,source=src);p=root/rel
  ar=np.array(src);h,w=ar.shape[:2]
  name=Path(a['texture']).stem;broad=name.startswith('tre_md')
@@ -562,7 +564,8 @@ def main():
      asset=(crossed_tree if args.tree_geometry=='crossed' else tree)(a,Path('trees')/rel);rows.append('\t'.join(['tree',archive,leaf,asset,'','1']));status='source-fitted-interpolated'
     elif rec.get('category') in ('individual-tree','individual-bush') and args.all_trees:
      # Every other individual tree: crown/stem split from its own alpha. Sparse crowns use crossed planes, dense ones the smoothed shell.
-     alpha=np.array(Image.open(a['path']).convert('RGBA'))[:,:,3];bush=rec.get('category')=='individual-bush'
+     with Image.open(a['path']) as image:decoded=image.convert('RGBA')
+     alpha=np.array(decoded.getchannel('A'));bush=rec.get('category')=='individual-bush'
      # Bushes: the source decides. A canopy that reaches the bottom rows has no stem, so none is built. The Finland bsh_01/02 textures are
      # horizontal leaf strips on a palm-like trunk: a closed shell turned them into a perforated cage in the contact sheet, so they use the crossed planes that keep the strips whole.
      leaf_strips=bush and archive in ('finhit.bfl','finlot.bfl') and Path(leaf).stem in ('bsh_01','bsh_02')
@@ -570,7 +573,7 @@ def main():
      source_cutout=Path(leaf).stem in ('tre_wb1','tre_gr1')
      sparse=args.tree_geometry=='crossed' or bush or source_cutout or is_sparse(alpha)
      no_stem=bush and crown_profile(alpha)[0]>=.9
-     def build(no_stem):return crossed_tree(a,Path('trees')/rel,with_stem=not no_stem) if sparse else tree(a,Path('trees')/rel,adaptive=True,stem=not no_stem)
+     def build(no_stem):return crossed_tree(a,Path('trees')/rel,with_stem=not no_stem,source=decoded) if sparse else tree(a,Path('trees')/rel,adaptive=True,stem=not no_stem,source=decoded)
      try:asset=build(no_stem)
      except NoStemData: # --all-trees only: the source has no opaque stem texels (e.g. Greece tre_40), so build the crown without inventing a stem instead of aborting the whole pack
       no_stem=True;asset=build(True)
