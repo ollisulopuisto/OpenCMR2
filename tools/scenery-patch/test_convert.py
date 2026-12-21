@@ -192,6 +192,18 @@ class Tests(unittest.TestCase):
                         for iy in range(height)]
             self.assertEqual(list(patcher.atlas_silhouette_indices(rows, height)), expected)
 
+    def test_crossed_tree_opens_source_once(self):
+        source = self.base / 'source.dds'
+        source.write_bytes(self.raw)
+        original_open = Image.open
+        for texture in ('tre_md1.dds', 'tre_fir2.dds'):
+            with self.subTest(texture=texture), patch.object(patcher, 'root', self.output), \
+                 patch.object(Image, 'open', wraps=original_open) as opening:
+                result = patcher.crossed_tree({'path': source, 'texture': texture}, Path(texture))
+                self.assertTrue((self.output / result).is_file())
+                self.assertEqual(sum(call.args[0] == source for call in opening.call_args_list), 1,
+                                 'crossed tree should not reopen the same source')
+
     def test_crossed_tree_does_not_write_shell_only_textures(self):
         source = self.base / 'source.dds'
         source.write_bytes(self.raw)
