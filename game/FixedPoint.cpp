@@ -7,6 +7,7 @@
 #include "FloatToInt.h"
 #include "FixedPoint.h"
 #include "GraphicsOptions.h"
+#include "DynamicShake.h"
 #include "render/fog_math.h"
 #include "FogDynamics.h"
 #include "MovingObject.h"
@@ -962,7 +963,18 @@ void ChaseCamera_BuildMatrix(CameraRecord *pObj, FixMatrix *pRef)
         int carIx = g_viewObjectCarIndices[pObj->index];
         Car *pCar = Car_Get(carIx);
         int amp = Effect_Scale(Shake_Amplitude(pCar->speed, pCar->shakeLevel),Sys_GetOption("video.camera_shake_amount",100));
-        if (amp > 0) {
+        if (g_playerCameraMode[index] == 4 && Sys_GetOption("video.camera_shake_dynamic",0) != 0) {
+            // Opt-in dynamic style (--camera-shake-style dynamic): roughness-driven
+            // vertical tremor plus one damped kick per hit, replacing the random jitter.
+            static DynamicShakeState dynShake[8];
+            DynamicShakeState &ds = dynShake[pObj->index & 7];
+            int rough = pCar->cornerGrip[1].field_0x1c + pCar->cornerGrip[0].field_0x1c;  // same suspension signal as the road-noise force feedback
+            DynamicShake::Step(ds, g_physicsTimeStep / (65536.f * 25.f), pCar->speed / 65536.f / 1.5f,
+                               rough / 65536.f, pCar->shakeLevel, Sys_GetOption("video.camera_shake_amount",100));
+            pObj->matrix.position.x += (int)lroundf((pObj->matrix.up.x * ds.outUp + pObj->matrix.right.x * ds.outRight));
+            pObj->matrix.position.y += (int)lroundf((pObj->matrix.up.y * ds.outUp + pObj->matrix.right.y * ds.outRight));
+            pObj->matrix.position.z += (int)lroundf((pObj->matrix.up.z * ds.outUp + pObj->matrix.right.z * ds.outRight));
+        } else if (amp > 0) {
             static FixVector shakeTarget;
             static FixVector shakeCurrent;
             static int shakeFrame = 0;
