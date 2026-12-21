@@ -33,6 +33,17 @@ int main(){
     DynamicShakeState b; DynamicShake::Step(b,NAN,1.f,1.f,8,100); Check(b.outUp==0.f,"NaN dt is ignored");
     DynamicShake::Step(b,5.f,INFINITY,1.f,8,100); Check(b.outUp==0.f,"infinite speed is ignored");
     DynamicShake::Step(b,5.f,1.f,1.f,8,100); Check(std::isfinite(b.outUp)&&std::fabs(b.outUp)<1.f,"huge dt stays bounded");
+    // Starting or restarting a chase record must drop its active kick without touching
+    // another view's state (for example, player two in split screen).
+    auto &a = DynamicShake::RecordState(0);
+    auto &other = DynamicShake::RecordState(2);
+    DynamicShake::Step(a,1.f/60.f,1.f,1.f,8,100);
+    DynamicShake::Step(other,1.f/60.f,1.f,1.f,8,100);
+    Check(a.kickVel != 0.f && other.kickVel != 0.f, "both records are shaking before restart");
+    DynamicShake::ResetRecord(0);
+    DynamicShake::Step(a,1.f/60.f,0.f,0.f,0,100);
+    Check(a.outUp == 0.f && a.outRight == 0.f, "a restarted record has no old kick");
+    Check(other.kickVel != 0.f, "restart does not touch a different record");
     if(failures==0){ puts("dynamic shake: still, rough, kick and bounds hold"); return 0; }
     return 1;
 }
