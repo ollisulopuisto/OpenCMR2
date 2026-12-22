@@ -12004,6 +12004,8 @@ void CarLight_UpdateFlagsAndGlows(Car *pCar)
                                 ((double)offset.x * pCar->right.x + (double)offset.y * pCar->right.y + (double)offset.z * pCar->right.z) / 4294967296.0,
                                 ((double)worldDir.x * pCar->right.x + (double)worldDir.y * pCar->right.y + (double)worldDir.z * pCar->right.z) / 4294967296.0,
                                 rear ? "tail beam" : "not a rear lamp, original beam");
+                    if (rear)
+                        fogIntensity = LightField_TailIntensity(fogIntensity, Sys_GetOption("video.tail_light_amount", 40));   // rear lamps feed the field more softly than headlights
                     if (rear && LightField_TailBeam(&worldDir, &offset, Sys_GetOption("video.tail_light_beam", 100), &tailDir, &tailLength, &tailFloat))
                         tailScale = (int)(tailFloat * 65536.f);   // fog-only: worldDir and fogIntensity stay the real lamp values for motes and glints
                     else
