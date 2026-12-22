@@ -16,5 +16,12 @@ core = (r / "src/render/gfx_core.cpp").read_text()
 need("Gfx_GetTextureMemoryStats(" in rdc, "panel reads the texture memory stats")
 need("Gfx_GetTextureMemoryStats" in gfx_h, "stats function declared in gfx.h")
 need("Gfx_GetTextureMemoryStats" in core, "stats implemented over the live texture registry")
+import re
+sp = (r / "game/SceneryPack.cpp").read_text()
+clear = re.search(r"void SceneryPack_Clear\(\)\{(.*?)\n", sp)
+# Every MeshPart*-keyed stage cache must be dropped on sector unload: the keys dangle once the
+# stage's meshes are freed, and a reused address would pick up the previous stage's relief.
+for cache in ("rowParts", "fixedParts", "brushParts"):
+    need(clear and (cache + ".clear()") in clear.group(1), "SceneryPack_Clear drops " + cache)
 print("ok texture memory wiring" if ok else "FAILED")
 sys.exit(0 if ok else 1)
