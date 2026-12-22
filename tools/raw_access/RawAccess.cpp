@@ -18,6 +18,7 @@
 #include "clang/AST/ParentMapContext.h"
 #include "clang/AST/RecordLayout.h"
 #include "clang/AST/RecursiveASTVisitor.h"
+#include "clang/Basic/Version.h"
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Frontend/FrontendPluginRegistry.h"
 #include "clang/Lex/Lexer.h"
@@ -33,6 +34,24 @@ using namespace clang;
 namespace json = llvm::json;
 
 namespace {
+
+// Clang 20 dropped the ASTContext argument.
+unsigned bitWidth(const FieldDecl *fd, ASTContext &ctx) {
+#if CLANG_VERSION_MAJOR >= 20
+    (void)ctx;
+    return fd->getBitWidthValue();
+#else
+    return fd->getBitWidthValue(ctx);
+#endif
+}
+
+// The value of an integer constant as int64_t. Constants beyond int64_t (an
+// unsigned 64-bit all-ones mask) wrap, as getExtValue does in release builds
+// of Clang; with LLVM assertions on (Homebrew), getExtValue would abort.
+int64_t ext(const llvm::APSInt &v) {
+    llvm::APSInt w = v.extOrTrunc(64);
+    return w.isSigned() ? w.getSExtValue() : (int64_t)w.getZExtValue();
+}
 
 struct Term {
     std::string text;
@@ -187,7 +206,7 @@ public:
         if (c.kind == "opaque")
             return;
         if (auto v = e->getArg(sizeArg)->IgnoreParenImpCasts()->getIntegerConstantExpr(Ctx))
-            c.terms.push_back({"(element)", v->getExtValue()});
+            c.terms.push_back({"(element)", ext(*v)});
         for (int i = keyFirst ? 1 : 0; i < 2; i++) {
             json::Object site = siteBase(c, e->getArg(baseArg), "flow:element");
             site["t"] = "flow";
@@ -211,6 +230,10 @@ private:
 
     template <typename F> bool withFunction(FunctionDecl *fd, F traverse)
     {
+        // Template patterns (port helpers in game/ headers) have no layout:
+        // asking for a dependent record's field offsets crashes Clang.
+        if (fd->isDependentContext())
+            return true;
         const FunctionDecl *saved = CurFn;
         CurFn = fd;
         bool result = traverse();
@@ -285,6 +308,14 @@ private:
 
     std::string recordKey(const RecordDecl *rd)
     {
+        // Each specialisation of a template is its own record: std::pair<A, B>,
+        // not one "std::pair" for every A and B.
+        if (isa<ClassTemplateSpecializationDecl>(rd)) {
+            std::string name;
+            llvm::raw_string_ostream os(name);
+            rd->getNameForDiagnostic(os, Ctx.getPrintingPolicy(), true);
+            return os.str();
+        }
         if (!rd->getName().empty())
             return rd->getQualifiedNameAsString();
         if (const TypedefNameDecl *td = rd->getTypedefNameForAnonDecl())
@@ -350,7 +381,7 @@ private:
     int64_t sizeOf(QualType t)
     {
         t = t.getCanonicalType();
-        if (t->isVoidType() || t->isIncompleteType() || t->isFunctionType())
+        if (t->isVoidType() || t->isIncompleteType() || t->isFunctionType() || t->isDependentType())
             return 1;
         return Ctx.getTypeSizeInChars(t).getQuantity();
     }
@@ -429,7 +460,7 @@ private:
                 name = "<anon" + std::to_string(i - 1) + ">";
             fields.push_back(json::Object{{"n", name},
                                           {"o", (int64_t)(bits / 8)},
-                                          {"bw", fd->isBitField() ? (int64_t)fd->getBitWidthValue(Ctx) : 0},
+                                          {"bw", fd->isBitField() ? (int64_t)bitWidth(fd, Ctx) : 0},
                                           {"t", typeDesc(fd->getType())}});
         }
         emit(json::Object{{"t", "record"},
@@ -518,13 +549,13 @@ private:
         auto value = [&](const Expr *x, bool add) {
             x = x->IgnoreParenImpCasts();
             if (auto v = x->getIntegerConstantExpr(Ctx)) {
-                if (v->getExtValue() == 0 && !add)
+                if (ext(*v) == 0 && !add)
                     return;
                 if (!containsSizeof(x)) {
                     ok = false;
                     return;
                 }
-                step = gcd(step, v->getExtValue());
+                step = gcd(step, ext(*v));
                 return;
             }
             if (const auto *bo = dyn_cast<BinaryOperator>(x))
@@ -533,7 +564,7 @@ private:
                         if (auto v = side->IgnoreParenImpCasts()->getIntegerConstantExpr(Ctx)) {
                             if (!containsSizeof(side))
                                 break;
-                            step = gcd(step, v->getExtValue());
+                            step = gcd(step, ext(*v));
                             return;
                         }
             ok = false;
@@ -576,7 +607,7 @@ private:
     {
         e = e->IgnoreParenImpCasts();
         if (auto v = e->getIntegerConstantExpr(Ctx)) {
-            c.offset += sign * v->getExtValue() * scale;
+            c.offset += sign * ext(*v) * scale;
             return;
         }
         if (const auto *bo = dyn_cast<BinaryOperator>(e)) {
@@ -591,17 +622,17 @@ private:
                 return;
             case BO_Mul:
                 if (auto v = bo->getRHS()->IgnoreParenImpCasts()->getIntegerConstantExpr(Ctx)) {
-                    c.terms.push_back({text(bo->getLHS()), sign * scale * v->getExtValue()});
+                    c.terms.push_back({text(bo->getLHS()), sign * scale * ext(*v)});
                     return;
                 }
                 if (auto v = bo->getLHS()->IgnoreParenImpCasts()->getIntegerConstantExpr(Ctx)) {
-                    c.terms.push_back({text(bo->getRHS()), sign * scale * v->getExtValue()});
+                    c.terms.push_back({text(bo->getRHS()), sign * scale * ext(*v)});
                     return;
                 }
                 break;
             case BO_Shl:
                 if (auto v = bo->getRHS()->IgnoreParenImpCasts()->getIntegerConstantExpr(Ctx)) {
-                    c.terms.push_back({text(bo->getLHS()), sign * (scale << v->getExtValue())});
+                    c.terms.push_back({text(bo->getLHS()), sign * (scale << ext(*v))});
                     return;
                 }
                 break;
@@ -729,7 +760,7 @@ private:
                     ambiguousRecord = true;
                 }
                 if (auto v = arg->IgnoreParenImpCasts()->getIntegerConstantExpr(Ctx))
-                    size *= v->getExtValue();
+                    size *= ext(*v);
                 else {
                     sizeText += (sizeText.empty() ? "" : " * ") + text(arg);
                     variable.push_back(arg);
@@ -866,7 +897,7 @@ private:
             if (!ne->isArray())
                 c.size = elem;
             else if (auto n = (*ne->getArraySize())->IgnoreParenImpCasts()->getIntegerConstantExpr(Ctx))
-                c.size = n->getExtValue() * elem;
+                c.size = ext(*n) * elem;
             else {
                 c.size = text(*ne->getArraySize()) + " * " + std::to_string(elem);
                 Chain sz;
@@ -926,7 +957,7 @@ private:
         }
         if (auto v = e->getIntegerConstantExpr(Ctx)) {
             c.kind = "abs";
-            c.offset += v->getExtValue();
+            c.offset += ext(*v);
             return;
         }
         if (const auto *call = dyn_cast<CallExpr>(e)) {

@@ -1,8 +1,846 @@
 {
-  "targets": [
-    "i386",
-    "x86_64"
-  ],
-  "guards": {},
-  "accesses": []
+ "targets": [
+  "i386",
+  "x86_64"
+ ],
+ "guards": {
+  "game/AINetwork.h": "7deb6fd99a3ff7bed77d2ce3d0a3155ea39e1e9b1bfcef8b268333f388453cac",
+  "game/Car.cpp": "a2de0310a080bc048527edbe80099d66de6d6f96c2bb42500b58ad404d91b6d6",
+  "game/Car.h": "11b032b112f0bd4e79dfc8a5cf6c767943a92783e0f1e1c9c5ef70ca959367fe",
+  "game/CarEffects.cpp": "5f9c5465fbddd86a8f6f11fa8258db11b363e1cbbcdde3c4357c3a658ea914fe",
+  "game/CarParts.h": "e8208726842507d2163bf62522c92b618c58aad03fd85209e56fadcafe3399aa",
+  "game/DeformGeometry.h": "8bbb5d6344e38b8eb415e4296c29e322be48187ac0912d09309810a675d13664",
+  "game/DriverNamePatch.h": "ce43a0d7564bb0afad9887641c46cdbff4cba06207b843ef6556989f549fd574",
+  "game/EffectAmounts.h": "e53fc8e877ceab35d649aaadb7e6467156a06229d804348e0bb3b066e3a043a9",
+  "game/FixedPoint.h": "8889cc41273c7b351271acb8d01972e2757e1f097d5420b9c6e6010fcaeda56e",
+  "game/Font.cpp": "e63c8e63143e496e0863cbf3ba833a9ea6c63df133eab60b869e67b9330e7cb8",
+  "game/Frontend.cpp": "86dea50c4ee4184ea899f8aa5486a18b730dd2771c1dd3d656a3f5b67a85ed99",
+  "game/FrontendMenus.cpp": "2add3f64c001cea6ca82ad1745a0da431239dd627b6caccbd997d0dcb64915ba",
+  "game/FrontendScreens.cpp": "1c8e86da7c8108c7d580d33ecf8a94f0fd786c4f90fb13f2f4ea05073834ea1f",
+  "game/GameInfo.cpp": "8748ae22b665bae0bcc6c74d7e8d322cc06e5c1fdcfe72503e68447bc0f9d523",
+  "game/Graphics.cpp": "616a9c1f88905b99cbabb61ac126096e28d13f3dc86fb96eb93208f78e91f19f",
+  "game/Input.cpp": "effba0afe78571fa7ea67a1c3b8c5cd21954ad009a0654a794432028f0435bf6",
+  "game/Input.h": "5f33b8979fb8338e904b898e448cfaa2ca22139c3823e6e6518269d65505e8c6",
+  "game/Mesh.cpp": "56254d091264fcd2eb4270bba2dd7608fdae7a26b98fc4b0d8348cc8fb392cdf",
+  "game/Mesh.h": "02d36b1c44a8554348ef104d7534b2b3ce0a724628d68f1d2c1228ca432cc5fa",
+  "game/NetPlayers.h": "fe3aef693e19d36a7c366f213b9031cfb5f43a7e6071b73797842374aa222c98",
+  "game/RallyData.cpp": "d292ba4be23d4f99e325722dbc96ec4b7a3ded5237e35d1d316dcb7719cdbf05",
+  "game/SceneNode.h": "36cb89b89381d06e4af832f582f32fcdee9f90502e826a7870c48ebbcc25c22a",
+  "game/SceneryMip.h": "82b36c52b6b9a77c698d4b37587ac4aef636b68f7f9f4639a1ecf36897ca95b4",
+  "game/SnowMaterial.cpp": "8d267c6623b81bd9b46e4d40d76a23c37c8ab998efe9b07f50526085bc202c55",
+  "game/Sprite.cpp": "68dc8c80e7c1798eb523e9cd8186c9a894aa4c719242b59a5480f8cd12f0c878",
+  "game/StageObjects.cpp": "9a23cfe8c076dfbabab468d3e1a6a072f151f79d5506a09d1fe5a35f5fa0a9c8",
+  "game/StageTiming.cpp": "3b33e126d1dc49b750521bbfd0c795525699a0de6d0993808d5b8a560ac4c64d",
+  "src/port/disk_layouts.h": "607bb3c399a9471d87ac7466e9d15b47cd6f0117eb6341c50860e7a926ca15bb"
+ },
+ "accesses": [
+  {
+   "key": "Car.cpp:2910:13:deref",
+   "fn": "Car_UpdateWheelLoads",
+   "text": "*(int *)((BYTE *)g_pCurrentCar + i)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "index i: stride 0x1 matches no array"
+   ],
+   "reason": "i walks offsetof(Car, cornerWeight[0..3]) in sizeof(int) steps: native offsets of an int array on every target."
+  },
+  {
+   "key": "Car.cpp:2910:74:deref",
+   "fn": "Car_UpdateWheelLoads",
+   "text": "*(int *)((BYTE *)g_pCurrentCar + i)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "index i: stride 0x1 matches no array"
+   ],
+   "reason": "i walks offsetof(Car, cornerWeight[0..3]) in sizeof(int) steps: native offsets of an int array on every target."
+  },
+  {
+   "key": "Car.cpp:6208:34:flow:assign",
+   "fn": "Car_IntegrateWheelRotation",
+   "text": "(short *)pList + (local_c - 1)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "index local_c: stride 0x2 matches no array"
+   ],
+   "reason": "local_8 is computed from the incoming short list (g_unk0x0053a314 / g_unk0x0053bd6c) before pList is reused for wheelLoad; the Car origin is that later reuse."
+  },
+  {
+   "key": "Car.cpp:6505:25:flow:arg",
+   "fn": "Car_IntegrateContacts",
+   "text": "(FixBasis *)&g_pCurrentCar->right",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root var:g_pCurrentCar"
+   ],
+   "reason": "Car::right, up and forward are three consecutive FixVectors (pointer-free) read as one FixBasis on every target."
+  },
+  {
+   "key": "CarEffects.cpp:1288:17:deref",
+   "fn": "CarEffects_InitParticleOwnerData",
+   "text": "*(int *)param",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root param:CarEffects_InitParticleOwnerData#2"
+   ],
+   "reason": "Spawn data of particle callbacks: the spawners pass &int car indexes (exhaust, wheel and dust particles); a 32-bit int read."
+  },
+  {
+   "key": "CarEffects.cpp:1484:19:flow:init",
+   "fn": "Debris_Init",
+   "text": "(int *)data",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root param:Debris_Init#2"
+   ],
+   "reason": "Spawn data of debris: Car_ShatterWindow passes int param[2] {light level, colour index << 16}; int reads."
+  },
+  {
+   "key": "CarEffects.cpp:528:17:flow:init",
+   "fn": "GlassShard_Init",
+   "text": "(Car *)owner",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root param:GlassShard_Init#2"
+   ],
+   "reason": "Spawn data of glass shards: Car_SpawnDebris passes the Car *, read through typed fields."
+  },
+  {
+   "key": "DriverNamePatch.h:24:14:mem0:memcpy",
+   "fn": "Parse",
+   "text": "out",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root param:Parse#1"
+   ],
+   "reason": "out is char (&)[15][20]; memcpy of the staged char[15][20], no pointers."
+  },
+  {
+   "key": "Font.cpp:398:35:flow:init",
+   "fn": "Font_DrawTextScaled",
+   "text": "(const unsigned char *)text",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "Text argument: every caller passes a char string (local buffers, menu texts); byte reads only."
+  },
+  {
+   "key": "Font.cpp:420:34:subscript",
+   "fn": "Font_DrawTextScaled",
+   "text": "p[1]",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "Text argument: every caller passes a char string (local buffers, menu texts); byte reads only."
+  },
+  {
+   "key": "Frontend.cpp:314:13:subscript",
+   "fn": "LoadFrontendCarPreviewTextures",
+   "text": "carName[0]",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root var:LoadFrontendCarPreviewTextures:carNames:284"
+   ],
+   "reason": "carNames holds string pointers; carName[0] reads the first character."
+  },
+  {
+   "key": "FrontendMenus.cpp:1271:59:flow:arg",
+   "fn": "FrontendMenus_DrawChoice",
+   "text": "(int *)(value == 0 ? pBright : pDim)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root expr:value == 0 ? pBright : pDim"
+   ],
+   "reason": "BYTE[4] RGBA colour (bright or dim) passed as int * to the text drawer; no pointers, same bytes on every target."
+  },
+  {
+   "key": "FrontendMenus.cpp:1273:60:flow:arg",
+   "fn": "FrontendMenus_DrawChoice",
+   "text": "(int *)(value == 0 ? pDim : pBright)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root expr:value == 0 ? pDim : pBright"
+   ],
+   "reason": "BYTE[4] RGBA colour (bright or dim) passed as int * to the text drawer; no pointers, same bytes on every target."
+  },
+  {
+   "key": "FrontendScreens.cpp:11816:96:flow:arg",
+   "fn": "FrontendMenu_DrawNetworkPlayerSetup",
+   "text": "(int *)pColour",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target."
+  },
+  {
+   "key": "FrontendScreens.cpp:11834:100:flow:arg",
+   "fn": "FrontendMenu_DrawNetworkPlayerSetup",
+   "text": "(int *)pColour",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target."
+  },
+  {
+   "key": "FrontendScreens.cpp:11843:96:flow:arg",
+   "fn": "FrontendMenu_DrawNetworkPlayerSetup",
+   "text": "(int *)pColour",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target."
+  },
+  {
+   "key": "FrontendScreens.cpp:11848:96:flow:arg",
+   "fn": "FrontendMenu_DrawNetworkPlayerSetup",
+   "text": "(int *)pColour",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target."
+  },
+  {
+   "key": "FrontendScreens.cpp:12626:31:flow:arg",
+   "fn": "FrontendMenu_DrawScreenOptions",
+   "text": "(int *)(pItem->max == j ? pSelColour : pUnselColour)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root expr:pItem->max == j ? pSelColour : pUnselColour"
+   ],
+   "reason": "BYTE[4] RGBA colour (selected or unselected) passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target."
+  },
+  {
+   "key": "FrontendScreens.cpp:5341:59:deref",
+   "fn": "FrontendAnimation_DrawDotTrail",
+   "text": "*(int *)((BYTE *)g_menuTrailPos + k)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "index k: stride 0x1 matches no array"
+   ],
+   "reason": "g_menuTrailPos is g_menuDotTrail.positions (int[15]); k = 4 * index stays inside that int array, which is pointer-free."
+  },
+  {
+   "key": "FrontendScreens.cpp:6556:40:flow:arg",
+   "fn": "FrontendProfile_DoesDriverMatchEntry",
+   "text": "(char *)param_2",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root load:var:RallyData_FindCheatNameIndex:p:1482"
+   ],
+   "reason": "param_2 is an entry of g_cheatNames (BYTE *[20] of name strings): string compare, byte reads only."
+  },
+  {
+   "key": "FrontendScreens.cpp:6557:16:flow:arg",
+   "fn": "FrontendProfile_DoesDriverMatchEntry",
+   "text": "(char *)param_2",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root load:var:RallyData_FindCheatNameIndex:p:1482"
+   ],
+   "reason": "param_2 is an entry of g_cheatNames (BYTE *[20] of name strings): string compare, byte reads only."
+  },
+  {
+   "key": "FrontendScreens.cpp:767:31:flow:arg",
+   "fn": "FrontendMenu_DrawAdvancedGraphicsOptions",
+   "text": "(int *)(pItem->max == j ? pSelColour : pUnselColour)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root expr:pItem->max == j ? pSelColour : pUnselColour"
+   ],
+   "reason": "BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target."
+  },
+  {
+   "key": "FrontendScreens.cpp:782:31:flow:arg",
+   "fn": "FrontendMenu_DrawAdvancedGraphicsOptions",
+   "text": "(int *)(pItem->max == j ? pSelColour : pUnselColour)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root expr:pItem->max == j ? pSelColour : pUnselColour"
+   ],
+   "reason": "BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target."
+  },
+  {
+   "key": "FrontendScreens.cpp:797:31:flow:arg",
+   "fn": "FrontendMenu_DrawAdvancedGraphicsOptions",
+   "text": "(int *)(pItem->max == j ? pSelColour : pUnselColour)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root expr:pItem->max == j ? pSelColour : pUnselColour"
+   ],
+   "reason": "BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target."
+  },
+  {
+   "key": "FrontendScreens.cpp:812:31:flow:arg",
+   "fn": "FrontendMenu_DrawAdvancedGraphicsOptions",
+   "text": "(int *)(pItem->max == j ? pSelColour : pUnselColour)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root expr:pItem->max == j ? pSelColour : pUnselColour"
+   ],
+   "reason": "BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target."
+  },
+  {
+   "key": "FrontendScreens.cpp:827:31:flow:arg",
+   "fn": "FrontendMenu_DrawAdvancedGraphicsOptions",
+   "text": "(int *)(pItem->max == j ? pSelColour : pUnselColour)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root expr:pItem->max == j ? pSelColour : pUnselColour"
+   ],
+   "reason": "BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target."
+  },
+  {
+   "key": "FrontendScreens.cpp:843:31:flow:arg",
+   "fn": "FrontendMenu_DrawAdvancedGraphicsOptions",
+   "text": "(int *)(pItem->max == j ? pSelColour : pUnselColour)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root expr:pItem->max == j ? pSelColour : pUnselColour"
+   ],
+   "reason": "BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target."
+  },
+  {
+   "key": "FrontendScreens.cpp:858:31:flow:arg",
+   "fn": "FrontendMenu_DrawAdvancedGraphicsOptions",
+   "text": "(int *)(pItem->max == j ? pSelColour : pUnselColour)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root expr:pItem->max == j ? pSelColour : pUnselColour"
+   ],
+   "reason": "BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target."
+  },
+  {
+   "key": "FrontendScreens.cpp:873:31:flow:arg",
+   "fn": "FrontendMenu_DrawAdvancedGraphicsOptions",
+   "text": "(int *)(pItem->max == j ? pSelColour : pUnselColour)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root expr:pItem->max == j ? pSelColour : pUnselColour"
+   ],
+   "reason": "BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target."
+  },
+  {
+   "key": "FrontendScreens.cpp:897:31:flow:arg",
+   "fn": "FrontendMenu_DrawAdvancedGraphicsOptions",
+   "text": "(int *)(pItem->max == j ? pSelColour : pUnselColour)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root expr:pItem->max == j ? pSelColour : pUnselColour"
+   ],
+   "reason": "BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target."
+  },
+  {
+   "key": "FrontendScreens.cpp:912:31:flow:arg",
+   "fn": "FrontendMenu_DrawAdvancedGraphicsOptions",
+   "text": "(int *)(pItem->max == j ? pSelColour : pUnselColour)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root expr:pItem->max == j ? pSelColour : pUnselColour"
+   ],
+   "reason": "BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target."
+  },
+  {
+   "key": "FrontendScreens.cpp:927:31:flow:arg",
+   "fn": "FrontendMenu_DrawAdvancedGraphicsOptions",
+   "text": "(int *)(pItem->max == j ? pSelColour : pUnselColour)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root expr:pItem->max == j ? pSelColour : pUnselColour"
+   ],
+   "reason": "BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target."
+  },
+  {
+   "key": "FrontendScreens.cpp:942:31:flow:arg",
+   "fn": "FrontendMenu_DrawAdvancedGraphicsOptions",
+   "text": "(int *)(pItem->max == j ? pSelColour : pUnselColour)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root expr:pItem->max == j ? pSelColour : pUnselColour"
+   ],
+   "reason": "BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target."
+  },
+  {
+   "key": "FrontendScreens.cpp:957:31:flow:arg",
+   "fn": "FrontendMenu_DrawAdvancedGraphicsOptions",
+   "text": "(int *)(pItem->max == j ? pSelColour : pUnselColour)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root expr:pItem->max == j ? pSelColour : pUnselColour"
+   ],
+   "reason": "BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target."
+  },
+  {
+   "key": "GameInfo.cpp:11203:94:member",
+   "fn": "OptionPreview_LoadStageGeometryRecord",
+   "text": "((Mesh *)h->pObject)->pTriangles",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root field:SceneNode::pObject",
+    "bug through 1 of 8 possible origins: pointee SceneLight via var:Scene_CreateLight:pLight:542 +0x24: touches *[0].light.ambient.a, *[0].light.position.x on x86_64, meant *[0].light.ambient.r"
+   ],
+   "reason": "SceneNode::pObject holds what the node type says; this node is a mesh node, as in the original, so the cast reads a native Mesh through its own field and covers the same field on every target. The SceneLight origin belongs to light nodes, which never reach this path. (node 0xe of the preview car)"
+  },
+  {
+   "key": "GameInfo.cpp:8863:38:flow:arg",
+   "fn": "InRaceMenu_DrawSliderRows",
+   "text": "(BYTE *)text",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root field:EffectAmountRow::label",
+    "root param:Menu_AddItemType6#1"
+   ],
+   "reason": "Menu item text: string literals, EffectAmountRow::label (string literals in EffectAmount_Rows) or profile texts; byte reads only."
+  },
+  {
+   "key": "GameInfo.cpp:8866:45:flow:arg",
+   "fn": "InRaceMenu_DrawSliderRows",
+   "text": "(BYTE *)text",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root field:EffectAmountRow::label",
+    "root param:Menu_AddItemType6#1"
+   ],
+   "reason": "Menu item text: string literals, EffectAmountRow::label (string literals in EffectAmount_Rows) or profile texts; byte reads only."
+  },
+  {
+   "key": "Graphics.cpp:2978:50:flow:arg",
+   "fn": "Mesh_GetShadowCylinder",
+   "text": "(char *)pMesh",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root field:SceneNode::pObject"
+   ],
+   "reason": "strcmp on the mesh name: Mesh begins with field_0x0[0xc] name bytes on every target; no pointer is read."
+  },
+  {
+   "key": "Graphics.cpp:3023:30:flow:arg",
+   "fn": "Mesh_GetShadowCylinder",
+   "text": "(char *)pMesh",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root field:SceneNode::pObject"
+   ],
+   "reason": "strcpy of the mesh name: Mesh begins with field_0x0[0xc] name bytes on every target; no pointer is read."
+  },
+  {
+   "key": "Graphics.cpp:3736:17:deref",
+   "fn": "Graphics_LoadTextureRecordList",
+   "text": "*(unsigned short *)(param1 + 0xc)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root var:CurvedRoad_Begin:rp:58"
+   ],
+   "reason": "param1 may also be the curved-road .c3d image (CurvedRoad_Begin: file bytes copied verbatim into a locked buffer): 32-bit file layout like the other (disk) origins, read with 16-bit loads at file offsets."
+  },
+  {
+   "key": "Graphics.cpp:3737:26:flow:assign",
+   "fn": "Graphics_LoadTextureRecordList",
+   "text": "(unsigned short *)(param1 + 0x14)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root var:CurvedRoad_Begin:rp:58"
+   ],
+   "reason": "param1 may also be the curved-road .c3d image (CurvedRoad_Begin: file bytes copied verbatim into a locked buffer): 32-bit file layout like the other (disk) origins."
+  },
+  {
+   "key": "Graphics.cpp:3759:30:deref",
+   "fn": "Graphics_LoadTextureRecordList",
+   "text": "*(unsigned short *)(param1 + 0xc)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root var:CurvedRoad_Begin:rp:58"
+   ],
+   "reason": "param1 may also be the curved-road .c3d image (CurvedRoad_Begin: file bytes copied verbatim into a locked buffer): 32-bit file layout like the other (disk) origins, read with 16-bit loads at file offsets."
+  },
+  {
+   "key": "Graphics.cpp:3761:36:flow:assign",
+   "fn": "Graphics_LoadTextureRecordList",
+   "text": "param1 + 0x10 + i * 8",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root var:CurvedRoad_Begin:rp:58"
+   ],
+   "reason": "param1 may also be the curved-road .c3d image (CurvedRoad_Begin: file bytes copied verbatim into a locked buffer): 32-bit file layout like the other (disk) origins; the 8-byte step is the file's record size."
+  },
+  {
+   "key": "Input.cpp:120:40:deref",
+   "fn": "Input_InitPlayerConfiguration",
+   "text": "*(ControllerDataUnk0x210 *)&pDevice->joystick.bindings[axes[i]]",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "index axes[i]: stride 0x14 matches no array"
+   ],
+   "reason": "JoystickBinding and ControllerDataUnk0x210 are both 20-byte pointer-free records (BOOL + 16 bytes); axes[i] indexes bindings[8] by element."
+  },
+  {
+   "key": "Mesh.cpp:33:41:member",
+   "fn": "Mesh_Free",
+   "text": "((Mesh *)pMesh)->sizeUnits",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root field:SceneNode::pObject",
+    "bug through 2 of 8 possible origins: pointee SceneLight via var:Scene_CreateLight:pLight:542 +0x110: touches *[4].light.direction.z part+0:1/4 on x86_64, meant *[2].light.position.y part+0:1/4; allocation alloc:SceneNode.cpp:710:23 (260) +0x110: x86_64: outside the 0x104-byte allocation at 0x1f8+1"
+   ],
+   "reason": "pMesh was just found in g_meshes, so it is a native Mesh; sizeUnits is read through the typed field."
+  },
+  {
+   "key": "RallyData.cpp:5803:89:flow:arg",
+   "fn": "RallyData_FormatResultDriverName",
+   "text": "(unsigned int *)entry",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root var:RallyData_FormatResultDriverName:entry:5784"
+   ],
+   "reason": "entry is a driver id (int), not an address. Knockout_GetCurrentDriverField only tests pHigh against NULL in knockout mode (states 1-4); the int-to-pointer conversion keeps zero/non-zero, as on i386."
+  },
+  {
+   "key": "RallyData.cpp:5814:94:flow:arg",
+   "fn": "RallyData_FormatResultDriverName",
+   "text": "(unsigned int *)entry",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root var:RallyData_FormatResultDriverName:entry:5784"
+   ],
+   "reason": "entry is a driver id (int), not an address. Knockout_GetCurrentDriverField only tests pHigh against NULL in knockout mode (states 1-4); the int-to-pointer conversion keeps zero/non-zero, as on i386."
+  },
+  {
+   "key": "RallyData.cpp:5816:75:flow:arg",
+   "fn": "RallyData_FormatResultDriverName",
+   "text": "(unsigned int *)entry",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root var:RallyData_FormatResultDriverName:entry:5784"
+   ],
+   "reason": "entry is a driver id (int), not an address. Knockout_GetCurrentDriverField only tests pHigh against NULL in knockout mode (states 1-4); the int-to-pointer conversion keeps zero/non-zero, as on i386."
+  },
+  {
+   "key": "SceneryMip.h:19:32:subscript",
+   "fn": "Down",
+   "text": "p[3]",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "p = &src[...] of a std::vector<uint8_t> of RGBA pixels: byte reads within one texel."
+  },
+  {
+   "key": "SceneryMip.h:19:72:subscript",
+   "fn": "Down",
+   "text": "p[k]",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "p = &src[...] of a std::vector<uint8_t> of RGBA pixels: byte reads within one texel."
+  },
+  {
+   "key": "SceneryMip.h:19:78:subscript",
+   "fn": "Down",
+   "text": "p[3]",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "p = &src[...] of a std::vector<uint8_t> of RGBA pixels: byte reads within one texel."
+  },
+  {
+   "key": "SceneryMip.h:21:27:subscript",
+   "fn": "Down",
+   "text": "p[3]",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "p = &src[...] of a std::vector<uint8_t> of RGBA pixels: byte reads within one texel."
+  },
+  {
+   "key": "SceneryMip.h:21:70:subscript",
+   "fn": "Down",
+   "text": "p[k]",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "p = &src[...] of a std::vector<uint8_t> of RGBA pixels: byte reads within one texel."
+  },
+  {
+   "key": "SceneryMip.h:21:97:subscript",
+   "fn": "Down",
+   "text": "p[3]",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "p = &src[...] of a std::vector<uint8_t> of RGBA pixels: byte reads within one texel."
+  },
+  {
+   "key": "SnowMaterial.cpp:51:9:deref",
+   "fn": "SnowMaterial_TagMesh",
+   "text": "*(unsigned int *)pMesh->field_0x108",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root field:SceneNode::pObject",
+    "bug through 2 of 8 possible origins: pointee SceneLight via var:Scene_CreateLight:pLight:542 +0x108: touches *[4].light.position.y on x86_64, meant *[2].light.ambient.a; allocation alloc:SceneNode.cpp:710:23 (260) +0x108: x86_64: outside the 0x104-byte allocation at 0x1e8+4"
+   ],
+   "reason": "Typed Mesh parameter; field_0x108 is a BYTE[4] inside Mesh read as one 32-bit word on every target."
+  },
+  {
+   "key": "Sprite.cpp:401:9:subscript#1",
+   "fn": "Sprite_Queue",
+   "text": "QUEUE_SPRITE(g_spriteLayer1, g_spriteCount1, 1)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target."
+  },
+  {
+   "key": "Sprite.cpp:401:9:subscript#3",
+   "fn": "Sprite_Queue",
+   "text": "QUEUE_SPRITE(g_spriteLayer1, g_spriteCount1, 1)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target."
+  },
+  {
+   "key": "Sprite.cpp:401:9:subscript#5",
+   "fn": "Sprite_Queue",
+   "text": "QUEUE_SPRITE(g_spriteLayer1, g_spriteCount1, 1)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target."
+  },
+  {
+   "key": "Sprite.cpp:401:9:subscript#7",
+   "fn": "Sprite_Queue",
+   "text": "QUEUE_SPRITE(g_spriteLayer1, g_spriteCount1, 1)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target."
+  },
+  {
+   "key": "Sprite.cpp:405:9:subscript#1",
+   "fn": "Sprite_Queue",
+   "text": "QUEUE_SPRITE(g_spriteLayer2, g_spriteCount2, 2)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target."
+  },
+  {
+   "key": "Sprite.cpp:405:9:subscript#3",
+   "fn": "Sprite_Queue",
+   "text": "QUEUE_SPRITE(g_spriteLayer2, g_spriteCount2, 2)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target."
+  },
+  {
+   "key": "Sprite.cpp:405:9:subscript#5",
+   "fn": "Sprite_Queue",
+   "text": "QUEUE_SPRITE(g_spriteLayer2, g_spriteCount2, 2)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target."
+  },
+  {
+   "key": "Sprite.cpp:405:9:subscript#7",
+   "fn": "Sprite_Queue",
+   "text": "QUEUE_SPRITE(g_spriteLayer2, g_spriteCount2, 2)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target."
+  },
+  {
+   "key": "Sprite.cpp:409:9:subscript#1",
+   "fn": "Sprite_Queue",
+   "text": "QUEUE_SPRITE(g_spriteLayer3, g_spriteCount3, 3)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target."
+  },
+  {
+   "key": "Sprite.cpp:409:9:subscript#3",
+   "fn": "Sprite_Queue",
+   "text": "QUEUE_SPRITE(g_spriteLayer3, g_spriteCount3, 3)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target."
+  },
+  {
+   "key": "Sprite.cpp:409:9:subscript#5",
+   "fn": "Sprite_Queue",
+   "text": "QUEUE_SPRITE(g_spriteLayer3, g_spriteCount3, 3)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target."
+  },
+  {
+   "key": "Sprite.cpp:409:9:subscript#7",
+   "fn": "Sprite_Queue",
+   "text": "QUEUE_SPRITE(g_spriteLayer3, g_spriteCount3, 3)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target."
+  },
+  {
+   "key": "Sprite.cpp:413:9:subscript#1",
+   "fn": "Sprite_Queue",
+   "text": "QUEUE_SPRITE(g_spriteLayer4, g_spriteCount4, 4)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target."
+  },
+  {
+   "key": "Sprite.cpp:413:9:subscript#3",
+   "fn": "Sprite_Queue",
+   "text": "QUEUE_SPRITE(g_spriteLayer4, g_spriteCount4, 4)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target."
+  },
+  {
+   "key": "Sprite.cpp:413:9:subscript#5",
+   "fn": "Sprite_Queue",
+   "text": "QUEUE_SPRITE(g_spriteLayer4, g_spriteCount4, 4)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target."
+  },
+  {
+   "key": "Sprite.cpp:413:9:subscript#7",
+   "fn": "Sprite_Queue",
+   "text": "QUEUE_SPRITE(g_spriteLayer4, g_spriteCount4, 4)",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root opaque ()"
+   ],
+   "reason": "Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target."
+  },
+  {
+   "key": "StageObjects.cpp:14545:23:subscript",
+   "fn": "AI_LoadStageRouteTables",
+   "text": "pEntry->layerSizes[k - 1]",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "index k: stride 0x1 matches no array"
+   ],
+   "reason": "layerSizes is char[4]; k - 1 is 0..2 (k < layerCount <= 4)."
+  },
+  {
+   "key": "StageObjects.cpp:1646:20:mem0:memcpy",
+   "fn": "Replay_RestoreCarState",
+   "text": "(BYTE *)pDst + r.native",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "index r.native: stride 0x1 matches no array",
+    "index r.size: stride 0x1 matches no array"
+   ],
+   "reason": "r.native/r.disk/r.size come from g_diskLayout_Car (generated by tools/gen_disk_layouts.py, checked by --check): native offsets of the Car fields of each run."
+  },
+  {
+   "key": "StageObjects.cpp:9159:53:member",
+   "fn": "StageObject_RebuildOrderedWheelVisibility",
+   "text": "((Mesh *)pCar->pBodyNode->pObject)->flags",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root field:SceneNode::pObject",
+    "bug through 1 of 8 possible origins: pointee SceneLight via var:Scene_CreateLight:pLight:542 +0x30: touches *[0].light.direction.x on x86_64, meant *[0].light.ambient.a"
+   ],
+   "reason": "SceneNode::pObject holds what the node type says; this node is a mesh node, as in the original, so the cast reads a native Mesh through its own field and covers the same field on every target. The SceneLight origin belongs to light nodes, which never reach this path. (a car's body node)"
+  },
+  {
+   "key": "StageObjects.cpp:960:35:member",
+   "fn": "StageObject_ClearNodeValueBelowThreshold",
+   "text": "((Mesh *)pNode->pObject)->pTriangles",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root field:SceneNode::pObject",
+    "bug through 1 of 8 possible origins: pointee SceneLight via var:Scene_CreateLight:pLight:542 +0x24: touches *[0].light.ambient.a, *[0].light.position.x on x86_64, meant *[0].light.ambient.r"
+   ],
+   "reason": "SceneNode::pObject holds what the node type says; this node is a mesh node, as in the original, so the cast reads a native Mesh through its own field and covers the same field on every target. The SceneLight origin belongs to light nodes, which never reach this path. (guarded by pNode->type == 0)"
+  },
+  {
+   "key": "StageTiming.cpp:2340:45:subscript",
+   "fn": "StageDeform_ApplyRadialDent",
+   "text": "((CarPartSet *)((BYTE *)pSlot - ((BYTE *)pSlot - (BYTE *)pRecord->geometry.meshes) * (sizeof(Mesh *) - sizeof(int)) / sizeof(Mesh *)))->vertexCount[0]",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "index ((BYTE *)pSlot - (BYTE *)pRecord->geometry.meshes) * (sizeof(Mesh *) - sizeof(int)) / sizeof(Mesh *): stride 0x-1 matches no array"
+   ],
+   "reason": "pSlot steps over Mesh *meshes[15] (offset 0 of CarPartSet). The correction subtracts meshIndex * (sizeof(Mesh *) - 4), so the base is geometry + 4 * meshIndex and vertexCount[0] reads vertexCount[meshIndex] of the native layout, as the original did."
+  },
+  {
+   "key": "StageTiming.cpp:2408:41:flow:arg",
+   "fn": "StageDeform_ApplyRadialDent",
+   "text": "(INT_PTR)pMesh",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root field:SceneNode::pObject"
+   ],
+   "reason": "(INT_PTR)pMesh goes to RallyData_ValidateIndex(INT_PTR), an empty stub: pointer-sized, nothing truncated or read."
+  },
+  {
+   "key": "StageTiming.cpp:2460:45:subscript",
+   "fn": "StageDeform_ApplyPlanarDent",
+   "text": "((CarPartSet *)((BYTE *)pSlot - ((BYTE *)pSlot - (BYTE *)pRecord->geometry.meshes) * (sizeof(Mesh *) - sizeof(int)) / sizeof(Mesh *)))->vertexCount[0]",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "index ((BYTE *)pSlot - (BYTE *)pRecord->geometry.meshes) * (sizeof(Mesh *) - sizeof(int)) / sizeof(Mesh *): stride 0x-1 matches no array"
+   ],
+   "reason": "pSlot steps over Mesh *meshes[15] (offset 0 of CarPartSet). The correction subtracts meshIndex * (sizeof(Mesh *) - 4), so the base is geometry + 4 * meshIndex and vertexCount[0] reads vertexCount[meshIndex] of the native layout, as the original did."
+  },
+  {
+   "key": "StageTiming.cpp:2527:41:flow:arg",
+   "fn": "StageDeform_ApplyPlanarDent",
+   "text": "(INT_PTR)pMesh",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root field:SceneNode::pObject"
+   ],
+   "reason": "(INT_PTR)pMesh goes to RallyData_ValidateIndex(INT_PTR), an empty stub: pointer-sized, nothing truncated or read."
+  },
+  {
+   "key": "StageTiming.cpp:4408:41:flow:arg",
+   "fn": "StageTiming_RebuildDamagedPartMeshes",
+   "text": "(INT_PTR)pMesh",
+   "automatic_verdict": "unresolved",
+   "automatic_reasons": [
+    "root field:SceneNode::pObject"
+   ],
+   "reason": "(INT_PTR)pMesh goes to RallyData_ValidateIndex(INT_PTR), an empty stub: pointer-sized, nothing truncated or read."
+  }
+ ]
 }
