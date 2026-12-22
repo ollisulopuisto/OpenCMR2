@@ -1965,5 +1965,89 @@
     "height": 128,
     "kind": "tree",
     "category": "individual-tree"
+  },
+  "swehit.bfl/spc_sd1.dds": {
+    "sha256": "86c1ce7c12afe654e2d4e224d66d776ad041420f7e54e4fbb45a2de5b5c4c156",
+    "width": 128,
+    "height": 128,
+    "kind": "spectator",
+    "category": "spectator"
+  },
+  "swelot.bfl/spc_sd1.dds": {
+    "sha256": "c187442102d4d6597d0c7c3be10c1f5451fb1a5ede25074ac699b25def1d383d",
+    "width": 64,
+    "height": 64,
+    "kind": "spectator",
+    "category": "spectator"
+  },
+  "swehit.bfl/tre_sd3a.dds": {
+    "sha256": "396c58cf7870408c01bea97a153d76746577461da9b7fca50e3b5cc2b60a203a",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "swelot.bfl/tre_sd3a.dds": {
+    "sha256": "077432c3c7d562358be06b1a10821c0785088ba07c3383e4e87abc5b3a9599d3",
+    "width": 64,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "swehit.bfl/tre_sd6a.dds": {
+    "sha256": "a92d27a52ec4cd3f02b2440f9dd682da96b812a00537303f5c9bcdc851516e61",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "swelot.bfl/tre_sd6a.dds": {
+    "sha256": "c022653515f82c410dde9e95088478928b5dc7f0bcf07824d5ff9245cf9eb9f5",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "swehit.bfl/tre_sd13a.dds": {
+    "sha256": "9883b4aa0e95dfcb2623c3251408c60080ec0ea880e418bb2476d8d61c70c412",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "swelot.bfl/tre_sd13a.dds": {
+    "sha256": "8b8e38c577f09be2323106bfb5e36fd13604e67198450b95e689f6d367c906d3",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "swehit.bfl/tre_sd14a.dds": {
+    "sha256": "35948233387a6ab17d99df2b5a27348bd7b527470c0d20e3ee19a8346f0c772d",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "swelot.bfl/tre_sd14a.dds": {
+    "sha256": "adb329ce5e5c9c220832c1a07ba181d8b73b0a5cfde3894e3b678061c0c9069b",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "swehit.bfl/tre_sd15a.dds": {
+    "sha256": "175c97a3f4f47141cc1688449897ddc85f102ead8033ab69e208ed05acafe931",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "swelot.bfl/tre_sd15a.dds": {
+    "sha256": "ce28bc95332d731ddfc3e34106059cb0f878c6462262df60b7aaed350b0ce81f",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "individual-bush"
   }
 }
