@@ -101,6 +101,28 @@ class ClassificationTests(unittest.TestCase):
         tracer = audit.Tracer(data, header_layout(4), {"Header"})
         self.assertNotIn("alloc:fixture", tracer.alloc_types())
 
+    def test_text_returned_by_the_platform_is_checked_like_file_data(self):
+        # strchr, c_str(), Sys_GetCarDisplayName...: bytes, read the same everywhere.
+        text = lambda p: {"k": "untyped", "prov": "ret:strchr"}
+        result = self.classify(text, lambda p: 1, lambda p: 1, fields_for=lambda p: {"view": {"s": "char", "sz": 1}})
+        self.assertEqual(result["verdict"], "safe", result)
+        pointer = self.classify(text, lambda p: 0, lambda p: p, fields_for=lambda p: {"view": {"p": "void", "sz": p}})
+        self.assertEqual(pointer["verdict"], "bug", pointer)
+
+    def test_string_literal_is_bytes(self):
+        literal = lambda p: {"k": "opaque", "why": "StringLiteral", "prov": ""}
+        result = self.classify(literal, lambda p: 0, lambda p: 4, fields_for=lambda p: {"view": {"s": "int", "sz": 4}})
+        self.assertEqual(result["verdict"], "safe", result)
+
+    def test_player_data_of_a_system_message_is_wire_data(self):
+        # The platform copies the peer's payload after the native message;
+        # a record whose layout differs would read it wrongly.
+        data = lambda p: {"k": "untyped", "prov": "field:NetMsgSetPlayerData::lpData"}
+        result = self.classify(data, lambda p: 0, lambda p: 4, fields_for=lambda p: {"view": {"s": "int", "sz": 4}})
+        self.assertEqual(result["verdict"], "safe", result)
+        header = self.classify(data, lambda p: 0, lambda p: 2 * p, fields_for=lambda p: {"view": {"r": "Header"}})
+        self.assertEqual(header["verdict"], "bug", header)
+
     def origins(self, root, flows):
         tracer = audit.Tracer({"flows": flows, "sites": {}}, header_layout(8), {"Header"})
         return tracer.origins(root, 0, [])
@@ -228,7 +250,7 @@ class PluginTests(unittest.TestCase):
     def test_pointer_cast_widths_are_recorded_even_in_return_expressions(self):
         audit.build_plugin()
         with tempfile.TemporaryDirectory() as temp:
-            directory = Path(temp)
+            directory = Path(temp).resolve()  # macOS: /var is a link to /private/var
             source = directory / "Fixture.cpp"
             source.write_text("int narrow(void *p) { return (int)p; }\n"
                               "__UINTPTR_TYPE__ wide(void *p) { return (__UINTPTR_TYPE__)p; }\n")
@@ -247,7 +269,7 @@ class PluginTests(unittest.TestCase):
     def test_allocation_ast_and_calloc_argument_order(self):
         audit.build_plugin()
         with tempfile.TemporaryDirectory() as temp:
-            directory = Path(temp)
+            directory = Path(temp).resolve()  # macOS: /var is a link to /private/var
             source = directory / "Fixture.cpp"
             source.write_text('''
 struct Header { void *pointer; int count; };
@@ -286,7 +308,7 @@ void fixture(int n, int otherBytes) {
     def test_element_loaded_through_a_pointer_is_a_load(self):
         audit.build_plugin()
         with tempfile.TemporaryDirectory() as temp:
-            directory = Path(temp)
+            directory = Path(temp).resolve()  # macOS: /var is a link to /private/var
             source = directory / "Fixture.cpp"
             source.write_text("char *g_files[2];\n"
                               "char *pick(char **pFiles, int i) { char *p = pFiles[i]; char *q = g_files[i]; return p ? p : q; }\n")
@@ -302,7 +324,7 @@ void fixture(int n, int otherBytes) {
     def test_byte_cursor_defined_once_with_sizeof_keeps_its_stride(self):
         audit.build_plugin()
         with tempfile.TemporaryDirectory() as temp:
-            directory = Path(temp)
+            directory = Path(temp).resolve()  # macOS: /var is a link to /private/var
             source = directory / "Fixture.cpp"
             source.write_text("struct Row { void *p; int n; };\nRow g_rows[4];\n"
                               "int once(int i) { int off = i * sizeof(Row); return ((Row *)((char *)g_rows + off))->n; }\n"
@@ -319,7 +341,7 @@ void fixture(int n, int otherBytes) {
     def test_comparators_and_chained_assignments(self):
         audit.build_plugin()
         with tempfile.TemporaryDirectory() as temp:
-            directory = Path(temp)
+            directory = Path(temp).resolve()  # macOS: /var is a link to /private/var
             source = directory / "Fixture.cpp"
             source.write_text('extern "C" void qsort(void *, __SIZE_TYPE__, __SIZE_TYPE__, int (*)(const void *, const void *));\n'
                               "struct Rec { void *p; int n; };\nRec g_recs[4];\nchar g_buf[8];\n"
@@ -341,7 +363,7 @@ void fixture(int n, int otherBytes) {
     def test_sizeof_cursor_keeps_its_stride_but_literal_offsets_do_not(self):
         audit.build_plugin()
         with tempfile.TemporaryDirectory() as temp:
-            directory = Path(temp)
+            directory = Path(temp).resolve()  # macOS: /var is a link to /private/var
             source = directory / "Fixture.cpp"
             source.write_text("struct Row { void *p; int n; };\nRow g_rows[4];\n"
                               "int sized() { int s = 0, off; for (off = 0; off < 4 * (int)sizeof(Row); off += sizeof(Row))"
@@ -355,6 +377,36 @@ void fixture(int n, int otherBytes) {
             sites = {r["fn"]: r for r in map(json.loads, output.read_text().splitlines()) if r["t"] == "site"}
             self.assertEqual(sites["sized"]["terms"], [["off", 16]])
             self.assertEqual(sites["literal"]["terms"], [["off", 1]])
+
+    def run_plugin(self, source_text, target="x86_64"):
+        audit.build_plugin()
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp).resolve()  # macOS: /var is a link to /private/var
+            source = directory / "Fixture.cpp"
+            source.write_text(source_text)
+            output = directory / (target + ".jsonl")
+            subprocess.run(["clang++", "-target", audit.TARGETS[target], "-fsyntax-only", "-std=c++17",
+                            f"-fplugin={audit.PLUGIN}", f"-fplugin-arg-rawaccess-out={output}",
+                            f"-fplugin-arg-rawaccess-dir={directory}/", str(source)], check=True)
+            return [json.loads(line) for line in output.read_text().splitlines()]
+
+    def test_each_template_specialisation_is_its_own_record(self):
+        rows = self.run_plugin("template <class A, class B> struct Pair { A first; B second; };\n"
+                               "struct Big { void *p[4]; };\n"
+                               "Pair<int, Big> g_big; Pair<char, int> g_small;\n"
+                               "int f() { return *(int *)((char *)&g_big + 8) + *(int *)((char *)&g_small + 4); }\n")
+        records = {r["n"]: r["sz"] for r in rows if r["t"] == "record"}
+        self.assertEqual(records.get("Pair<int, Big>"), 40, records)
+        self.assertEqual(records.get("Pair<char, int>"), 8, records)
+
+    def test_template_patterns_and_wide_constants_do_not_crash(self):
+        # Template bodies have no layout; an all-ones 64-bit constant does not
+        # fit int64_t (Clang builds with assertions would abort).
+        rows = self.run_plugin("template <class T> struct Batch { T items[4]; int n;\n"
+                               "  int get(int i) { return *(int *)((char *)&items[i] + n); } };\n"
+                               "unsigned long long mask(char *p) { return *(unsigned long long *)(p + 0xffffffffffffffffull); }\n")
+        self.assertFalse([r for r in rows if r.get("fn") == "get"])
+        self.assertTrue([r for r in rows if r.get("fn") == "mask" and r["t"] == "site"])
 
 
 if __name__ == "__main__":
