@@ -19,6 +19,7 @@ bool active=false,uprez=false;unsigned stageFeatures=0;
 std::map<Texture*,GfxTexture*> originals;
 std::map<Texture*,GfxTexture*> verifiedCutouts;
 std::map<Texture*,std::vector<unsigned char>> cutoutAlpha;
+std::set<Texture*> stripCutouts;
 struct Source{const char *hash;const char *file;const char *output;};
 const Source sources[]={
 {"a57557d985545afa97514b5aa331484d77f30b666d2bf4e5e27f55755197c3ef","t_1a-frahit.rgba","051308909c3ca51c24e4928010967a7b65acf3cd3bafd88c31b3edd0ca38e1f8"},
@@ -26,6 +27,7 @@ const Source sources[]={
 {"a78262840120f54a633e4e1896660da1065d0b70b58b0c246664f30f99087e98","t_1a-fralot.rgba","b3516788fd0b1298f61b79735a3213edbe33257b4abef7f08776bd30ed134082"},
 {"91cac6cd95bbe2a726a19185d894732fa8553afa095a44bf6385a76ea91c4690","t_1b-fralot.rgba","37b14fe40da04bc88cb023c3d073ed275c1e5d95c9d919411f9b47654c41c522"}};
 #include "UprezSources.inc"
+#include "StripCutoutSources.inc"
 bool Read(const std::filesystem::path&p,std::vector<char>&b,unsigned limit){
  std::error_code ec;if(std::filesystem::is_symlink(p,ec)||!std::filesystem::is_regular_file(p,ec))return false;
  auto n=std::filesystem::file_size(p,ec);if(ec||!n||n>limit)return false;
@@ -41,7 +43,7 @@ void France1Textures_Clear(){
   Texture*t=CGraphics::m_pTextureManager->textureBuffer[i];auto found=originals.find(t);
   if(found!=originals.end() && t && t->pSurface==found->second)Gfx_SetTextureReplacement(t->pSurface,nullptr);
  }
- originals.clear();verifiedCutouts.clear();cutoutAlpha.clear();
+ originals.clear();verifiedCutouts.clear();cutoutAlpha.clear();stripCutouts.clear();
 }
 void France1Textures_Begin(GenericFile *archive,const char *stage){
  France1Textures_Clear();
@@ -53,15 +55,20 @@ void France1Textures_Begin(GenericFile *archive,const char *stage){
  DWORD n=0;const void*p=CGenericFileLoader::FindFile(archive,(char*)"temp.c3d",nullptr,&n,0);
  if(!p||n>4*1024*1024)return;
  stageFeatures=StageGates::StageFeatures(stage,uprez,SceneryIdentity::SHA256(p,n).c_str());
- active=(stageFeatures&StageGates::kTextures)!=0;
+ active=(stageFeatures&(StageGates::kTextures|StageGates::kGenericStrips))!=0;
  Sys_Log("textures: exact-source stage texture test %s; source2x filter, no new detail; native unverified",active?"source verified":"refused");
 }
 bool France1Textures_Apply(Texture *texture,const void*bytes,unsigned size){
- verifiedCutouts.erase(texture);cutoutAlpha.erase(texture);
+ verifiedCutouts.erase(texture);cutoutAlpha.erase(texture);stripCutouts.erase(texture);
  if(!active||!texture||!texture->pSurface||!bytes||(size<128||size>1024*1024))return false;
- auto hash=SceneryIdentity::SHA256(bytes,size);const Source*source=nullptr;
- if(uprez){for(auto&s:uprezSources)if(hash==s.hash){source=&s;break;}}
- else for(auto&s:sources)if(hash==s.hash){source=&s;break;}if(!source)return false;
+ auto hash=SceneryIdentity::SHA256(bytes,size);const Source*source=nullptr;bool strip=false;
+ // A stage row with kTextures filters every listed source; a generic-strip row
+ // only the full-canvas strip cutouts (StripCutoutSources.inc), never ground.
+ const bool ground=(stageFeatures&StageGates::kTextures)!=0,generic=uprez&&(stageFeatures&StageGates::kGenericStrips)!=0;
+ if(uprez&&ground){for(auto&s:uprezSources)if(hash==s.hash){source=&s;break;}}
+ else if(!uprez&&ground)for(auto&s:sources)if(hash==s.hash){source=&s;break;}
+ if(!source&&generic)for(auto&s:stripCutoutSources)if(hash==s.hash){source=&s;strip=true;break;}
+ if(!source)return false;
  std::filesystem::path root(Sys_GetTextureDirectory());std::vector<char> manifest,raw;
  if(!Read(root/(uprez?"uprez-textures.tsv":"france1-textures.tsv"),manifest,131072))return false;
  std::istringstream in(std::string(manifest.begin(),manifest.end()));std::string line;if(!std::getline(in,line)||line!=(uprez?"OPENCMR2-UPREZ-TEXTURES-1":"OPENCMR2-FRANCE1-TEXTURES-1"))return false;
@@ -91,8 +98,9 @@ bool France1Textures_Apply(Texture *texture,const void*bytes,unsigned size){
  }
  originals[texture]=texture->pSurface;
  if(uprez){std::string file=source->file;
-  if(file.find("tresh")==0||file.find("tre_w2")==0||file.find("tre_wl")==0||file.find("bsh_st1")==0||file.find("bsh_sh1")==0||file.find("tre_s1")==0)verifiedCutouts[texture]=texture->pSurface;
-  if(file.find("bsh_sh1")==0||file.find("tresh")==0){
+  if(strip||file.find("tresh")==0||file.find("tre_w2")==0||file.find("tre_wl")==0||file.find("bsh_st1")==0||file.find("bsh_sh1")==0||file.find("tre_s1")==0)verifiedCutouts[texture]=texture->pSurface;
+  if(strip)stripCutouts.insert(texture);
+  if(strip||file.find("bsh_sh1")==0||file.find("tresh")==0){
    // Keep a small CPU alpha grid of the verified sheet for brush relief/strip extrusion.
    const int GW=64,GH=32;std::vector<unsigned char>agrid(GW*GH);
    const unsigned char*top=(const unsigned char*)raw.data()+20;
@@ -109,6 +117,9 @@ bool France1Textures_Apply(Texture *texture,const void*bytes,unsigned size){
 
 // Feature mask of the live verified stage row (StageGates.h); 0 when refused.
 bool France1Textures_StageAllows(unsigned feature){return active&&feature&&(stageFeatures&feature)==feature;}
+
+// A verified full-canvas forest-strip / hedge-row cutout on a generic-strip stage.
+bool France1Textures_IsStripCutout(Texture*t){return France1Textures_IsVerifiedCutout(t)&&stripCutouts.count(t)!=0;}
 
 bool France1Textures_IsVerifiedCutout(Texture*t){auto i=verifiedCutouts.find(t);return active&&uprez&&i!=verifiedCutouts.end()&&t&&t->pSurface==i->second;}
 

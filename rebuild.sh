@@ -39,6 +39,8 @@
 #   --fog-evolve -100..100      Fog trend start to finish: negative clears, positive thickens (default 0)
 #   --strip-hedge 0|1          Finland1 forest-strip hedge body (default 0; all-mods enables 1 with verified uprez textures;
 #                               0 keeps the old relief). Use the same replay for before/after FPS.
+#   --generic-strips 0|1        Forest-strip / hedge-row volume on every stage outside fin01/fra01/gre01 (default 0;
+#                               needs verified uprez textures). Visual only, built behind each card away from the road.
 #   --tree-rows 0|1             Reconstructed Finland rows (manual private pack required, default 0)
 #   --brush-volume 0|1          Greece1 roadside brush-wall extrusion away from the road (default 0 = original flat quads;
 #                               --all-mods sets 1; explicit value wins). Experimental, launch-only passthrough
@@ -108,9 +110,9 @@ while [ "$#" -gt 0 ]; do
         --brush-placement-output) need_value "$@"; BRUSH_OUT="$2"; shift 2 ;;
         --dry-run) DRY=1; shift ;;
         --fog-amount|--fog-glow|--fog-clear|--fog-lights|--air-motes-amount|--fog-evolve|--snow-glint|--snow-material|--cockpit-door-extend|--cockpit-extend-rear|--cockpit-cabin-hull) need_value "$@"; TUNING+=("$1" "$2"); shift 2 ;;
-        --fog-cull|--fog-probe|--cockpit-extend-probe|--fog-spatial|--tree-rows|--strip-hedge|--brush-volume|--windshield-crack-overlay|--windshield-dirt-fade-cracked|--wiper-geometry|--tunnel-track|--particle-light) need_value "$@"; case "$2" in 0|1) ;; *) die "$1 takes 0 or 1, got '$2'" ;; esac; TUNING+=("$1" "$2"); shift 2 ;;
+        --fog-cull|--fog-probe|--cockpit-extend-probe|--fog-spatial|--tree-rows|--strip-hedge|--generic-strips|--brush-volume|--windshield-crack-overlay|--windshield-dirt-fade-cracked|--wiper-geometry|--tunnel-track|--particle-light) need_value "$@"; case "$2" in 0|1) ;; *) die "$1 takes 0 or 1, got '$2'" ;; esac; TUNING+=("$1" "$2"); shift 2 ;;
         --fog-amount=*|--fog-glow=*|--fog-clear=*|--fog-lights=*|--air-motes-amount=*|--fog-evolve=*|--snow-glint=*|--snow-material=*|--cockpit-door-extend=*|--cockpit-extend-rear=*|--cockpit-cabin-hull=*) TUNING+=("${1%%=*}" "${1#*=}"); shift ;;
-        --fog-cull=*|--fog-probe=*|--cockpit-extend-probe=*|--fog-spatial=*|--tree-rows=*|--strip-hedge=*|--brush-volume=*|--windshield-crack-overlay=*|--windshield-dirt-fade-cracked=*|--wiper-geometry=*|--tunnel-track=*) case "${1#*=}" in 0|1) ;; *) die "${1%%=*} takes 0 or 1" ;; esac; TUNING+=("${1%%=*}" "${1#*=}"); shift ;;
+        --fog-cull=*|--fog-probe=*|--cockpit-extend-probe=*|--fog-spatial=*|--tree-rows=*|--strip-hedge=*|--generic-strips=*|--brush-volume=*|--windshield-crack-overlay=*|--windshield-dirt-fade-cracked=*|--wiper-geometry=*|--tunnel-track=*) case "${1#*=}" in 0|1) ;; *) die "${1%%=*} takes 0 or 1" ;; esac; TUNING+=("${1%%=*}" "${1#*=}"); shift ;;
         *) die "unknown option '$1' (see --help)" ;;
     esac
 done

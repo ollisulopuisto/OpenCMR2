@@ -63,6 +63,7 @@ enum Feature:unsigned{
  kStripHedge=1u<<2,  // tresh strip hedge body (video.strip_hedge), uprez only
  kTreeRows=1u<<3,    // reconstructed tree rows (video.tree_rows), uprez only
  kBrushWalls=1u<<4,  // gre01 brush-wall relief/volume (Gre01BrushSources.inc), uprez only
+ kGenericStrips=1u<<5, // strip cutouts (StripCutoutSources.inc) + StripVolume body (video.generic_strips), uprez only
 };
 // Exact-source ground texture filtering (France1Textures). uprezOnly rows are
 // accepted only with video.texture_uprez; fra01 is also the plain france1 mode.
@@ -72,6 +73,7 @@ inline const TextureStage textureStages[]={
  {"fra01",false,{"a78fbf25efcecb20a0cd7360c2bfc28e24ba040a028f6225a0d1f690f9eed8d0","f5331c231abc299df2b2a42c9b0c2bb8e69ac79526a5c21f5550ed7311157c36"},kTextures|kFixedStrips},
  {"fin01",true,{"ecfd29aac42deb799d798fa8ce2a5db840147f77a3d49c80276f93d0e8a3157b","b613c03d3c3cd7e0e6cf14c99be09e9ace96863af520e350f0cf215176a89c35"},kTextures|kFixedStrips|kStripHedge|kTreeRows},
  {"gre01",true,{"f07641014a56442aae606f6148d5f9575005e1fd460c562ef751f79db42e2aed","5d07fa23a2454bbe950233d61b4378144a47dc247c3e6f659f52b91a113e19c5"},kTextures|kFixedStrips|kBrushWalls},
+#include "StageGenericRows.inc"
 };
 inline const TextureStage*FindTextureStage(const char*stage,bool uprez){
  for(auto&row:textureStages)if(SameStage(stage,row.stage)&&(uprez||!row.uprezOnly))return &row;
