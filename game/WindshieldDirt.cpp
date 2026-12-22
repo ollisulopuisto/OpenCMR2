@@ -2,10 +2,12 @@
 // per-frame accumulation/wetness/wiping state and the cockpit-only overlay
 // draw. The overlay replaces the old flat full-screen tint and the white
 // 1-pixel wiper bar: dirt shows where it actually is, and the clearing arc
-// tracks the cockpit model's real blade sweep (g_carWiperStates + the CIN
-// profile's max angles, the same values CarInterior_AnimateWipers uses), so
-// the glass clears exactly under the model's blades. Drawn through the TL
-// path (both renderers, no new shader). Render-only.
+// is the cockpit model's real blade sweep: each animated wiper node (pivot,
+// blade length, current angle, as CarInterior_AnimateWipers leaves it) is
+// projected onto the glass every frame, so the glass clears under the
+// model's blades. Cars whose wiper geometry cannot be resolved keep the old
+// fixed-pivot approximation. Drawn through the TL path (both renderers, no
+// new shader). Render-only.
 #include <string.h>
 #include "port/gfx.h"
 #include "Graphics.h"
@@ -57,17 +59,70 @@ int StageObject_GetViewWeatherField54(int index);
 CarPartSet *StageTiming_GetCarReplayRecord(int index);
 int StageTiming_GetClockTime(void);
 
-// Blade geometry in glass-local uv (u across the glass, v down it, v > 1 is
-// below the glass): a symmetric pair pivoting just under the bottom edge. The
-// models sweep their own nodes about their own pivots; this tracks their
-// normalised angle, not their exact pivot - documented approximation, the
-// per-model pivot projection is a native-asset follow-up. The blade reach is
-// computed from the glass shape (Windshield_BladeReach) so it covers the whole
-// glass whatever its proportions.
+// Fallback blade geometry in glass-local uv (u across the glass, v down it,
+// v > 1 is below the glass), used only when the cockpit's real wiper nodes
+// cannot be projected onto the glass (Windshield_ResolveBlade): a symmetric
+// pair pivoting just under the bottom edge that tracks the normalised blade
+// angle, not the real pivots. The reach is computed from the glass shape
+// (Windshield_BladeReach) so it covers the whole glass whatever its
+// proportions.
 static const float kPivotU[2] = { 0.34f, 0.66f };
 static const float kPivotV = 1.04f;
 static const float kBladeHalfWidth = 0.05f;   // radians
 static const float kBladeMaxAngle = 1.15f;    // radians of sweep at full arc
+
+// Real blade state per view: last frame's projected blade (the sweep runs from
+// it to the current one) and how many blades used real geometry (F10).
+static WsBladeUV g_wsPrevBlade[WINDSHIELD_MAX_VIEWS][2];
+static int g_wsBladeSource[WINDSHIELD_MAX_VIEWS] = { -1, -1, -1, -1, -1, -1, -1, -1 };
+static int g_wsBladeLogged[2][2];       // [slot][blade]: geometry evidence logged this stage
+static int g_wsBladeSourceLogged[2] = { -1, -1 };
+
+// Projects cockpit wiper `b` of `slot` onto the front glass: pivot = the
+// node origin, tip = its farthest mesh vertex, both through the same
+// glass-local uv the dirt pane is drawn with. Invalid unless usable.
+static WsBladeUV Windshield_ResolveBlade(int slot, int b, const WsGlassFrame *frame)
+{
+    enum { kMaxPoints = 512 };
+    static float xyz[kMaxPoints * 3];
+    static float uv[kMaxPoints * 2];
+    float pivot[3];
+    WsBladeUV none = {};
+    int n = WindshieldGlass_WiperPointsInGlassSpace(slot, b, xyz, kMaxPoints, pivot);
+    if (n < 2)
+        return none;
+    for (int i = 0; i < n; i++)
+        WsGlassFrame_UV(frame, xyz[i * 3 + 1], xyz[i * 3 + 2], &uv[i * 2], &uv[i * 2 + 1]);
+    float pu, pv;
+    WsGlassFrame_UV(frame, pivot[1], pivot[2], &pu, &pv);
+    WsBladeUV blade = Windshield_BladeFromUV(uv, n, pu, pv, frame->aspect);
+    if (!g_wsBladeLogged[slot & 1][b]) {
+        // One line per blade per stage load: the evidence for the projection.
+        g_wsBladeLogged[slot & 1][b] = 1;
+        Sys_Log("windshield wiper %d slot %d: %d points, pivot uv %.3f %.3f, rubber %.3f..%.3f width units, tip angle %.3f rad, %s",
+                b, slot, n, pu, pv, blade.inner, blade.outer, blade.angle,
+                Windshield_BladeUsable(&blade, frame->aspect) ? "used" : "rejected (fixed-pivot fallback)");
+    }
+    if (!Windshield_BladeUsable(&blade, frame->aspect))
+        return none;
+    return blade;
+}
+
+static void Windshield_LogBladeSource(int slot, int realBlades)
+{
+    if (g_wsBladeSourceLogged[slot & 1] == realBlades)
+        return;
+    g_wsBladeSourceLogged[slot & 1] = realBlades;
+    Sys_Log("windshield wipers slot %d: %s", slot,
+            realBlades > 0 ? (realBlades == 1 ? "1 real blade (wiper node geometry)" : "2 real blades (wiper node geometry)")
+                           : "fixed-pivot approximation (no usable wiper geometry)");
+}
+
+// Blade source for F10: number of blades using the real wiper geometry, 0 = fixed-pivot fallback, -1 = not wiping yet.
+int Windshield_GetBladeSource(int view)
+{
+    return g_wsBladeSource[view & (WINDSHIELD_MAX_VIEWS - 1)];
+}
 
 // 1 when the resolved front glass of this car is in the broken damage state (partBroken). Read straight from the car's part record, so it
 // does not depend on the visual options (video.windshield_cracks, the crack overlay). Cracked/damaged only, intact and an unresolved
@@ -146,8 +201,13 @@ void Windshield_UpdateView(int view, int slot)
     g_wsGlassAspect[mview] = (int)(frame.aspect * 1000.0f);
     const CarWiperState *w = &g_carWiperStates[slot];
     short *pMax = g_carInteriorProfilePointers[slot].firstWiperMaxAngle;
-    if (w->mode == 0 || w->angle == 0 || pMax == NULL || *pMax <= 0) {
+    // Real geometry keeps sampling at angle 0 while the blades still run: the
+    // rest angle is the end of every return stroke, and dropping that frame
+    // would leave the band next to the parked blade unswept.
+    int useGeometry = Sys_GetOption("video.windscreen_wiper_geometry", 1) != 0;
+    if (w->mode == 0 || (w->angle == 0 && !useGeometry) || pMax == NULL || *pMax <= 0) {
         g_wsPrevT[mview] = -1.0f;
+        g_wsPrevBlade[mview][0].valid = g_wsPrevBlade[mview][1].valid = 0;
         return;   // parked or no profile: no clearing
     }
     float t = (float)w->angle / (float)*pMax;   // both blades share this t
@@ -156,19 +216,37 @@ void Windshield_UpdateView(int view, int slot)
     float prevT = g_wsPrevT[mview] < 0.0f ? t : g_wsPrevT[mview];
     g_wsPrevT[mview] = t;
     g_wsWipeT[mview] = (int)(t * 1000.0f);
-    int reversed = g_carWiperDirectionReversed[slot] != 0;
     int cleared = 0;
-    for (int b = 0; b < 2; b++) {
-        // Blades park pointing up; they sweep out toward their pillar. The
-        // sector spans the previous to the current angle so nothing the blade
-        // crossed between two frames is skipped.
-        float sign = (b == 0 ? -1.0f : 1.0f) * (reversed ? -1.0f : 1.0f);
-        float a0 = sign * prevT * kBladeMaxAngle, a1 = sign * t * kBladeMaxAngle;
-        float aMin = a0 < a1 ? a0 : a1, aMax = a0 < a1 ? a1 : a0;
-        int dir = (w->sweepingForward ? 1 : -1) * (a1 >= 0.0f ? 1 : -1);
-        if (dir == 0) dir = 1;
-        float reach = Windshield_BladeReach(frame.aspect, kPivotU[b], kPivotV);
-        cleared += Windshield_WipeSector(m, frame.aspect, kPivotU[b], kPivotV, reach, aMin, aMax, kBladeHalfWidth, dir);
+    // Real blade geometry (video.windscreen_wiper_geometry, default 1): each
+    // animated wiper node projected onto this glass. Blades that cannot be
+    // resolved (no node, no mesh, implausible projection) fall back to the
+    // fixed-pivot approximation below.
+    int realBlades = 0;
+    if (useGeometry) {
+        for (int b = 0; b < 2; b++) {
+            WsBladeUV cur = Windshield_ResolveBlade(slot, b, &frame);
+            if (!cur.valid) { g_wsPrevBlade[mview][b].valid = 0; continue; }
+            realBlades++;
+            cleared += Windshield_WipeBlade(m, frame.aspect, &g_wsPrevBlade[mview][b], &cur, kBladeHalfWidth);
+            g_wsPrevBlade[mview][b] = cur;
+        }
+    }
+    Windshield_LogBladeSource(slot, realBlades);
+    g_wsBladeSource[mview] = realBlades;
+    if (realBlades == 0) {
+        int reversed = g_carWiperDirectionReversed[slot] != 0;
+        for (int b = 0; b < 2; b++) {
+            // Blades park pointing up; they sweep out toward their pillar. The
+            // sector spans the previous to the current angle so nothing the blade
+            // crossed between two frames is skipped.
+            float sign = (b == 0 ? -1.0f : 1.0f) * (reversed ? -1.0f : 1.0f);
+            float a0 = sign * prevT * kBladeMaxAngle, a1 = sign * t * kBladeMaxAngle;
+            float aMin = a0 < a1 ? a0 : a1, aMax = a0 < a1 ? a1 : a0;
+            int dir = (w->sweepingForward ? 1 : -1) * (a1 >= 0.0f ? 1 : -1);
+            if (dir == 0) dir = 1;
+            float reach = Windshield_BladeReach(frame.aspect, kPivotU[b], kPivotV);
+            cleared += Windshield_WipeSector(m, frame.aspect, kPivotU[b], kPivotV, reach, aMin, aMax, kBladeHalfWidth, dir);
+        }
     }
     g_wsWipeCleared[mview] = cleared;
 }
@@ -260,4 +338,10 @@ void Windshield_ResetAll(void)
         g_windshieldGlassState[i] = -1;
     for (int i = 0; i < WINDSHIELD_MAX_VIEWS; i++)
         Windshield_Reset(&g_windshieldMaps[i], 0x51ed269bu + (uint32_t)i * 0x9e37u);
+    for (int i = 0; i < WINDSHIELD_MAX_VIEWS; i++) {
+        g_wsPrevBlade[i][0].valid = g_wsPrevBlade[i][1].valid = 0;
+        g_wsBladeSource[i] = -1;
+    }
+    memset(g_wsBladeLogged, 0, sizeof g_wsBladeLogged);
+    g_wsBladeSourceLogged[0] = g_wsBladeSourceLogged[1] = -1;
 }

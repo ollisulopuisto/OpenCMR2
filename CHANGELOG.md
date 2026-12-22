@@ -6,6 +6,10 @@ All notable changes to OpenCMR2 are documented here.
 
 - Experimental Finland forest-row replacement: opt-in private five-tree trunk/crown packs for two reviewed strip sources, with exact source/geometry gates, away-from-route fitting and behavioural tests. Hand reconstruction, not automatic segmentation; native appearance, FPS and collision fit are unverified. See docs/FINLAND1-TREE-ROWS.md.
 ### Fixed
+- Windshield wipers: the clean zone now follows each car's real wiper blades (pivot, blade length and
+  arc of the cockpit wiper nodes, projected onto the glass every frame) instead of a fixed-pivot
+  approximation that left the glass between the pivots dirty. `--wiper-geometry 0|1` (default 1,
+  `video.windscreen_wiper_geometry`; 0 or an unresolvable car keeps the old approximation). Native look not checked.
 - Brake glow: the disc quad now sits inboard of the wheel face (a quarter of the wheel radius
   along the axle), so the depth test lets spokes and hubcap hide it and it glows only through
   the gaps instead of being painted over the hubcap. `--brake-glow-inset 0..400` (default 100,

@@ -6776,7 +6776,7 @@ void RallyData_UpdateViewFrameAndDebugOverlay(CallbackStateMachine *param1, int 
             line(text,wsResolved?wsLit:wsDim);
             int wsWipeT=-1,wsCleared=0,wsAspect=0;
             Windshield_GetWipeDiag(mv,&wsWipeT,&wsCleared,&wsAspect);
-            snprintf(text,sizeof text,"Windshield overlay: draw %u/%u | dirt %d | %s | wipe t%d clr%d asp%d",wsDrawn,wsCalls,wsDirt,wsReason>=0&&wsReason<3?wsWhy[wsReason]:"never reached",wsWipeT,wsCleared,wsAspect);
+            snprintf(text,sizeof text,"Windshield overlay: draw %u/%u | dirt %d | %s | wipe t%d clr%d asp%d bl%d",wsDrawn,wsCalls,wsDirt,wsReason>=0&&wsReason<3?wsWhy[wsReason]:"never reached",wsWipeT,wsCleared,wsAspect,Windshield_GetBladeSource(mv));
             line(text,wsDrawn>0?wsLit:wsDim);
         }
         if(hitchText[0])line(hitchText);

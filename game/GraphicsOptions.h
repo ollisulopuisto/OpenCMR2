@@ -328,6 +328,7 @@ extern unsigned int g_windscreenDirt[8];
 void Windshield_UpdateView(int view, int slot);
 void Windshield_AddDrivingSpatter(int view, int amount);
 void Windshield_GetWipeDiag(int view, int *tPermille, int *cleared, int *aspectPermille);   // F10 diagnostics only
+int Windshield_GetBladeSource(int view);   // F10: blades on real wiper geometry (0 fixed-pivot fallback, -1 not wiping yet)
 void Windshield_GetDiag(int view, unsigned *calls, unsigned *drawn, int *reason, int *glassState, int *dirtTotal);   // F10 diagnostics only
 void Windshield_ResetAll(void);
 // Cockpit windshield glass matching the car's real damage appearance
@@ -345,6 +346,9 @@ int WindshieldGlass_DrawSidePanes(int car, int stateSlot2, int stateSlot3);
 struct WsGlassFrame;
 // Glass-local frame of the resolved front glass (0 when unresolved or degenerate).
 int WindshieldGlass_GetFrontFrame(int car, WsGlassFrame *out);
+// Cockpit wiper `wiper` (0/1) in the front-glass mesh space WsGlassFrame uses: its pivot (node origin) and up to
+// maxPoints mesh vertices (xyz triples) of the animated blade. 0 when the node, glass or matrices are unavailable.
+int WindshieldGlass_WiperPointsInGlassSpace(int car, int wiper, float *xyz, int maxPoints, float *pivot);
 // Draws the dirt texture on the real front-glass triangles in glass-local uv, depth tested; 0 when nothing was drawn.
 struct GfxTexture;
 int WindshieldGlass_DrawDirtPane(int car, GfxTexture *dirtTexture);
