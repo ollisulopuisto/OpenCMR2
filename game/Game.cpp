@@ -3,6 +3,7 @@
 #include "Car.h"
 #include "BrakeGlow.h"
 #include "port/sys.h"
+#include "AttractCapture.h"
 #include "CockpitWindow.h"
 #include "RaceCallbackStorage.h"
 #include "FloatToInt.h"
@@ -952,7 +953,8 @@ void Game_PlayCodemastersBootVideo(CallbackStateMachine *p1, BYTE state)
     // primary surface).
     Gfx_Present(TRUE);
     sprintf(path, g_strCmBik, CInstallInfo::GetVideosDir());
-    OptionMovie_StartPlayback(path, NULL, NULL, 2, 0);
+    if (!AttractCapture::SkipBootMovies()) // OpenCMR2: unattended capture runs skip the boot movie
+        OptionMovie_StartPlayback(path, NULL, NULL, 2, 0);
     GameInfo_ResetSessionTimestamp();
     CGame::PromoteCallbackEntryByRule(p1, state, 0, 2);
 }
@@ -963,7 +965,8 @@ void Game_PlayIntroBootVideo(CallbackStateMachine *p1, BYTE state)
     char path[260];
 
     sprintf(path, g_strIntroBik, CInstallInfo::GetVideosDir());
-    OptionMovie_StartPlayback(path, NULL, NULL, 2, 0);
+    if (!AttractCapture::SkipBootMovies()) // OpenCMR2: unattended capture runs skip the boot movie
+        OptionMovie_StartPlayback(path, NULL, NULL, 2, 0);
     GameInfo_ResetSessionTimestamp();
     CGame::PromoteCallbackEntryByRule(p1, state, 0, 2);
 }

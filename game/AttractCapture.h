@@ -19,6 +19,11 @@ inline bool Enabled() {
     }
     return s.enabled;
 }
+// --capture-stage C:S: the country and stage the capture demo drives instead of the demo's own
+// first setup (diagnostics for repeatable per-stage runs). FALSE when not capturing or not set.
+inline bool StageOverride(int *country, int *stage) { return Enabled() && Sys_GetCaptureStage(country, stage) != 0; }
+// Capture runs skip the boot movies (unattended runs would otherwise wait out ~2 minutes of video).
+inline bool SkipBootMovies() { return Enabled(); }
 inline unsigned MenuDelayMs() { return Enabled() ? 1500u : 30500u; }
 inline bool Started() { return Enabled() && S().started; }
 inline void OnDemoStart() {

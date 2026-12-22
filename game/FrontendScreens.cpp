@@ -1638,6 +1638,13 @@ void FrontendSession_InitFreshRace(void)
     RallyData_SetSelectionBits16To19(1);
     RallyData_SetCountrySelectionBits((BYTE)values[index]);
     RallyData_SetStageSelectionAndRefreshFlags((BYTE)values[index + 3]);
+    // OpenCMR2 diagnostics (--capture-stage): the capture demo drives the requested stage.
+    int country, stage;
+    if (AttractCapture::StageOverride(&country, &stage)) {
+        RallyData_SetCountrySelectionBits((BYTE)country);
+        RallyData_SetStageSelectionAndRefreshFlags((BYTE)stage);
+        Sys_Log("capture: demo stage overridden to country %d stage %d", country, stage);
+    }
 }
 
 // Builds every frontend menu and picks the first one: after a network game
