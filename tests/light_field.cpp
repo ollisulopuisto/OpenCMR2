@@ -156,5 +156,12 @@ int main(){
       CHECK(!LightField_IsRearLamp(&frontOff, &ahead, &heading));   // a headlight in slot 0 is left alone
       CHECK(!LightField_IsRearLamp(&frontOff, &back, &heading));
       CHECK(!LightField_IsRearLamp(&rearOff, &ahead, &heading)); }
+    // Tail lamp amount (video.tail_light_amount): scales what a rear lamp adds to the light field.
+    CHECK(LightField_TailIntensity(0x10000, 100) == 0x10000);
+    CHECK(LightField_TailIntensity(0x10000, 40) == 0x10000 * 40 / 100);
+    CHECK(LightField_TailIntensity(0x10000, 0) == 0);              // 0 = rear lamps leave the atmosphere alone
+    CHECK(LightField_TailIntensity(0x8000, 200) == 0x10000);       // brighter, but never past the field's clamp
+    CHECK(LightField_TailIntensity(0x10000, 500) == 0x10000);      // out-of-range settings clamp
+    CHECK(LightField_TailIntensity(0x10000, -5) == 0);
     return fails;
 }

@@ -6,6 +6,10 @@ All notable changes to OpenCMR2 are documented here.
 
 - Experimental Finland forest-row replacement: opt-in private five-tree trunk/crown packs for two reviewed strip sources, with exact source/geometry gates, away-from-route fitting and behavioural tests. Hand reconstruction, not automatic segmentation; native appearance, FPS and collision fit are unverified. See docs/FINLAND1-TREE-ROWS.md.
 ### Fixed
+- Rear lamps: they fed the fog glow/beam, air motes, snow glints and particle light at the
+  full headlight strength, a red wash behind the car. New `--tail-light-amount 0..200`
+  (`video.tail_light_amount`, tuning panel row, default 40; 100 = old strength, 0 = off).
+  The original lamp glow sprite is unchanged. Native look not measured.
 - Brake glow: the disc quad now sits inboard of the wheel face (a quarter of the wheel radius
   along the axle), so the depth test lets spokes and hubcap hide it and it glows only through
   the gaps instead of being painted over the hubcap. `--brake-glow-inset 0..400` (default 100,
