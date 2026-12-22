@@ -15,7 +15,7 @@
 #include <cstring>
 #include <sstream>
 namespace {
-bool active=false,uprez=false;
+bool active=false,uprez=false;unsigned stageFeatures=0;
 std::map<Texture*,GfxTexture*> originals;
 std::map<Texture*,GfxTexture*> verifiedCutouts;
 std::map<Texture*,std::vector<unsigned char>> cutoutAlpha;
@@ -34,7 +34,7 @@ bool Read(const std::filesystem::path&p,std::vector<char>&b,unsigned limit){
 unsigned U32(const std::vector<char>&b,unsigned p){return (unsigned char)b[p]|((unsigned char)b[p+1]<<8)|((unsigned char)b[p+2]<<16)|((unsigned char)b[p+3]<<24);}
 }
 void France1Textures_Clear(){
- active=false;
+ active=false;stageFeatures=0;
  // Check current live records before dereferencing a retained pointer. Texture
  // allocations may have been released/reused during stage unwind.
  for(unsigned i=0;i<CGraphics::m_textureCount;i++){
@@ -52,7 +52,8 @@ void France1Textures_Begin(GenericFile *archive,const char *stage){
  if(!StageGates::TextureStageKnown(stage,uprez))return;
  DWORD n=0;const void*p=CGenericFileLoader::FindFile(archive,(char*)"temp.c3d",nullptr,&n,0);
  if(!p||n>4*1024*1024)return;
- active=StageGates::TextureSourceAccepted(stage,uprez,SceneryIdentity::SHA256(p,n).c_str());
+ stageFeatures=StageGates::StageFeatures(stage,uprez,SceneryIdentity::SHA256(p,n).c_str());
+ active=(stageFeatures&StageGates::kTextures)!=0;
  Sys_Log("textures: exact-source stage texture test %s; source2x filter, no new detail; native unverified",active?"source verified":"refused");
 }
 bool France1Textures_Apply(Texture *texture,const void*bytes,unsigned size){
@@ -105,6 +106,9 @@ bool France1Textures_Apply(Texture *texture,const void*bytes,unsigned size){
  Gfx_SetTextureReplacement(texture->pSurface,replacement); // original dimensions/UVs survive rollback
  Sys_Log("textures: source2x applied %s (%ux%u, %u mips)",source->file,w,h,levels);return true;
 }
+
+// Feature mask of the live verified stage row (StageGates.h); 0 when refused.
+bool France1Textures_StageAllows(unsigned feature){return active&&feature&&(stageFeatures&feature)==feature;}
 
 bool France1Textures_IsVerifiedCutout(Texture*t){auto i=verifiedCutouts.find(t);return active&&uprez&&i!=verifiedCutouts.end()&&t&&t->pSurface==i->second;}
 
