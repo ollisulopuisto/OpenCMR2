@@ -26,9 +26,13 @@
 #include "port/gfx.h"
 #include "Mesh.h"
 #include "MeshVertex.h"
+// port/msvcrt.h (force-included) defines rand -> Crt_Rand, which breaks libstdc++'s <algorithm>.
+#pragma push_macro("rand")
+#undef rand
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#pragma pop_macro("rand")
 
 namespace CabinHull {
 
