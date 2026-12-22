@@ -27,13 +27,22 @@ def levels(image,repeat=(False,False)):
  else:
   p=src.copy();p[:,:,:3]*=p[:,:,3:4]
  def axis(a,axis):
-  n=a.shape[axis];i=np.arange(n*2);lo=(i-1)//2;hi=(i+1)//2
-  if repeat[0 if axis==1 else 1]:lo=lo%n;hi=hi%n
-  else:lo=np.maximum(0,lo);hi=np.minimum(n-1,hi)
-  # Pixel-centre mapping: odd output samples lie 1/4 after source centre,
-  # even ones 1/4 before it. Endpoints clamp to the same source sample.
-  weight=np.where(i%2,1,3).astype(np.int32);shape=[1]*a.ndim;shape[axis]=n*2;weight=weight.reshape(shape)
-  return (np.take(a,lo,axis=axis)*(4-weight)+np.take(a,hi,axis=axis)*weight+2)//4
+  # Write the even and odd phases directly: their nearest sample has weight
+  # three; the adjacent sample has weight one. Handle the two edge taps
+  # explicitly for clamp/repeat, including singleton axes.
+  src=np.moveaxis(a,axis,0)
+  shape=list(a.shape);shape[axis]*=2
+  out=np.moveaxis(np.empty(shape,dtype=a.dtype),axis,0)
+  weighted=np.moveaxis(3*a+2,axis,0)
+  np.add(weighted[1:],src[:-1],out=out[2::2])
+  np.add(weighted[:-1],src[1:],out=out[1:-1:2])
+  out[1:-1]//=4
+  if repeat[0 if axis==1 else 1]:
+   out[0]=(weighted[0]+src[-1])//4
+   out[-1]=(weighted[-1]+src[0])//4
+  else:
+   out[0]=src[0];out[-1]=src[-1]
+  return np.moveaxis(out,0,axis)
  pixels=w*h
  target=pixels if opaque else int(np.count_nonzero(src[:,:,3]>=128))
  a=axis(axis(p,1),0);out=[]

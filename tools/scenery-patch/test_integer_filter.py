@@ -1,3 +1,4 @@
+from unittest.mock import patch
 import unittest,hashlib
 from random import Random
 from PIL import Image
@@ -79,4 +80,11 @@ class Tests(unittest.TestCase):
                  for dy in (0,1) for dx in (0,1))
        expected[y,x,c]=(total+2)//4
       np.testing.assert_array_equal(half(source),expected)
+ def test_top_interpolation_uses_slices_not_expanded_gathers(self):
+  source=Image.new('RGBA',(5,3),(0,0,0,255))
+  with patch.object(np,'take',wraps=np.take) as gather:
+   chain=levels(source,(True,False))
+  self.assertEqual(chain[0].size,(10,6))
+  self.assertEqual(chain[0].tobytes(),bytes((0,0,0,255))*60)
+  self.assertEqual(gather.call_count,0,'top-level interpolation must not gather expanded arrays')
 if __name__=='__main__':unittest.main()
