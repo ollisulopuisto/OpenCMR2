@@ -118,12 +118,12 @@ inline float Windshield_BladeReach(float aspect, float pivotU, float pivotV)
 // smears: `lifted` dirt is partly moved to the trailing rim of the band
 // instead of deleted (trailing = opposite the sweep direction `dir`, +1/-1).
 // Dry glass keeps a faint residue. Returns the total dirt removed.
-inline int Windshield_WipeSector(WindshieldMap *m, float aspect, float pivotU, float pivotV,
-                                 float radius, float aMin, float aMax, float halfWidth, int dir)
+inline int Windshield_WipeSectorSpan(WindshieldMap *m, float aspect, float pivotU, float pivotV,
+                                     float inner, float radius, float aMin, float aMax, float halfWidth, int dir)
 {
     int removed = 0;
     float r2 = radius * radius;
-    float inner = radius * 0.25f;   // blades do not reach the pivot
+    if (inner < 0.0f) inner = 0.0f;
     float lo = aMin - halfWidth, hi = aMax + halfWidth;
     float angle = 0.5f * (aMin + aMax);
     for (int y = 0; y < WINDSHIELD_MAP_H; y++) {
@@ -162,6 +162,106 @@ inline int Windshield_WipeSector(WindshieldMap *m, float aspect, float pivotU, f
         }
     }
     return removed;
+}
+
+// The original sector form: the blade spans 25%..100% of `radius` (blades do
+// not reach the pivot).
+inline int Windshield_WipeSector(WindshieldMap *m, float aspect, float pivotU, float pivotV,
+                                 float radius, float aMin, float aMax, float halfWidth, int dir)
+{
+    return Windshield_WipeSectorSpan(m, aspect, pivotU, pivotV, radius * 0.25f, radius,
+                                     aMin, aMax, halfWidth, dir);
+}
+
+// ---- real blade geometry (video.windscreen_wiper_geometry) ---------------
+// The cockpit model's wiper nodes rotate about their own origin (the pivot,
+// see CarInterior_AnimateWipers). Projected into the glass-local map
+// (WindshieldGlassFrame.h), each blade is a pivot, a rubber span [inner,
+// outer] from it and a tip direction, all in width units (v scaled by the
+// glass aspect, the metric of the planar glass). Sampling that geometry every
+// frame from the animated node, instead of a normalised angle about fixed
+// pivots, clears exactly where each car's blades actually sweep: its own
+// pivots, blade lengths and arcs (twin, single or opposed layouts alike).
+struct WsBladeUV {
+    int valid;
+    float pivotU, pivotV;   // pivot in glass uv (v > 1 is below the glass)
+    float inner, outer;     // swept span from the pivot, width units
+    float angle;            // tip direction: radians from straight up, + toward u+
+};
+
+// Share of the blade length near the pivot that carries no rubber (the arm's
+// root): the wiper arm reaches the glass only past it. Measured offline on the
+// default probe car (original Subaru cockpit, both wipers): arm vertices at
+// 0.15 and 0.29-0.33 width units from the pivot, tip at 0.53-0.54, so the
+// blade spans about 0.54..1.0 of the length; 0.5 rounds toward cleaning.
+static const float kBladeRubberStart = 0.50f;
+
+// uv: n (u, v) pairs, the wiper's vertices projected into the glass frame.
+// The tip is the vertex farthest from the pivot; the rubber spans from
+// kBladeRubberStart of that length to the tip.
+inline WsBladeUV Windshield_BladeFromUV(const float *uv, int n, float pivotU, float pivotV, float aspect)
+{
+    WsBladeUV b = {};
+    b.pivotU = pivotU;
+    b.pivotV = pivotV;
+    if (uv == 0 || n < 2 || !(aspect > 0.0f)) return b;
+    float best = -1.0f, bu = 0.0f, bv = 0.0f;
+    for (int i = 0; i < n; i++) {
+        float du = uv[i * 2] - pivotU, dv = (uv[i * 2 + 1] - pivotV) * aspect;
+        float d2 = du * du + dv * dv;
+        if (d2 > best) { best = d2; bu = du; bv = dv; }
+    }
+    if (!(best > 0.0f)) return b;
+    b.outer = sqrtf(best);
+    b.inner = b.outer * kBladeRubberStart;
+    b.angle = atan2f(bu, -bv);
+    b.valid = 1;
+    return b;
+}
+
+// Plausibility gate for a projected blade: long enough to matter on this
+// glass, pivot near it (below, beside or on the glass, never far off), tip
+// reaching onto the glass. Anything else (a node in another space, a wrong
+// part, a degenerate mesh) falls back to the old fixed-pivot approximation.
+inline int Windshield_BladeUsable(const WsBladeUV *b, float aspect)
+{
+    if (b == 0 || !b->valid || !(aspect > 0.0f)) return 0;
+    if (!(b->outer > 0.08f) || b->outer > 2.5f) return 0;
+    if (b->pivotU < -0.5f || b->pivotU > 1.5f || b->pivotV < -0.25f || b->pivotV > 2.0f) return 0;
+    float tu = b->pivotU + sinf(b->angle) * b->outer;
+    float tv = b->pivotV - cosf(b->angle) * b->outer / aspect;
+    return tu > -0.25f && tu < 1.25f && tv > -0.25f && tv < 1.25f;
+}
+
+// Continues `cur` from `prev` across the +-pi seam, so a blade passing it is a
+// short interval and not a full turn the other way.
+inline float Windshield_UnwrapAngle(float prev, float cur)
+{
+    const float twoPi = 6.28318531f;
+    while (cur - prev > 3.14159265f) cur -= twoPi;
+    while (cur - prev < -3.14159265f) cur += twoPi;
+    return cur;
+}
+
+// Clears what one real blade crossed between two frames: the angle interval
+// prev -> cur about its own pivot, over its rubber span. Spans are the
+// wider of the two frames (a tilted wiper axis projects to slightly varying
+// lengths). Returns the dirt removed.
+inline int Windshield_WipeBlade(WindshieldMap *m, float aspect, const WsBladeUV *prev,
+                                const WsBladeUV *cur, float halfWidth)
+{
+    if (prev == 0 || cur == 0 || !cur->valid) return 0;
+    if (!prev->valid) prev = cur;
+    float a0 = prev->angle, a1 = Windshield_UnwrapAngle(a0, cur->angle);
+    float aMin = a0 < a1 ? a0 : a1, aMax = a0 < a1 ? a1 : a0;
+    // The cell test measures angles in (-pi, pi]: keep the interval there.
+    if (aMax > 3.14159265f) { aMin -= 6.28318531f; aMax -= 6.28318531f; }
+    if (aMin < -3.14159265f) { aMin += 6.28318531f; aMax += 6.28318531f; }
+    float inner = prev->inner < cur->inner ? prev->inner : cur->inner;
+    float outer = prev->outer > cur->outer ? prev->outer : cur->outer;
+    int dir = a1 >= a0 ? 1 : -1;
+    return Windshield_WipeSectorSpan(m, aspect, cur->pivotU, cur->pivotV, inner, outer,
+                                     aMin, aMax, halfWidth, dir);
 }
 
 // Single-angle blade pass on a square map (aspect 1), the original form.
