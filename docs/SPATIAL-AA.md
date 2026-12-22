@@ -51,8 +51,8 @@ python3 -m venv /tmp/opencmr2-pixels
 Or configure `-DOPENCMR2_SHADER_PIXEL_TESTS=ON` with that Python interpreter and
 run CTest on a machine with EGL. The default build needs no Python GL packages.
 
-The existing `tree_break` test fails with `gentle tap does not break` on both
-unchanged 5f36d94 and this patch. The other 30 default tests and the new optional pixel test pass locally (31/32 total with pixel tests enabled).
+At the time the existing `tree_break` test failed with `gentle tap does not break` on both
+unchanged 5f36d94 and this patch; it passes on current main (threshold now matches). The other 30 default tests and the new optional pixel test pass locally (31/32 total with pixel tests enabled).
 
 ## Mac acceptance still required
 

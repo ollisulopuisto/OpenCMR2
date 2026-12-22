@@ -56,13 +56,54 @@ static void DistanceTransform1D(const float *f, const float *qq,
   }
 }
 
-// 2D distance transform using preallocated scratch buffers to eliminate
-// redundant vector allocations between the inside and outside distance passes.
-// Operates on raw pointers with cached column/row pointers to simplify indexing.
-static void DistanceTransform(float *grid, int w, int h,
-                              const float *qq, const float *inv_denom_table,
-                              float *f, float *f_plus_qq,
-                              float *d, float *z, int *v) {
+// The initial grid has only seeds (zero) and missing sites (infinity).
+// For each column, the closest seed is the last one above or the next one
+// below. Both sweeps walk contiguous rows, tracking that seed per column.
+static void ScanBinaryColumns(const float *coverage, int w, int h,
+                              float *inside, float *outside, int *last,
+                              const float *qq) {
+  const float inf = 1e20f;
+  std::fill_n(last, w, -1);
+  std::fill_n(last + w, w, -1);
+  for (int y = 0; y < h; ++y) {
+    const size_t row = (size_t)y * w;
+    for (int x = 0; x < w; ++x) {
+      const size_t i = row + x;
+      if (coverage[i] >= 0.5f) {
+        inside[i] = 0.0f;
+        const int seed = last[w + x];
+        outside[i] = seed < 0 ? inf : qq[y - seed];
+        last[x] = y;
+      } else {
+        outside[i] = 0.0f;
+        const int seed = last[x];
+        inside[i] = seed < 0 ? inf : qq[y - seed];
+        last[w + x] = y;
+      }
+    }
+  }
+  std::fill_n(last, w, h);
+  std::fill_n(last + w, w, h);
+  for (int y = h - 1; y >= 0; --y) {
+    const size_t row = (size_t)y * w;
+    for (int x = 0; x < w; ++x) {
+      const size_t i = row + x;
+      if (inside[i] == 0.0f) {
+        const int seed = last[w + x];
+        if (seed < h) outside[i] = std::min(outside[i], qq[seed - y]);
+        last[x] = y;
+      } else {
+        const int seed = last[x];
+        if (seed < h) inside[i] = std::min(inside[i], qq[seed - y]);
+        last[w + x] = y;
+      }
+    }
+  }
+}
+
+static void TransformColumns(float *grid, int w, int h, const float *qq,
+                             const float *inv_denom_table, float *f,
+                             float *f_plus_qq, float *d, float *z, int *v) {
   for (int x = 0; x < w; x++) {
     float *col = grid + x;
     for (int y = 0; y < h; y++)
@@ -71,6 +112,11 @@ static void DistanceTransform(float *grid, int w, int h,
     for (int y = 0; y < h; y++)
       col[(size_t)y * w] = d[y];
   }
+}
+
+static void TransformRows(float *grid, int w, int h, const float *qq,
+                          const float *inv_denom_table, float *f_plus_qq,
+                          float *d, float *z, int *v) {
   for (int y = 0; y < h; y++) {
     float *row = grid + (size_t)y * w;
     DistanceTransform1D(row, qq, f_plus_qq, inv_denom_table, d, w, v, z);
@@ -82,17 +128,10 @@ static void DistanceTransform(float *grid, int w, int h,
 // samples, positive inside.
 std::vector<float> FromCoverage(const std::vector<float> &coverage, int w,
                                 int h) {
-  const float inf = 1e20f;
   const size_t sz = coverage.size();
   std::vector<float> toInside(sz), toOutside(sz);
-  const float *cov = coverage.data();
   float *inside = toInside.data();
   float *outside = toOutside.data();
-  for (size_t i = 0; i < sz; i++) {
-    bool in = cov[i] >= 0.5f;
-    inside[i] = in ? 0.0f : inf;
-    outside[i] = in ? inf : 0.0f;
-  }
   // Bolt optimization: eliminate 8 separate std::vector heap allocations per
   // FromCoverage call by using a contiguous stack scratch buffer for common UI
   // sizes (n <= 512, ~14 KB on stack) with heap fallback for larger dimensions.
@@ -100,22 +139,25 @@ std::vector<float> FromCoverage(const std::vector<float> &coverage, int w,
   // eliminates divisions, float conversions, and redundant multiplications in
   // the inner loop.
   const int n = std::max(w, h);
-  float stack_scratch[6 * 512 + 2];
-  int stack_v[512];
+  constexpr int stackLimit = 512;
+  float stack_scratch[5 * stackLimit + 2];
+  int stack_v[2 * stackLimit];
   std::vector<float> heap_scratch;
   std::vector<int> heap_v;
   float *scratch = stack_scratch;
   int *v = stack_v;
-  if (n > 512) {
-    heap_scratch.resize(6 * n + 2);
-    heap_v.resize(n);
+  // Keep the original floating-point hull for taller masks. The binary
+  // pass is exact for these small integer squared distances.
+  const bool binaryColumns = h <= stackLimit;
+  if (n > stackLimit) {
+    heap_scratch.resize((binaryColumns ? 5 : 6) * n + 2);
+    heap_v.resize(binaryColumns ? 2 * w : n);
     scratch = heap_scratch.data();
     v = heap_v.data();
   }
   float *qq = scratch;
   float *inv_denom = qq + n;
-  float *f = inv_denom + (n + 1);
-  float *f_plus_qq = f + n;
+  float *f_plus_qq = inv_denom + (n + 1);
   float *d = f_plus_qq + n;
   float *z = d + n;
 
@@ -124,8 +166,21 @@ std::vector<float> FromCoverage(const std::vector<float> &coverage, int w,
   for (int i = 1; i <= n; i++)
     inv_denom[i] = 0.5f / (float)i;
 
-  DistanceTransform(inside, w, h, qq, inv_denom, f, f_plus_qq, d, z, v);
-  DistanceTransform(outside, w, h, qq, inv_denom, f, f_plus_qq, d, z, v);
+  if (binaryColumns) {
+    ScanBinaryColumns(coverage.data(), w, h, inside, outside, v, qq);
+  } else {
+    const float inf = 1e20f;
+    for (size_t i = 0; i < sz; ++i) {
+      const bool in = coverage[i] >= 0.5f;
+      inside[i] = in ? 0.0f : inf;
+      outside[i] = in ? inf : 0.0f;
+    }
+    float *f = z + n + 1;
+    TransformColumns(inside, w, h, qq, inv_denom, f, f_plus_qq, d, z, v);
+    TransformColumns(outside, w, h, qq, inv_denom, f, f_plus_qq, d, z, v);
+  }
+  TransformRows(inside, w, h, qq, inv_denom, f_plus_qq, d, z, v);
+  TransformRows(outside, w, h, qq, inv_denom, f_plus_qq, d, z, v);
   for (size_t i = 0; i < sz; i++) {
     float out_val = outside[i];
     inside[i] = (out_val > 0.0f) ? (sqrtf(out_val) - 0.5f) : (0.5f - sqrtf(inside[i]));

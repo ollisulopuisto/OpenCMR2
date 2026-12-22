@@ -27,11 +27,11 @@ Next, in order:
    Native Metal appearance and before/after FPS remain unverified.
 2. **Greece1 roadside bushes.** Extrude the razor-thin 2D bushes away from
    the road: the road-facing edge stays fixed so driving room and collision
-   are unchanged. Blocked on the Greece BFL source export from the game
-   install.
+   are unchanged. The Greece data (Game/Tracks/Greece/gre01hi.bfl etc.) is in
+   the local game install, so this is not blocked.
 3. **Remaining stages.** Single trees, bushes and spectator atlases for
    Greece, Sweden, Italy, Australia, Kenya and the UK are hash-pinned (PRs
-   #425, #426, #428, #429, #430 and the UK/Japan PR). Japan and the
+   #425, #426, #428, #429, #430 and #432). Japan and the
    Challenge stages reuse those cards byte for byte. Trees convert with
    `--tree-coverage all`. Spectators stay 2D with the existing sway. Still
    open: forest strips, hedge rows and multi-tree atlases in every new
@@ -57,6 +57,11 @@ Keep spectators 2D as specified below.
 
 - More animation for the 2D crowd: heads tracking the car, hands up and
   jumping on fast passes. 2D people stay 2D; volume is for vegetation only.
+- First pass behind `--spectator-react 1` (`video.spectator_react`, default
+  off): in-plane card motion only. Heads lean toward the nearest car, and on
+  fast close passes the upper card reaches up, arms wave and people hop. No
+  new atlas frames, so "hands up" is a reach of the upper body, not drawn
+  raised arms. Native Metal look and FPS unverified.
 
 ## How work lands
 
