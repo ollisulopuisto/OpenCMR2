@@ -727,6 +727,7 @@ target_include_directories(effect_settings_test PRIVATE ${PROJECT_SOURCE_DIR}/sr
 add_test(NAME effect_settings COMMAND effect_settings_test)
 if(Python3_EXECUTABLE)
  add_test(NAME gl_effects_wiring COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gl_effects_wiring.py)
+ add_test(NAME past_end_member_wiring COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/past_end_member_wiring.py)
 endif()
 add_executable(temporal_uniforms_test temporal_uniforms.cpp)
 target_include_directories(temporal_uniforms_test PRIVATE ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/src/render)
