@@ -8,7 +8,7 @@
 #include <stdio.h>
 namespace AttractCapture {
 struct Row { int target, clock, country, stage, speed, x, y, z, view, drone; };
-struct State { bool init, enabled, started, done, pending; int interval, count, next, quitIn, frames; unsigned serial; Row row; char dir[480]; FILE *manifest; };
+struct State { bool init, enabled, started, done, pending; int interval, count, next, quitIn, frames; unsigned serial; Row row; char dir[480]; FILE *manifest; int run; };
 inline State &S() { static State s = {false, false, false, false, false, 5, 7, 0, 0, 0, 0, {}, "", NULL}; return s; }
 inline bool Enabled() {
     State &s = S();
@@ -32,6 +32,7 @@ inline void OnDemoStart() {
     s.started = true;
     char path[600];
     snprintf(path, sizeof path, "%s/capture.csv", s.dir);
+    if (s.run > 0) snprintf(path, sizeof path, "%s/capture-r%d.csv", s.dir, s.run);
     s.manifest = fopen(path, "w");
     if (s.manifest) { fprintf(s.manifest, "target_s,request_clock_cs,saved_clock_cs,tick_frames_to_save,country,stage,speed_raw,car_x,car_y,car_z,view_type,drone_view\n"); fflush(s.manifest); }
     Sys_Log("capture: demo started, %d shots every %d s of stage clock into %s", s.count, s.interval, s.dir);
@@ -39,6 +40,13 @@ inline void OnDemoStart() {
 // Called when the main menu is entered again: the demo ended before all shots were taken.
 inline void OnMainMenu() {
     State &s = S();
+    if (Enabled() && s.started && s.run + 1 < Sys_GetCaptureRepeat()) {
+        // --capture-repeat: back in the menu, the idle timer starts the next run.
+        Sys_Log("capture: run %d ended after %d of %d shots", s.run, s.next, s.count);
+        if (s.manifest) fclose(s.manifest);
+        s.manifest = NULL; s.started = false; s.done = false; s.pending = false; s.next = 0; s.run++;
+        return;
+    }
     if (Enabled() && s.started && !s.done) {
         Sys_Log("capture: demo ended after %d of %d shots", s.next, s.count);
         s.done = true;
@@ -61,13 +69,15 @@ inline void Tick(int clockCs, int country, int stage, int speedRaw, int x, int y
         return;
     }
     if (s.next >= s.count) {
+        if (s.run + 1 < Sys_GetCaptureRepeat()) { s.done = true; if (s.manifest) fclose(s.manifest); s.manifest = NULL; return; } // next run follows the demo's end
         if (--s.quitIn <= 0) { s.done = true; if (s.manifest) fclose(s.manifest); s.manifest = NULL; Sys_RequestQuit(); }
         return;
     }
     int target = s.next * s.interval;
     if (clockCs < target * 100) return; // the stage clock counts centiseconds (+4 per 25 Hz step)
     char path[600];
-    snprintf(path, sizeof path, "%s/demo-t%03d.png", s.dir, target);
+    if (s.run > 0) snprintf(path, sizeof path, "%s/demo-r%d-t%03d.png", s.dir, s.run, target);
+    else snprintf(path, sizeof path, "%s/demo-t%03d.png", s.dir, target);
     s.serial = Gfx_GetCaptureSerial();
     Gfx_RequestCapture(path);
     s.row = {target, clockCs, country, stage, speedRaw, x, y, z, view, drone};

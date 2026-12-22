@@ -1609,6 +1609,10 @@ void FrontendSession_InitFreshRace(void)
 
     index = g_unk0x0052f3d8;
     g_unk0x0052f3d8 = (g_unk0x0052f3d8 + 1) % 4;
+    int overrideCountry, overrideStage;
+    if (AttractCapture::StageOverride(&overrideCountry, &overrideStage))
+        index = 0; // OpenCMR2 diagnostics (--capture-stage): every capture run uses the plain demo setup
+
     Profile_AssignAvailableCategory(0, -1);
     Profile_ResetCategoryData(0);
     RallyData_SetPlayerProfileInUse(0, 1);
