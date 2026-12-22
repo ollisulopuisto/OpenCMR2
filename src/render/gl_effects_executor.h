@@ -375,6 +375,7 @@ void RenderWeather()
     // per light. Same maths as the SDL_GPU particle path (weather_glint.h).
     float glintAmt = weatherType == 2 ? std::max(0, std::min(200, Sys_GetOption("video.snow_glint", 100))) / 100.0f : 0.0f;
     float glintAspect = backHeight > 0 ? (float)backWidth / (float)backHeight : 1.0f;
+    const bool rainLight = weatherType == 1 && fogLightCount > 0 && Sys_GetOption("video.particle_light", 0) != 0;
     int flakeIndex = 0;
     for (auto &p : weather) {
         p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
@@ -385,6 +386,16 @@ void RenderWeather()
             float m = WeatherGlint_Twinkle(WeatherGlint_Phase(flakeIndex, p.life), prox);
             m = 1.0f + (m - 1.0f) * glintAmt;
             pr *= m; pg *= m; pb *= m;
+            for (int li = 0; li < fogLightCount; ++li) {
+                const GfxFogLight *L = &fogLights[li];
+                WeatherGlint_LightBoost(p.x, p.y, glintAspect, L->x, L->y, L->intensity, L->r, L->g, L->b, &pr, &pg, &pb);
+            }
+            if (pr > 1.f) pr = 1.f;
+            if (pg > 1.f) pg = 1.f;
+            if (pb > 1.f) pb = 1.f;
+        } else if (rainLight) {
+            // Rain streaks in projected car light beams (video.particle_light):
+            // same tinted beam boost as the snow overlay (weather_glint.h).
             for (int li = 0; li < fogLightCount; ++li) {
                 const GfxFogLight *L = &fogLights[li];
                 WeatherGlint_LightBoost(p.x, p.y, glintAspect, L->x, L->y, L->intensity, L->r, L->g, L->b, &pr, &pg, &pb);

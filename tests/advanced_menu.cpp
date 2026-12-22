@@ -65,8 +65,8 @@ int main(int argc,char **argv){
  }
  amounts->cursor=0;Menu_Update(amounts,2);Menu_Update(amounts,0);if(amounts->items[0].max!=61)++fail;
  amounts->items[0].max=100;Menu_Update(amounts,2);Menu_Update(amounts,0);if(amounts->items[0].max!=100)++fail;
- {Menu*atmo=FrontendMenu_GetAtmosphereAmounts(amounts);if(atmo->itemCount!=16||atmo->pParent!=amounts)++fail;
-  if(std::strcmp(atmo->items[0].text,"Fog (0/1)")||std::strcmp(atmo->items[4].text,"Fog light response % (head/rear lights)")||std::strcmp(atmo->items[9].text,"Air motes amount %")||std::strcmp(atmo->items[10].text,"Air motes size %, every view")||std::strcmp(atmo->items[11].text,"Air motes cockpit size %")||std::strcmp(atmo->items[12].text,"Snow glints % (banks + falling flakes)")||std::strcmp(atmo->items[13].text,"Fog through windscreen glass (0/1)"))++fail;
+ {Menu*atmo=FrontendMenu_GetAtmosphereAmounts(amounts);if(atmo->itemCount!=17||atmo->pParent!=amounts)++fail;
+  if(std::strcmp(atmo->items[0].text,"Fog (0/1)")||std::strcmp(atmo->items[4].text,"Fog light response % (head/rear lights)")||std::strcmp(atmo->items[9].text,"Air motes amount %")||std::strcmp(atmo->items[10].text,"Air motes size %, every view")||std::strcmp(atmo->items[11].text,"Air motes cockpit size %")||std::strcmp(atmo->items[12].text,"Snow glints % (banks + falling flakes)")||std::strcmp(atmo->items[13].text,"Fog through windscreen glass (0/1)")||std::strcmp(atmo->items[15].text,"Particles lit by car lights (0/1)")||atmo->items[15].value!=0x40+15)++fail;
   for(int i=0;i<14;i++)if(atmo->items[i].value!=0x40+i)++fail;   // 14 data rows; item 14 is the OK row
   atmo->pfnCallback0(atmo,0); // EnterAtmosphere reads saved options; must not crash with defaults
   for(int i=0;i<15;i++)if(atmo->items[i].max<0)++fail;}

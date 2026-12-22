@@ -3,6 +3,7 @@
 #include "France1Textures.h"
 #include "SceneryPack.h"
 #include "DustPlume.h"
+#include "ParticleLight.h"
 #include "AirMote.h"
 #include "LightField.h"
 #include "SnowGlint.h"
@@ -5659,6 +5660,17 @@ void Particle_DrawAll(SceneNode *pCamera, BYTE view)
     bool volume=Sys_GetOption("video.dust_volume",1)!=0;
     lobeCount=worldDust.Sample(lobes,32);
     for(int i=0;i<lobeCount;i++)lobes[i].colourDensity[3]*=Effect_Clamp(Sys_GetOption("video.dust_amount",100))/100.f;
+    // Particle light response (video.particle_light, ParticleLight.h): pool
+    // particles and the GPU dust volume brighten inside car light beams, seen
+    // from this camera. Colour only, at draw time; off leaves every byte alone.
+    const bool particleLight=pCamera && Sys_GetOption("video.particle_light",0)!=0 && g_fogLightSourceCount>0;
+    float lightEyeX=0.f,lightEyeY=0.f,lightEyeZ=0.f;
+    if(particleLight){FixVector eye;FixMatrix_GetPosition(&eye,&pCamera->world);
+        lightEyeX=eye.x/65536.f;lightEyeY=eye.y/65536.f;lightEyeZ=eye.z/65536.f;
+        for(int i=0;i<lobeCount;i++){float gain[3];
+            if(ParticleLight_Gain(lobes[i].centreRadius[0],lobes[i].centreRadius[1],lobes[i].centreRadius[2],lightEyeX,lightEyeY,lightEyeZ,
+                                  PARTICLE_LIGHT_DUST,g_fogLightSources,g_fogLightSourceCount,gain))
+                for(int c=0;c<3;c++){float v=lobes[i].colourDensity[c]*gain[c];lobes[i].colourDensity[c]=v>1.f?1.f:v;}}}
     if(volume && lobeCount && pCamera){FixVector cam;FixMatrix_GetPosition(&cam,&pCamera->world);
         Gfx_NoteDustSamplingCamera(cam.x/65536.f,cam.y/65536.f,cam.z/65536.f,
             pCamera->world.forward.x/65536.f,pCamera->world.forward.y/65536.f,pCamera->world.forward.z/65536.f);}
@@ -5753,6 +5765,9 @@ void Particle_DrawAll(SceneNode *pCamera, BYTE view)
                 def.r=(BYTE)(r*255.f+.5f);def.g=(BYTE)(g*255.f+.5f);def.b=(BYTE)(b*255.f+.5f);
             }
             if(pType==&g_particleTypes[DUST_PLUME_TYPE])def.a=(BYTE)Effect_Scale(def.a,Sys_GetOption("video.dust_amount",100));
+            if(particleLight)
+                ParticleLight_ShadeRGB(true,baselineDryCloud?PARTICLE_LIGHT_DUST:ParticleLight_PoolMaterial((int)(pType-g_particleTypes),DUST_PLUME_TYPE),
+                                       &def.pos,lightEyeX,lightEyeY,lightEyeZ,&def.r,&def.g,&def.b);
             // Wheel-thrown dust/chip specks (0x10..0x17): rotate and stretch
             // the quad along its screen-space motion so the specks read as
             // soft wedges thrown off the wheels, not separate round blobs

@@ -12695,6 +12695,7 @@ const EffectAmountRow kAtmosphereRows[]={
  {"Snow glints % (banks + falling flakes)","video.snow_glint",100,201},
  {"Fog through windscreen glass (0/1)","video.cockpit_glass_fog",1,2},
  {"Brush wall depth %","video.brush_relief",100,101},
+ {"Particles lit by car lights (0/1)","video.particle_light",0,2},
 };
 void EnterAtmosphere(Menu*m,int){
  for(unsigned i=0;i<sizeof(kAtmosphereRows)/sizeof(*kAtmosphereRows);i++)

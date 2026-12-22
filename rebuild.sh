@@ -50,6 +50,7 @@
 #   --windshield-dirt-fade-cracked 0|1
 #                               Dim the windshield dirt film to half strength on cracked (state 1) glass (default 0)
 #                               front-glass triangles with the damaged/broken texture, depth tested against the dash. Native look unverified
+#   --particle-light 0|1      Rain, dust plumes, wheel spray/splash and tyre chips brighten in head/rear light beams (default 0)
 #   --fog-amount N / --fog-glow N / --air-motes-amount N / --snow-glint N / --snow-material N
 #                               Other atmosphere dials (docs/ATMOSPHERE.md), also launch-only passthrough; fog amount default 20 (saved/explicit values and atmosphere preset override)
 #   --export-brush-placement    Read-only export of Greece1 roadside wall placement vs the stage route to a NEW JSON
@@ -103,7 +104,7 @@ while [ "$#" -gt 0 ]; do
         --brush-placement-output) need_value "$@"; BRUSH_OUT="$2"; shift 2 ;;
         --dry-run) DRY=1; shift ;;
         --fog-amount|--fog-glow|--fog-clear|--fog-lights|--air-motes-amount|--fog-evolve|--snow-glint|--snow-material|--cockpit-door-extend|--cockpit-extend-rear) need_value "$@"; TUNING+=("$1" "$2"); shift 2 ;;
-        --fog-cull|--fog-probe|--cockpit-extend-probe|--fog-spatial|--tree-rows|--strip-hedge|--brush-volume|--windshield-crack-overlay|--windshield-dirt-fade-cracked|--tunnel-track) need_value "$@"; case "$2" in 0|1) ;; *) die "$1 takes 0 or 1, got '$2'" ;; esac; TUNING+=("$1" "$2"); shift 2 ;;
+        --fog-cull|--fog-probe|--cockpit-extend-probe|--fog-spatial|--tree-rows|--strip-hedge|--brush-volume|--windshield-crack-overlay|--windshield-dirt-fade-cracked|--tunnel-track|--particle-light) need_value "$@"; case "$2" in 0|1) ;; *) die "$1 takes 0 or 1, got '$2'" ;; esac; TUNING+=("$1" "$2"); shift 2 ;;
         --fog-amount=*|--fog-glow=*|--fog-clear=*|--fog-lights=*|--air-motes-amount=*|--fog-evolve=*|--snow-glint=*|--snow-material=*|--cockpit-door-extend=*|--cockpit-extend-rear=*) TUNING+=("${1%%=*}" "${1#*=}"); shift ;;
         --fog-cull=*|--fog-probe=*|--cockpit-extend-probe=*|--fog-spatial=*|--tree-rows=*|--strip-hedge=*|--brush-volume=*|--windshield-crack-overlay=*|--windshield-dirt-fade-cracked=*|--tunnel-track=*) case "${1#*=}" in 0|1) ;; *) die "${1%%=*} takes 0 or 1" ;; esac; TUNING+=("${1%%=*}" "${1#*=}"); shift ;;
         *) die "unknown option '$1' (see --help)" ;;

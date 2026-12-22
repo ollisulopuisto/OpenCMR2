@@ -51,6 +51,7 @@ short Car_GetOrderCount(void);
 #include "LightField.h"
 #include "FogBeamProjection.h"
 #include "SnowGlint.h"
+#include "ParticleLight.h"
 #include "SnowMaterial.h"
 #include "Graphics.h"
 #include "Font.h"
@@ -14804,6 +14805,46 @@ extern Texture *g_rainTexture, *g_splatTexture, *g_snowTextures[3];
 // the drops that hit the ground, then the car throws spray. Snow: each flake
 // is a billboard swaying along +0x38 with the sine of its phase.
 extern Texture *g_rainTexture;
+// Particle light response (video.particle_light, game/ParticleLight.h): rain
+// streaks and splashes - original pool and sidecar alike - brighten and
+// forward-scatter inside car light beams. Shades each drop's quad and splash
+// colour at draw time from the shared light field, then restores the shared
+// templates, so the simulation and the off path are untouched.
+namespace {
+struct RainLight {
+    bool on = false;
+    float ex = 0.f, ey = 0.f, ez = 0.f;
+    DWORD quad[3] = {};
+    BYTE splash[3] = {};
+    void Begin(int view) {
+        on = Sys_GetOption("video.particle_light", 0) != 0 && g_fogLightSourceCount > 0 && g_viewNodes[view];
+        if (!on) return;
+        FixVector eye;
+        FixMatrix_GetPosition(&eye, &g_viewNodes[view]->world);
+        ex = eye.x / 65536.f; ey = eye.y / 65536.f; ez = eye.z / 65536.f;
+        for (int k = 0; k < 3; ++k) quad[k] = g_precipitation.quad.v[k].colour;
+        splash[0] = g_rainSplashBillboard.r; splash[1] = g_rainSplashBillboard.g; splash[2] = g_rainSplashBillboard.b;
+    }
+    void Streak(const StageWeatherParticle *p) {
+        if (!on) return;
+        float gain[3];
+        bool lit = ParticleLight_Gain(p->x / 65536.f, p->y / 65536.f, p->z / 65536.f, ex, ey, ez, PARTICLE_LIGHT_RAIN,
+                                      g_fogLightSources, g_fogLightSourceCount, gain);
+        for (int k = 0; k < 3; ++k) g_precipitation.quad.v[k].colour = lit ? ParticleLight_ShadeARGB(quad[k], gain) : quad[k];
+    }
+    void Splash(const FixVector *pos) {
+        if (!on) return;
+        g_rainSplashBillboard.r = splash[0]; g_rainSplashBillboard.g = splash[1]; g_rainSplashBillboard.b = splash[2];
+        ParticleLight_ShadeRGB(true, PARTICLE_LIGHT_RAIN, pos, ex, ey, ez,
+                               &g_rainSplashBillboard.r, &g_rainSplashBillboard.g, &g_rainSplashBillboard.b);
+    }
+    void End() {
+        if (!on) return;
+        for (int k = 0; k < 3; ++k) g_precipitation.quad.v[k].colour = quad[k];
+        g_rainSplashBillboard.r = splash[0]; g_rainSplashBillboard.g = splash[1]; g_rainSplashBillboard.b = splash[2];
+    }
+};
+}
 // FUNCTION: CMR2 0x00460390
 void StageWeather_DrawViewPrecipitation(int index, int view)
 {
@@ -14866,6 +14907,8 @@ void StageWeather_DrawViewPrecipitation(int index, int view)
         trailF[0] = (float)(X87S_MUL(trail.x, CGraphics::m_oneOver65536));
         trailF[1] = (float)(X87S_MUL(trail.y, CGraphics::m_oneOver65536));
         trailF[2] = (float)(X87S_MUL(trail.z, CGraphics::m_oneOver65536));
+        RainLight rainLight;
+        rainLight.Begin(view);
         for (i = 0; i < count; i++) {
             pNode = &g_weatherParticles[pView->firstParticle + i];
             g_precipitation.quad.v[2].x = (float)(X87S_MUL(pNode->x, CGraphics::m_oneOver65536));
@@ -14880,6 +14923,7 @@ void StageWeather_DrawViewPrecipitation(int index, int view)
             g_precipitation.quad.v[2].x -= sideF[0];
             g_precipitation.quad.v[2].y -= sideF[1];
             g_precipitation.quad.v[2].z -= sideF[2];
+            rainLight.Streak(pNode);
             Quad2D_Queue(&g_precipitation.quad, g_rainTexture, 0x16);
             if (pNode->wrapped != 0) {
                 forward = *(FixVector *)pNode;
@@ -14889,6 +14933,7 @@ void StageWeather_DrawViewPrecipitation(int index, int view)
                 g_rainSplashBillboard.pos.x = offset.x + forward.x;
                 g_rainSplashBillboard.pos.y = offset.y + forward.y;
                 g_rainSplashBillboard.pos.z = offset.z + forward.z;
+                rainLight.Splash(&g_rainSplashBillboard.pos);
                 Billboard_Add(&g_rainSplashBillboard, g_splatTexture);
             }
         }
@@ -14908,6 +14953,7 @@ void StageWeather_DrawViewPrecipitation(int index, int view)
             g_precipitation.quad.v[2].x -= sideF[0];
             g_precipitation.quad.v[2].y -= sideF[1];
             g_precipitation.quad.v[2].z -= sideF[2];
+            rainLight.Streak(pNode);
             Quad2D_Queue(&g_precipitation.quad, g_rainTexture, 0x16);
             if (pNode->wrapped != 0) {
                 forward = *(FixVector *)pNode;
@@ -14917,9 +14963,11 @@ void StageWeather_DrawViewPrecipitation(int index, int view)
                 g_rainSplashBillboard.pos.x = offset.x + forward.x;
                 g_rainSplashBillboard.pos.y = offset.y + forward.y;
                 g_rainSplashBillboard.pos.z = offset.z + forward.z;
+                rainLight.Splash(&g_rainSplashBillboard.pos);
                 Billboard_Add(&g_rainSplashBillboard, g_splatTexture);
             }
         }
+        rainLight.End();
         if (CGameInfo::IsInRaceMenuOpen() == 0) {
             amount = FixMul(pView->particleCount, g_precipitation.particleScale);
             if (amount > 0x10000)

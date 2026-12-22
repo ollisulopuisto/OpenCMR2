@@ -59,6 +59,7 @@ inline const TuningRow *Tuning_Rows(int &count)
         {"Dirt cone / rooster tail % (0 off, gravel and dirt)", "video.dirt_cone", 0, 300, 25, 100},
         {"Tail light glow run % (0 = old long beam)", "video.tail_light_beam", 0, 300, 25, 100},
         {"Brake glow depth behind wheel % (0 = on the hub)", "video.brake_glow_inset", 0, 400, 25, 100},
+        {"Particles lit by car lights (0/1)", "video.particle_light", 0, 1, 1, 0},
     };
     count = (int)(sizeof(rows) / sizeof(*rows));
     return rows;
