@@ -31,6 +31,14 @@ SCENARIOS = {
                               'OPENCMR2_PROBE_EXPECT_MODE': '1',
                               'OPENCMR2_PROBE_FINISH_AT_TICK': '500'}),
     'recorded-replay': (1000, {'OPENCMR2_PROBE_REPLAY_AT_TICK': '500'}),
+    # The replay must show the race's damage at the race's moments: compared
+    # tick for tick, once as is and once with a jolt standing in for a re-run
+    # that strays from the race (a dent and a windshield check it never had).
+    'recorded-replay-damage': (1000, {'OPENCMR2_PROBE_REPLAY_AT_TICK': '500',
+                                      'OPENCMR2_PROBE_DAMAGE_LOG': '1'}),
+    'recorded-replay-damage-jolt': (1000, {'OPENCMR2_PROBE_REPLAY_AT_TICK': '500',
+                                           'OPENCMR2_PROBE_DAMAGE_LOG': '1',
+                                           'OPENCMR2_PROBE_REPLAY_DAMAGE_JOLT': '700'}),
 }
 for mode, cursor, cars in [('single-race', 1, 6), ('time-trial', 2, 2)]:
     for track, country in enumerate(['italy', 'sweden', 'greece', 'australia',
@@ -186,6 +194,39 @@ def verify_replay(log):
             'last_playing_tick': playback[-1][0], 'first_finished_tick': finished[0][0]}
 
 
+DAMAGE = re.compile(r'probe: damage tick=(\d+) grid=([-\d,]+) broken=(\d+) damaged=(\d+)')
+
+
+def verify_replay_damage(log, replay_at, jolt=None):
+    # The player car's damage per tick: the race before replay_at, the replay
+    # from replay_at on. The replay starts the recorded run again from its
+    # first driving tick, so tick t of the race is tick t + offset of the replay.
+    damage = {int(m[1]): (tuple(map(int, m[2].split(','))), int(m[3]), int(m[4])) for m in DAMAGE.finditer(log)}
+    if not damage:
+        raise ValueError('no damage log')
+    first = min(damage)
+    offset = replay_at - first
+    race = [t for t in sorted(damage) if t < replay_at - 1]
+    if not any(any(damage[t][0]) for t in race):
+        raise ValueError('the race accrued no damage, nothing to compare')
+    compared = 0
+    for t in race:
+        r = t + offset
+        if r not in damage:
+            continue
+        compared += 1
+        have, want = damage[r], damage[t]
+        # A jolted tick may show the jolt until the replay's next simulated
+        # step puts the race's sample back; the flags never may.
+        settling = jolt is not None and jolt <= r <= jolt + 2
+        if have[1:] != want[1:] or (have[0] != want[0] and not settling):
+            raise ValueError(f'replay tick {r} shows damage {have}, the race had {want} at tick {t}')
+    if compared < 300:
+        raise ValueError(f'only {compared} replay ticks compared')
+    return {'compared_ticks': compared,
+            'race_grid_max': max(max(damage[t][0]) for t in race)}
+
+
 def verify(probe, data, output, cpu_runs=False):
     report = {}
     for name, (count, settings) in SCENARIOS.items():
@@ -237,6 +278,10 @@ def verify(probe, data, output, cpu_runs=False):
             report[name]['next_stage_driving_ticks'] = int(match[1])
         if name == 'recorded-replay':
             report[name]['replay'] = verify_replay(log)
+        if name.startswith('recorded-replay-damage'):
+            jolt = settings.get('OPENCMR2_PROBE_REPLAY_DAMAGE_JOLT')
+            report[name]['damage'] = verify_replay_damage(
+                log, int(settings['OPENCMR2_PROBE_REPLAY_AT_TICK']), int(jolt) if jolt else None)
         if 'OPENCMR2_PROBE_RESULTS_PRESSES' in settings:
             match = re.search(r'probe: results menu (\d+) presses, (\d+) moves', log)
             if not match or match[1] != settings['OPENCMR2_PROBE_RESULTS_PRESSES'] or match[1] != match[2]:

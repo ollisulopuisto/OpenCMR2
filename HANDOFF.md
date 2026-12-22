@@ -92,6 +92,37 @@ Open item from the glass-registered dirt entry: the clean zone tracked a normali
 Offline evidence (stage_probe against the private install, default car = original Subaru cockpit; temporary probe hook driving CarInterior_AnimateWipers over the angle range, not committed): glass z -0.729..0.729, y 0.184..0.622, aspect 0.670; wiper 0 pivot uv (0.833, 1.010), wiper 1 (0.493, 0.970); both park along the bottom pointing u- (-1.44 / -1.56 rad) and sweep to +0.10 / +0.36 rad (max angles 1080 / 1217, not reversed); projected length 0.54..0.63 width units; arm vertices at 0.15 and 0.29-0.33, tip 0.53-0.54. So the real layout is a tandem pair, nothing like the symmetric approximation. Note: that car resolves no interior glass part (feature off, WindshieldGlass reason "no interior glass part"), so in game the Subaru shows no dirt pane at all; other cars were not probed (the probe picks the default car).
 
 Tests: tests/windshield_dirt.cpp (red before: WsBladeUV/Windshield_BladeFromUV undefined) - blade from vertices, plausibility gate, unwrap; tandem layout with the measured Subaru numbers: three between-old-pivots cells stay 200 under the old approximation and clear under the real sweep, overall 61% of the glass cleaned, cells next to a pivot (inside the rubber start) and the out-of-reach upper-left corner stay dirty; single central wiper cleans centre and both sides; seam crossing sweeps the short way. tests/wiper_geometry_wiring.py (red on main: option missing) pins default-on, the sampler's node/matrix sources, fallback gating and constants, F10, CLI/rebuild passthrough, and that StageObjects.cpp (wiper animation) never reads the option. ctest 212/218 on macOS arm64; the 6 failures are numpy missing on this host (cap_loader_integration, enhancement_prepare, scenery_converter, scenery_tree_preview, france1_prepare_recipe, tree_row_converter). UNVERIFIED: native look (does the cleared arc sit under the drawn blades from the driver's eye on a car with a dirt pane, e.g. one whose log says "2 real blades"); kBladeRubberStart is from one car; render-only, no physics/replay change.
+# Replays: damage follows the race's own timeline (23 December 2026)
+
+Known bug 4 (replay damage re-accrual can differ from the race). Measured
+first with stage_probe on the owned data (OPENCMR2_PROBE_REPLAY_AT_TICK, damage
+grid/values compared tick for tick, race vs replay aligned on the replay's
+start offset): the re-run was bit-exact in every case tried - single stage at
+30/60/variable fps, two scripted crash runs, a 6-car arcade race and a
+two-stage championship. So no divergence source was reproduced; the remaining
+candidates are paths the probe cannot drive (lane boundaries of long stages,
+network cars, a buffer re-recorded or reloaded under the same stream, native
+timing). Fix, so the replay shows the race's damage whatever the re-run does:
+game/ReplayDamageTimeline.h samples the car's dent grid and eight
+broken/damaged flags once per simulated step while a type 0 stream records
+(Replay_AdvanceLiveRecordingStreams, read only), keeps the changes in memory
+and fingerprints the stream's controls at Replay_StopRecording. The two
+replay-viewing entries (Race_StartPlayerAndOpponentReplays, the final stage's
+closing replay) arm streams whose fingerprint still matches; each replayed
+step then sets the part table to the race's sample of that step
+(StageTiming_ApplyReplayDamageSample: grid + RebuildDamagePartValues, flags +
+submesh visibility, shards/glass sound for breaks the re-run missed), and
+StageTiming_FlagCarPartBreaks may only set flags the race had after the step,
+so an exact re-run is untouched (traces byte-identical before/after in three
+probe scenarios, live and replay). No timeline (replays loaded from files,
+ghosts, CPU runs, overflow): unchanged re-accrual. The file format is
+unchanged; nothing goes to disk. Tests: replay_damage_timeline (unit, incl. a
+synthetic divergence that re-accrual gets wrong and the timeline fixes),
+replay_damage_timeline_wiring.py, and runtime_scenarios
+recorded-replay-damage(-jolt): the jolt fakes a stray re-run dent and
+windshield check at replay tick 700 - red with arming disabled (slot 0 broke,
+grid off), green with it. UNVERIFIED: native look of a full replay, saved
+replays reopened from the menu (fall back by design), multiplayer.
 # Stage gates as per-stage tables (22 December 2026)
 
 Curved roads and exact-source ground textures were hard-keyed to fin01/fra01

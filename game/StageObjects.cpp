@@ -164,6 +164,12 @@ int StageObject_UsesExtendedMode(void);
 void Replay_EncodeControlPacket(BYTE *pIn, BYTE *pOut, int active, int handbrake, int lightA, int lightB);
 int Replay_DecodeInputPacket(ReplayStream *pState, BYTE *pIn, BYTE *pOut, BYTE *pCounter, Car *pCar);
 void Replay_CaptureCarSnapshot(ReplayInputLane *pDst, BYTE car);
+// OpenCMR2 replay damage timeline hooks (ReplayDamageTimeline.cpp).
+void ReplayDamage_BeginRecording(ReplayStream *p);
+void ReplayDamage_RecordStep(ReplayStream *p);
+void ReplayDamage_FinishRecording(ReplayStream *p);
+void ReplayDamage_OnLaneInit(ReplayStream *p, short lane, short start);
+void ReplayDamage_PlayStep(ReplayStream *p);
 // Oriented box of a stage object (same layout as in Collision2D.cpp).
 
 // One firework rocket of the pool at g_unk0x00590af8 (0x938 bytes). Each
@@ -7341,6 +7347,7 @@ int Replay_StopRecording(BYTE *pBuffer)
     }
     p->recordStarted = 0;
     p->field_0x18 = 0;
+    ReplayDamage_FinishRecording(p);   // OpenCMR2: close the damage timeline
     return 1;
 }
 
@@ -10358,6 +10365,9 @@ void Replay_AdvanceLiveRecordingStreams(void)
             continue;
         if (Car_Get(p->car)->simulationStepsRemaining <= 0u)
             continue;
+        // OpenCMR2: sample the damage the previous steps left (read only).
+        if (p->type == 0)
+            ReplayDamage_RecordStep(p);
         valid = 0;
         flag = 0;
         if (p->recordStarted != 0)
@@ -11186,6 +11196,7 @@ int Replay_InitCarStreamState(ReplayStream *p, int unused, BYTE car)
         Car_Get(p->car)->field_0xc18 = 0;
     p->field_0x18 = 0;
     p->step = 0;
+    ReplayDamage_BeginRecording(p);   // OpenCMR2: a live recording starts
     return 1;
 }
 
@@ -12201,6 +12212,7 @@ int Replay_SelectAndInitializeLane(ReplayStream *p, short lane, short start, BYT
     else
         p->frame = -start;
     p->field_0x21 = 0;
+    ReplayDamage_OnLaneInit(p, lane, start);   // OpenCMR2: before the car state is restored
     if (p->type == 0)
         Replay_InitObjectListCarState(p->pInputs + lane, car);
     else if (p->type == 1)
@@ -14603,6 +14615,7 @@ void Replay_PlayStreamFrame(ReplayStream *pState)
         }
         if (p->frame < 0)
             return;
+        ReplayDamage_PlayStep(p);   // OpenCMR2: the race's damage at the start of this step
         if (p->pLaneSamples[p->lane] != 0) {
             if (Replay_DecodeCarControls(pState, p->pFrames + (p->samplesPerLane * p->lane + p->frame) * 4, p->car,
                              &p->field_0x21))
@@ -14651,6 +14664,7 @@ void Replay_PlayStreamFrame(ReplayStream *pState)
                 Replay_ResetBufferIfActive(pState);
         }
     } else {
+        ReplayDamage_PlayStep(p);   // OpenCMR2: a lane change step is a simulated step too
         p->frame = 0;
         p->field_0x21 = 0;
         p->field_0x14 = 1;

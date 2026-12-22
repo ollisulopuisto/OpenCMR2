@@ -38,6 +38,7 @@
 #include "NetPlayers.h"
 #include "Mesh.h"
 #include "CarParts.h"
+#include "ReplayDamageTimeline.h"
 #include "OptionPreviewGeometry.h"
 #include "Graphics.h"
 #include "Font.h"
@@ -3269,6 +3270,7 @@ int g_unk0x0051bfcc[8] = { 0x1999, 0x1999, 0x1999, 0x1999, 0x1999, 0x1999, 0x199
 void StageObject_SetModelSubmeshVisibility(Car *pCar, int param_2, char param_3);
 void Race_PlayBreakingGlassSound(unsigned int view, int kind, int listener);
 void Car_QueueWindowBreak(CarPartSet *pParts, Car *pCar, unsigned int part);
+int ReplayDamage_FlagAllowance(Car *pCar, unsigned char *pBroken, unsigned char *pDamaged);
 
 // Flags window/body breaks for the eight parts of a car's timing record.
 // FUNCTION: CMR2 0x004692f0
@@ -3281,6 +3283,12 @@ void StageTiming_FlagCarPartBreaks(Car *pCar, int param_2)
     unsigned int state;
 
     pRecord = g_carPartSets + pCar->index;
+    // OpenCMR2: a replay driven by the race's damage timeline may only set the
+    // flags the race had after this step (ReplayDamageTimeline.h); everywhere
+    // else (live races, replays without a timeline) both masks allow all.
+    unsigned char allowBroken = 0xff;
+    unsigned char allowDamaged = 0xff;
+    ReplayDamage_FlagAllowance(pCar, &allowBroken, &allowDamaged);
     if ((char)StageTiming_GetStartTableRecord(pCar->index)->detailCode == 'C' ||
         (char)StageTiming_GetStartTableRecord(pCar->index)->detailCode == 'A') {
         i = 0;
@@ -3288,6 +3296,8 @@ void StageTiming_FlagCarPartBreaks(Car *pCar, int param_2)
             part = pRecord->breakPartIndex[i];
             if (pRecord->partBroken[i] == 0 || pRecord->partDamaged[i] == 0) {
                 if (pRecord->damageValues[i + 26] > g_timingPartHitThresholds[i] && pRecord->partBroken[i] == 0) {
+                    if ((allowBroken & (1u << i)) == 0)
+                        continue;
                     StageObject_SetModelSubmeshVisibility(pCar, 2, i);
                     pRecord->partBroken[i] = 1;
                     pRecord->partDamaged[i] = 1;
@@ -3319,6 +3329,8 @@ void StageTiming_FlagCarPartBreaks(Car *pCar, int param_2)
                     }
                 }
                 else if (pRecord->damageValues[i + 26] > g_unk0x0051bfcc[i] && pRecord->partDamaged[i] == 0 && pRecord->partBroken[i] == 0) {
+                    if ((allowDamaged & (1u << i)) == 0)
+                        continue;
                     StageObject_SetModelSubmeshVisibility(pCar, 1, i);
                     pRecord->partDamaged[i] = 1;
                     if (Sys_GetOption("video.diag_replay_glass", 0) != 0 && CGameInfo::GetConfiguredGameMode() == 4)
@@ -4448,6 +4460,57 @@ void StageTiming_ResetPartDamageForReplay(void)
             continue;
         CarPartDamage_ClearAccumulated(g_carPartSets + pCar->index);
         StageTiming_RebuildDamagedPartMeshes(pCar);
+    }
+}
+
+void StageObject_RebuildDamagePartValues(Car *pCar);
+
+// OpenCMR2: sets a replayed car's part table to the race's damage sample of
+// the current step (ReplayDamageTimeline.h): the dent grid (and the values and
+// performance scales derived from it, the same way a collision rebuilds them)
+// and the eight broken/damaged flags with their submesh visibility. Breaks
+// the re-run missed get the race's shards and glass sound unless `effects`
+// is 0 (the first step, which only syncs the start state). When the re-run
+// matches the race everything here is already equal and nothing is written.
+void StageTiming_ApplyReplayDamageSample(Car *pCar, const ReplayDamageSample *pSample, int effects)
+{
+    CarPartSet *set = g_carPartSets + pCar->index;
+    ReplayDamageSample have = ReplayDamage_Sample(*set);
+    ReplayDamageFlagPlan plan;
+    unsigned int carIndex;
+    int i;
+
+    if (memcmp(have.grid, pSample->grid, sizeof(have.grid)) != 0) {
+        memcpy(set->damageGrid, pSample->grid, sizeof(set->damageGrid));
+        StageObject_RebuildDamagePartValues(pCar);
+    }
+    plan = ReplayDamage_PlanFlags(have.broken, have.damaged, pSample->broken, pSample->damaged);
+    carIndex = pCar->index;
+    for (i = 0; i < 8; i++) {
+        const unsigned int bit = 1u << i;
+        if (plan.breakSlots & bit) {
+            StageObject_SetModelSubmeshVisibility(pCar, 2, (char)i);
+            set->partBroken[i] = 1;
+            set->partDamaged[i] = 1;
+            if (effects)
+                Car_QueueWindowBreak(set, pCar, set->breakPartIndex[i]);
+        } else if (plan.damageSlots & bit) {
+            StageObject_SetModelSubmeshVisibility(pCar, 1, (char)i);
+            set->partDamaged[i] = 1;
+        } else if (plan.crackSlots & bit) {
+            StageObject_SetModelSubmeshVisibility(pCar, 1, (char)i);
+            set->partBroken[i] = 0;
+            set->partDamaged[i] = 1;
+        } else if (plan.clearSlots & bit) {
+            StageObject_SetModelSubmeshVisibility(pCar, 0, (char)i);
+            set->partBroken[i] = 0;
+            set->partDamaged[i] = 0;
+        } else {
+            continue;
+        }
+        if (effects && ((plan.breakSlots | plan.damageSlots) & bit) &&
+            (int)carIndex < (int)(RallyDataState() & 0xff))
+            Race_PlayBreakingGlassSound(carIndex, i < 4 ? 2 : 0, carIndex);
     }
 }
 
