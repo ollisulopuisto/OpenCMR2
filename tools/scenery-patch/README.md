@@ -463,6 +463,26 @@ The converted Greece cards need `--tree-coverage all` (or `--asset-upgrades`). P
 the Finland/France archives. Reviewed on the software contact sheet only
 (`preview_trees.py`); native appearance is unverified.
 
+### Other countries: per-country cards
+
+Each country's `XXXhit.bfl`/`XXXlot.bfl` cards are classified from a private
+contact sheet and pinned by archive, name, SHA-256 and dimensions. Only
+single-object cards are added: `individual-tree` and `individual-bush` convert
+with `--tree-coverage all` (or `--asset-upgrades`), `spectator` atlases get the
+existing animated 2D sway with `--spectators animated`. Multi-tree strips,
+two-to-four-object atlases, hedge rows, cliffs, buildings and fences are not
+added. A card whose bytes already match an indexed card is not added again:
+the runtime routes by stem plus exact DDS hash, so it is already covered in
+that country. Each added country makes its two archives required for prepare.
+
+| Country | Trees | Bushes | Spectators | Already covered by shared bytes |
+| --- | --- | --- | --- | --- |
+| Greece | 4 (`bsh_tre4/6/7`, `shr_fr1`) | 2 (`bsh_01`, `bsh_4`) | 5 (`spe_cd01`-`05`) | 6 France `spe_05`-`10` |
+
+Counts are per archive; hi and lo each carry them. Not added in Greece:
+`bsh_02`/`bsh_gr2` (multi-bush atlases) and `bsh_sh1a/b/c/z` (hedge strips).
+Reviewed on a software contact sheet only; native appearance is unverified.
+
 ### Reviewed fixed-cutout extension
 
 `--trees crossed` now adds six exact-source mappings: Finland hi/lo

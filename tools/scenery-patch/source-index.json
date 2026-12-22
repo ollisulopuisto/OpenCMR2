@@ -1811,5 +1811,159 @@
     "height": 128,
     "kind": "tree",
     "category": "individual-tree"
+  },
+  "grehit.bfl/spe_cd01.dds": {
+    "sha256": "4f37f1de2bbe0c2746249da057a50b617b7a60328a0e18a72c45d15c3e774bc4",
+    "width": 128,
+    "height": 128,
+    "kind": "spectator",
+    "category": "spectator"
+  },
+  "grelot.bfl/spe_cd01.dds": {
+    "sha256": "0c8b865892f450b20072f515c490846ec180997efdf70fb8f7c919956146c228",
+    "width": 64,
+    "height": 64,
+    "kind": "spectator",
+    "category": "spectator"
+  },
+  "grehit.bfl/spe_cd02.dds": {
+    "sha256": "e979093c7b94b0498c9a911ad5b25074ad4eb460b82cade549caca1320caa2c3",
+    "width": 128,
+    "height": 128,
+    "kind": "spectator",
+    "category": "spectator"
+  },
+  "grelot.bfl/spe_cd02.dds": {
+    "sha256": "0e508254e8e68620ccc7675e07d2342150403f2487d74e92d8ec8ca72aa87e84",
+    "width": 64,
+    "height": 64,
+    "kind": "spectator",
+    "category": "spectator"
+  },
+  "grehit.bfl/spe_cd03.dds": {
+    "sha256": "8c1baf39ea36bac981f14f6101f86350c3369e915b8ae4993a4b0e665b61c216",
+    "width": 128,
+    "height": 128,
+    "kind": "spectator",
+    "category": "spectator"
+  },
+  "grelot.bfl/spe_cd03.dds": {
+    "sha256": "f0fb85e7a4d12ebe873f49204327800fdb2c508d94c00cad9c805b6edb086e35",
+    "width": 64,
+    "height": 64,
+    "kind": "spectator",
+    "category": "spectator"
+  },
+  "grehit.bfl/spe_cd04.dds": {
+    "sha256": "3dedf8c11c798b5da2ebd50b896508cf3b87e636a9fb9514200a0c292c9c5fd0",
+    "width": 128,
+    "height": 128,
+    "kind": "spectator",
+    "category": "spectator"
+  },
+  "grelot.bfl/spe_cd04.dds": {
+    "sha256": "02f85e221c595cde89b19006aee969e358f10e38655900e4564fce4053e0e4a2",
+    "width": 64,
+    "height": 64,
+    "kind": "spectator",
+    "category": "spectator"
+  },
+  "grehit.bfl/spe_cd05.dds": {
+    "sha256": "b7a0cad3b8733e6fc9990a274bc6596f92c39118327f379b4c82b043bde0d1e2",
+    "width": 128,
+    "height": 128,
+    "kind": "spectator",
+    "category": "spectator"
+  },
+  "grelot.bfl/spe_cd05.dds": {
+    "sha256": "596f9731bba4dbc044243dbce1fa82239877d1f6a4cbec0a1fdb0ab49db084a8",
+    "width": 64,
+    "height": 64,
+    "kind": "spectator",
+    "category": "spectator"
+  },
+  "grehit.bfl/bsh_01.dds": {
+    "sha256": "ea6f118edf719bb8e29342bf68980094a632bc755e02c7cd45b31bf993118844",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "grelot.bfl/bsh_01.dds": {
+    "sha256": "20dead861ef9ffca16c00cd574f9550d6660f7cb6ace857cd0620951bec66d0f",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "grehit.bfl/bsh_4.dds": {
+    "sha256": "ec6c953f4a73c67becb3efdff390b7144d8adab993369d6a5327c019c3dc9cbd",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "grelot.bfl/bsh_4.dds": {
+    "sha256": "b6d8d9a873d594e77ecb3fcfd4f459e4eb2ebc964557251d400c6c4997ea0bb8",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "grehit.bfl/bsh_tre4.dds": {
+    "sha256": "7be8e29f62bf7551d8c765a0dc0e80f8f04139b04ba41ab4f072bcd96278820e",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "grelot.bfl/bsh_tre4.dds": {
+    "sha256": "7c3120a709ddc17d3116792c23ea2eb187c0ec80f53c5e2837c8834e701a4a86",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "grehit.bfl/bsh_tre6.dds": {
+    "sha256": "ebf7a0cdb6b84672ce8a04d5dd198d0feecc1388fe57a51c50cd6945950bc4ae",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "grelot.bfl/bsh_tre6.dds": {
+    "sha256": "a4fda3f6e125c1d9870ac078b5118dd00a85546e1ad91026a509c0e33c9640cf",
+    "width": 64,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "grehit.bfl/bsh_tre7.dds": {
+    "sha256": "047d1b1e205005b27843054228b259b6c13f037015f01a9cceb424cdef1c3aea",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "grelot.bfl/bsh_tre7.dds": {
+    "sha256": "49fd88463528e265e5493a8c0ff130837b97654b39d4fb7e4bc559866879acec",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "grehit.bfl/shr_fr1.dds": {
+    "sha256": "8695e1883802da753b47887644d74b8196d7381525b4ed7f29bb18daa4756ce4",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "grelot.bfl/shr_fr1.dds": {
+    "sha256": "4b8207ad695dc0362927e7d7518006abdd88db925b410925a18a2e2f0e872878",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
   }
 }

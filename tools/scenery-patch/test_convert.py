@@ -454,10 +454,45 @@ class Tests(unittest.TestCase):
 
 
 
+class CountryIndexTests(unittest.TestCase):
+    # Hash-pinned cards added per country: (archive, category) -> count. A card whose
+    # bytes already match an indexed card (e.g. Greece spe_05 == France spe_05) is NOT
+    # re-added: the runtime routes by stem + exact DDS hash, so it is already covered.
+    EXPECTED={
+        ('grehit.bfl','spectator'):5,('grelot.bfl','spectator'):5,
+        ('grehit.bfl','individual-bush'):2,('grelot.bfl','individual-bush'):2,
+        ('grehit.bfl','individual-tree'):4+13,('grelot.bfl','individual-tree'):4+13,
+    }
+    def setUp(self):
+        self.index=json.loads((HERE/'source-index.json').read_text())
+
+    def test_country_counts(self):
+        countries={a for a,_ in self.EXPECTED}
+        seen={}
+        for key,rec in self.index.items():
+            archive=key.split('/')[0]
+            if archive in countries and rec['category'] in ('spectator','individual-bush','individual-tree'):
+                seen[(archive,rec['category'])]=seen.get((archive,rec['category']),0)+1
+        self.assertEqual(seen,self.EXPECTED)
+
+    def test_no_duplicate_source_bytes(self):
+        by={}
+        for key,rec in self.index.items():self.assertNotIn(rec['sha256'],by,key+' duplicates '+by.get(rec['sha256'],''));by[rec['sha256']]=key
+
+    def test_new_country_cards_are_pinned_and_opt_in(self):
+        countries={a for a,_ in self.EXPECTED}
+        for key,rec in self.index.items():
+            archive,leaf=key.split('/')
+            if archive not in countries:continue
+            self.assertRegex(rec['sha256'],'^[0-9a-f]{64}$');self.assertTrue(leaf.endswith('.dds'))
+            self.assertEqual(rec['kind'],'spectator' if rec['category']=='spectator' else 'tree')
+            self.assertNotIn((archive,leaf[:-4]),patcher.TREE_CANDIDATES|patcher.CROSSED_CANDIDATES)
+
+
 class GreeceIndexTests(unittest.TestCase):
     def test_greece_tre_sources_are_hash_pinned_and_opt_in(self):
         index=json.loads((HERE/'source-index.json').read_text())
-        gre={k:v for k,v in index.items() if k.startswith(('grehit.bfl/','grelot.bfl/'))}
+        gre={k:v for k,v in index.items() if k.startswith(('grehit.bfl/','grelot.bfl/')) and k.split('/')[1].startswith('tre_')}
         self.assertEqual(len(gre),45)
         for key,rec in gre.items():
             self.assertRegex(rec['sha256'],'^[0-9a-f]{64}$')
