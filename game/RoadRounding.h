@@ -16,6 +16,10 @@
 //
 // Pure byte-buffer transform, no game state: tests and the offline preview
 // tool run exactly the code the game runs.
+// port/msvcrt.h (force-included) defines rand -> Crt_Rand, which breaks libstdc++'s
+// <regex>/<algorithm> (std::rand). Same guard as SceneryMip.h.
+#pragma push_macro("rand")
+#undef rand
 #include <cstdint>
 #include <cstring>
 #include <cmath>
@@ -26,6 +30,7 @@
 #include <vector>
 #include <algorithm>
 #include <cctype>
+#pragma pop_macro("rand")
 
 namespace RoadRounding {
 
