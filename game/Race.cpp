@@ -2500,6 +2500,7 @@ BYTE View_GetActiveCameraFlags(BYTE);
 int RallyData_IsChampionshipFinalStage(void);
 void Race_StartPlayerAndOpponentReplays(int player);
 void StageTiming_ResetPartDamageForReplay(void);
+void ReplayDamage_ArmForViewing(void);
 extern BYTE g_unk0x0053811f;
 // GLOBAL: CMR2 0x005191a4
 int g_unk0x005191a4 = 0xacb49c;
@@ -3066,6 +3067,9 @@ void Race_StartPlayerAndOpponentReplays(int player)
     // and does not pass here, so live sessions with a ghost keep their damage;
     // any later live stage rebuilds the table in CarDamage_SetupOrderedCarParts.
     StageTiming_ResetPartDamageForReplay();
+    // OpenCMR2: streams recorded in this session show the race's damage step
+    // by step from their damage timeline; others keep re-accruing it.
+    ReplayDamage_ArmForViewing();
     Replay_SelectAndInitializeLane((ReplayStream *)g_playerReplayStreams[(BYTE)player], 0, 0, player);
     if (CGameInfo::GetGameModeOptionBit19()) {
         for (i = 0; i < 7; i++) {
@@ -3140,6 +3144,7 @@ void Race_UpdateInterStageFadeJobs(CallbackStateMachine *param1, unsigned int pa
             View_SwitchCamera(0, 7, 0xffff, View_GetActiveCameraFlags(0), 0);
             g_unk0x00538118 = 1;
             Replay_ResetBufferIfActive((ReplayStream *)g_playerReplayStreams[0]);
+            ReplayDamage_ArmForViewing();   // OpenCMR2: the final stage's closing replay
             Replay_SelectAndInitializeLane((ReplayStream *)g_playerReplayStreams[0], 0, 0, 0);
         }
         if (((ReplayStream *)g_playerReplayStreams[0])->playing == 0) {
