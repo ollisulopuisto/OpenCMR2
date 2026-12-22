@@ -2,7 +2,11 @@
 #define OPENCMR2_TREE_ROW_FIT_H
 #include "ScenerySourceFit.h"
 #include "BrushRelief.h"
+// port/msvcrt.h (force-included) defines rand -> Crt_Rand, which breaks libstdc++'s <algorithm>.
+#pragma push_macro("rand")
+#undef rand
 #include <algorithm>
+#pragma pop_macro("rand")
 namespace TreeRowFit {
 inline bool AwaySafe(const float *base,const float *moved,const float *route,int count){
  auto distance=[&](const float*p){float best=1e30f;for(int i=0;i<count-1;i++){float ax=route[i*2],az=route[i*2+1],dx=route[i*2+2]-ax,dz=route[i*2+3]-az,l=dx*dx+dz*dz;float t=l>1e-8f?((p[0]-ax)*dx+(p[2]-az)*dz)/l:0;t=std::max(0.f,std::min(1.f,t));float x=p[0]-ax-t*dx,z=p[2]-az-t*dz;best=std::min(best,x*x+z*z);}return best;};
