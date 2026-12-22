@@ -847,7 +847,7 @@ void ForceFeedback_UpdateSlot(Car *pCar, FixVector *pIn, int nonzero)
 // forward vectors (entries 2..5) and the pitch.
 extern BYTE g_playerCameraMode[8];
 extern FixVector g_chaseCameraViewOffsets[6];
-extern FixVector g_chaseCameraOffsets[4];
+extern FixVector g_chaseCameraOffsets[6];   // defined [6] in HudDash.cpp; [2 + index] reaches 5
 extern short g_chaseCameraPitch[4];
 void ChaseCamera_GetViewOffset(FixVector *pOut, CameraRecord *pSel);
 

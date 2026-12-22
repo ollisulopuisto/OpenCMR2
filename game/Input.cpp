@@ -578,6 +578,17 @@ void CInput::ApplyControllerButtonBindings(unsigned short param1) {
     SetDeviceKeyBinding(uVar2, 0x100, pController->keys[8]);
 }
 
+// keys[] holds nine bindings but the action loops run over ten actions: the
+// tenth (back) reads the byte after keys[8], keyNames[0][0], as the original
+// does. Read through the record's bytes so that index is defined (keys[9] is
+// out of bounds in C++); the byte read is the same.
+static_assert(offsetof(ControllerData, keyNames) == offsetof(ControllerData, keys) + 9,
+              "keyNames follows keys directly");
+static BYTE ControllerKey(const ControllerData *pController, int action)
+{
+    return reinterpret_cast<const BYTE *>(pController)[offsetof(ControllerData, keys) + action];
+}
+
 // FUNCTION: CMR2 0x0040c440
 void CInput::AssignUnmappedControllerActions(unsigned int deviceIndex, ControllerData* pController) {
     unsigned short* pActionMask;
@@ -591,7 +602,7 @@ void CInput::AssignUnmappedControllerActions(unsigned int deviceIndex, Controlle
     
     do {
         if (*pActionMask == 0) {
-            if (pController->keys[action] != 0) {
+            if (ControllerKey(pController, action) != 0) {
                 
                 usedMasks = pController->backMask | pController->cameraCycleMask |
                                 pController->shiftDownMask | pController->shiftUpMask |
@@ -603,7 +614,7 @@ void CInput::AssignUnmappedControllerActions(unsigned int deviceIndex, Controlle
                 
                 assignedMask = 1 << freeBit;
                 
-                SetDeviceKeyBinding(deviceIndex & 0xffff, assignedMask & 0xffff, pController->keys[action]);
+                SetDeviceKeyBinding(deviceIndex & 0xffff, assignedMask & 0xffff, ControllerKey(pController, action));
                 SetDeviceKeyBinding(deviceIndex & 0xffff, (1 << action) & 0xffff, 0);
                 
                 *pActionMask = assignedMask;
@@ -845,7 +856,7 @@ unsigned int CInput::GetEnabledControllerAxisBinding(unsigned int param1, int pa
 // FUNCTION: CMR2 0x0040c270
 BOOL CInput::IsControllerActionBound(int action, ControllerData *pController)
 {
-    if (pController->actionMasks[action] != 0 && pController->keys[action] != 0)
+    if (pController->actionMasks[action] != 0 && ControllerKey(pController, action) != 0)
         return TRUE;
     return FALSE;
 }
