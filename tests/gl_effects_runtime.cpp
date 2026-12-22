@@ -120,6 +120,11 @@ int main(int argc, char **argv)
             // it visible on near-clean air, and headroom dims it on a bright scene.
             GfxFogLight lamp={};lamp.x=0.5f;lamp.y=0.4f;lamp.depthRef=-1;lamp.intensity=1;
             lamp.r=1;lamp.g=0.95f;lamp.b=0.85f;lamp.beamX=0.f;lamp.beamY=1.f;lamp.beamLen=0.4f;
+            // beamFade (q) arrived after this fixture: 1 is the neutral value (FogUniforms_Pack
+            // packs absent lights as 1). Left at the {} zero it meant "forward beam, q ~ 0", whose
+            // world-fraction falloff keeps the full shaft lit to its end, and the mid-beam pixel
+            // clipped to 255,255,255 on Apple GL.
+            lamp.beamFade=1;
             auto px=[&](const std::vector<unsigned char>&f,float uy){size_t i=((int)(h*uy)*w+w/2)*4;return int(f[i])+int(f[i+1])+int(f[i+2]);};
             e.SetPostFog(true,100,0);
             gl.BindFramebuffer(GL_FRAMEBUFFER,e.backFramebuffer);gl.DepthMask(GL_TRUE);gl.ClearDepth(.9995);gl.Clear(GL_DEPTH_BUFFER_BIT);e.ForgetEffectState();
@@ -237,6 +242,13 @@ int main(int argc, char **argv)
         upload();auto rays=read(e.ApplyEffects());require(rays!=scene,"visible sun rays execute");
         {   // Rays occlusion: a full-height occluder band around the sun's column blocks the
             // shaft for pixels below it, while a pixel whose march stays in open sky keeps it.
+            // godRays.frag only gathers light from samples that are both sky depth AND bright
+            // (luminance smoothstep 0.55..0.9). The running scene is red-inverted at this point
+            // (motion-blur history check), so the open pixel's march toward the sun crossed
+            // luminance ~0.5 and gathered nothing: both deltas were 0 and 0>0 failed whatever the
+            // occlusion did. A bright sky over a dark ground gives the march real light to carry.
+            auto sceneBefore=scene;
+            for(int y=0;y<h;y++)for(int x=0;x<w;x++){size_t i=(y*w+x)*4;unsigned char v=y<h/2?250:40;scene[i]=scene[i+1]=scene[i+2]=v;}
             e.SetSunScreenPosition(.5f,.1f,true);
             gl.BindFramebuffer(GL_FRAMEBUFFER,e.backFramebuffer);gl.DepthMask(GL_TRUE);
             gl.ClearDepth(1);gl.Clear(GL_DEPTH_BUFFER_BIT);
@@ -247,7 +259,9 @@ int main(int argc, char **argv)
             size_t shadowed=((h*3/4)*w+w/2)*4, openPx=((h*3/4)*w+w*3/4)*4;
             int dShadow=std::abs(int(occ[shadowed])-int(scene[shadowed]));
             int dOpen=std::abs(int(occ[openPx])-int(scene[openPx]));
-            require(dOpen>dShadow,"occluder band blocks the light shaft");
+            require(dOpen>=5,"open-sky march carries a visible light shaft");
+            require(dShadow<=1,"occluder band blocks the light shaft");
+            scene=sceneBefore;
         }
         e.SetGodRays(false,0);e.SetShadows(1,5); e.PrepareShadow();require(e.shadowReady,"shadow targets ready");
         GfxFrame empty; e.RenderShadow(empty);require(e.shadowReady,"shadow clear succeeds");
