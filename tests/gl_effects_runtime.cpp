@@ -119,6 +119,11 @@ int main(int argc, char **argv)
             // it visible on near-clean air, and headroom dims it on a bright scene.
             GfxFogLight lamp={};lamp.x=0.5f;lamp.y=0.4f;lamp.depthRef=-1;lamp.intensity=1;
             lamp.r=1;lamp.g=0.95f;lamp.b=0.85f;lamp.beamX=0.f;lamp.beamY=1.f;lamp.beamLen=0.4f;
+            // beamFade (q) arrived after this fixture: 1 is the neutral value (FogUniforms_Pack
+            // packs absent lights as 1). Left at the {} zero it meant "forward beam, q ~ 0", whose
+            // world-fraction falloff keeps the full shaft lit to its end, and the mid-beam pixel
+            // clipped to 255,255,255 on Apple GL.
+            lamp.beamFade=1;
             auto px=[&](const std::vector<unsigned char>&f,float uy){size_t i=((int)(h*uy)*w+w/2)*4;return int(f[i])+int(f[i+1])+int(f[i+2]);};
             e.SetPostFog(true,100,0);
             gl.BindFramebuffer(GL_FRAMEBUFFER,e.backFramebuffer);gl.DepthMask(GL_TRUE);gl.ClearDepth(.9995);gl.Clear(GL_DEPTH_BUFFER_BIT);e.ForgetEffectState();

@@ -909,9 +909,8 @@ target_link_libraries(windshield_crack_runtime_test PRIVATE SDL3::SDL3)
 add_test(NAME windshield_crack_runtime COMMAND windshield_crack_runtime_test)
 
 # Actual GL executor pixels (tests/gl_effects_runtime.cpp, also runnable by hand through
-# gl_effects_runtime.py). Linux only: CI runs it on Mesa through SDL's offscreen driver.
-# Apple's OpenGL (4.1 on Metal) currently fails its "beam pixel stays below clipping" fog-light
-# check (mid-beam 255,255,255 where llvmpipe stays below), an open finding not hidden here.
+# gl_effects_runtime.py). Linux only: CI runs it on Mesa through SDL's offscreen driver,
+# which has no GL on macOS. On a Mac, run it with the .py driver (passes on Apple GL 4.1).
 if(OPENCMR2_RENDERER_GL AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
  add_executable(gl_effects_runtime_test gl_effects_runtime.cpp)
  add_dependencies(gl_effects_runtime_test opencmr2_platform)
