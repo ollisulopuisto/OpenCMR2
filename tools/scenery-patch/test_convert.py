@@ -473,6 +473,9 @@ class CountryIndexTests(unittest.TestCase):
         ('kenhit.bfl','spectator'):4,('kenlot.bfl','spectator'):4,
         ('kenhit.bfl','individual-bush'):7,('kenlot.bfl','individual-bush'):7,
         ('kenhit.bfl','individual-tree'):37,('kenlot.bfl','individual-tree'):37,
+        # uklot has no tre_bli member. Japan's single trees are byte-identical to these UK cards.
+        ('ukhit.bfl','individual-bush'):6,('uklot.bfl','individual-bush'):6,
+        ('ukhit.bfl','individual-tree'):40,('uklot.bfl','individual-tree'):39,
     }
     def setUp(self):
         self.index=json.loads((HERE/'source-index.json').read_text())
