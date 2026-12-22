@@ -29,8 +29,14 @@ Next, in order:
    the road: the road-facing edge stays fixed so driving room and collision
    are unchanged. Blocked on the Greece BFL source export from the game
    install.
-3. **Remaining stages.** Continue the tree/bush conversion (Sweden is in
-   progress), then the rest of the tracks.
+3. **Remaining stages.** Single trees, bushes and spectator atlases for
+   Greece, Sweden, Italy, Australia, Kenya and the UK are hash-pinned (PRs
+   #425, #426, #428, #429, #430 and the UK/Japan PR). Japan and the
+   Challenge stages reuse those cards byte for byte. Trees convert with
+   `--tree-coverage all`. Spectators stay 2D with the existing sway. Still
+   open: forest strips, hedge rows and multi-tree atlases in every new
+   country. Their stage-mesh UV use is unverified, and native appearance
+   and FPS are unchecked.
 4. **Tree look fixes.** Some converted crowns read too wide and spotted;
    upscale the tree textures alongside.
 

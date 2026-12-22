@@ -3442,5 +3442,642 @@
     "height": 128,
     "kind": "tree",
     "category": "individual-tree"
+  },
+  "ukhit.bfl/bsh_cn1.dds": {
+    "sha256": "62fef603af8d97850d6c82ef2c9dd5fdb42a017f8a393ffc9c6d560c7b75e3ea",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "uklot.bfl/bsh_cn1.dds": {
+    "sha256": "d9c46d64ba71b686d02d92dedfc971d7e0abb1b1622eae53b45200f0b7b4794f",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "ukhit.bfl/bsh_lk1.dds": {
+    "sha256": "4efbc1341effb699b1d04cc7548c96e6b1718fb57564037df04bfa573bacde8f",
+    "width": 64,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "uklot.bfl/bsh_lk1.dds": {
+    "sha256": "a14b294edd3721077a5eb7b25145100ffe3420b227580d6ce3d4bf6e814bd57c",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "ukhit.bfl/bsh_or1.dds": {
+    "sha256": "ad077412e0c37cee971a9dc46093b664494ed377b181524d1eec893011a36044",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "uklot.bfl/bsh_or1.dds": {
+    "sha256": "21e3f79a42f81f23792579db5a7571ce2ba7e60eb45982992a13250fd278e637",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "ukhit.bfl/bsh_or2.dds": {
+    "sha256": "85f6aafc44bda527ec609194324a45630d793f3523494b0154410003837540f6",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "uklot.bfl/bsh_or2.dds": {
+    "sha256": "1858da9cc1ef37a87ddce1b1699c3656fa8962f500d196982b8536f81c9c9469",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "ukhit.bfl/bsh_uk2.dds": {
+    "sha256": "294bbbb3e2100b5dda49f5b669ffd8260e2a6a25d29a2b943480125be02be8b6",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "uklot.bfl/bsh_uk2.dds": {
+    "sha256": "f12ef93d688f8426ccc481ab020313743671c8fe5ef87553434b49c3c6a7b7e8",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "ukhit.bfl/bsh_uk3.dds": {
+    "sha256": "b02e32d12585d15eb967764d667c174e92594050f3b4a29a564ff1acb4d9b3df",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "uklot.bfl/bsh_uk3.dds": {
+    "sha256": "aeebe727a31a0d1cff17926627e1522cf6f37a82721039ff664819cda8e2366c",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "individual-bush"
+  },
+  "ukhit.bfl/sap_gr1a.dds": {
+    "sha256": "d39fd808675b39b5a33a7cbafaf584528700b6bb1c619221fd032ff6a7d1f4e0",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/sap_gr1a.dds": {
+    "sha256": "4c6d1387f023074d94e0e00e138117e82fd45398c5494e2031c0448fc0c7e954",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/sap_gr2.dds": {
+    "sha256": "7bd5f4fee11e731a089d65190ebaf49cc21c4e80c414448894ca492a25f62f8d",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/sap_gr2.dds": {
+    "sha256": "ef4245a1c37512472bb4dcfb5532630911b7b834e0efa88e800deb8e5c983524",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/sap_gr3.dds": {
+    "sha256": "a79bd432c886d26542cbfe2a830f4e9c086a4b1beb5a3cc2290559fd8457c5cc",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/sap_gr3.dds": {
+    "sha256": "4afe7c8bec6146fc6f5df69fb76556890f06552c7fd567222199e81e47239f3e",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/sap_ok1.dds": {
+    "sha256": "12a25ecb44d4de94a018bd68e3ed65c4eb5930745a877a87c3e78114db152348",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/sap_ok1.dds": {
+    "sha256": "2af95c69bee579b66d85c9ed0749b494363aaa0a86816f92172ac4c92e8aaed9",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/sap_pl1.dds": {
+    "sha256": "d37b5e46aa4fd068ed6b34111a4690cac1b35472e7a93de7378ea263a5ab6b6b",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/sap_pl1.dds": {
+    "sha256": "e38dc0c8817eb35852208ba9f1076042c73c4cd4fe176810e1e1136f2bc7adb8",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_as1a.dds": {
+    "sha256": "82a93d80df7ba59c689c5c439eb7d66009a2c521ad999f130d6a90d62de49d00",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_as1a.dds": {
+    "sha256": "f4f3ac535bb811934a748c90af6fba5d2fded4250684b36a0401aa9c924e9a38",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_as2a.dds": {
+    "sha256": "dd56deeb3d386b3ab81d0e46d981b672968c2eaef07e2acf7550588b8b4840ac",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_as2a.dds": {
+    "sha256": "7f30892b1224c72561b959e4a7e8fd55ba3862a8a10d7de58b5fbbd9ab42596f",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_bi1.dds": {
+    "sha256": "a1fed2b3151c751709d72de74a49cb75fd97384d9350db2174b39e681aa07bdc",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_bi1.dds": {
+    "sha256": "45ae2cb8f34bf81e60bb2cbb5b30de01dfbe40336cf5daed877ef7cadd018d2e",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_bl1a.dds": {
+    "sha256": "ddf14fd79d1711ea46d67bd619f04aaed97c580cc47fb18b07d2dab01e72914b",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_bl1a.dds": {
+    "sha256": "9bf1eb1db4ca810c36ecabe8bd2b9ac7efdf86d59cef8ccfd39d7ef1018f9fee",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_bl1b.dds": {
+    "sha256": "fada79c6ecd4e86500cc5e2ed25803420285267d1104e2e1e99ef98e826c0e7d",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_bl1b.dds": {
+    "sha256": "8ce73054081ee65d315f5646ffb881e7b64793a22e6fed41da8aaeaa68cb5af9",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_bl1c.dds": {
+    "sha256": "d0c4264d5eb1830382e94cc7c6a17b2795fcd30a40c7b5a2883c941cbee49b2e",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_bl1c.dds": {
+    "sha256": "db354f23c3f97e7dd57dde2adc764773cd9bf6a8965b65353fe8c6ddd6b687e5",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_bl1d.dds": {
+    "sha256": "ea82d8fee920c33be71a5cbd4063a66d06596be463879e045717b2988c6f1d31",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_bl1d.dds": {
+    "sha256": "b2f40fc60324b28251aaac2162ee57c3a065b2386c10dc587f015758a3b0636f",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_bl1e.dds": {
+    "sha256": "68576395aceb5488cac09a80da19645b8bf3d83329d4d78fcc988e65af175b0b",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_bl1e.dds": {
+    "sha256": "c8380ca6a76fb30b81486bfd68c4376868e090663eb33fb1620a3bf61934b6b5",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_bl1f.dds": {
+    "sha256": "efc5a5dce5d65a2f00ef5a0fff788d2962fe3b2e41c6f539164bf1d1c12470f1",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_bl1f.dds": {
+    "sha256": "c5dd3cf18e3c28bca6a1b7cc5c5f751ad6a6ad5c823aae2784e01e3b1f902578",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_bl1g.dds": {
+    "sha256": "027570f91960a04d28158201e323668541d533aef69b0b2f401ecde1baacb6ec",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_bl1g.dds": {
+    "sha256": "83756deaddb6a4d90c68ccf467b6a95d9ec4aaa09b1568b97b4d8e75f8604024",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_bli.dds": {
+    "sha256": "a8a50066d18453f648a82ae6a133ad41f29b68866e5c442c7c1897776eaa7bce",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_blj.dds": {
+    "sha256": "1cd21b1431226f13074b8e63bb046599b28dff611d2aa960b685bf83017d95a7",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_blj.dds": {
+    "sha256": "82dcad077213eae76167d4b161b320f733fe48db1b9958aab5a41d17948ddca8",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_fa1.dds": {
+    "sha256": "3e010818b72d2fb6a7ca395c38893ac4f99f58732954c140297c09e3665c876f",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_fa1.dds": {
+    "sha256": "6080d591e81aafa270992c0c85091b3d655d0b315a2acceca05bcc349fc706b7",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_fi1.dds": {
+    "sha256": "93c8ce5a57df3499808ff3bd6ba2a15c9f06fbb2455e9928c2965187621d2db8",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_fi1.dds": {
+    "sha256": "f719983a29d2bfa0a01f7b2f4c33409d5b58d38c6fc34f1f3838bd3f4f40a7b4",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_fi2.dds": {
+    "sha256": "649f2f02113e04b1fa3099ef7cfa21faa9fec9650d6f8df242da0b60ec1ed26c",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_fi2.dds": {
+    "sha256": "f29ccefc31e0691c0d9e23689d5a4e3330dd856002525d477649d3385c10a461",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_fi3.dds": {
+    "sha256": "605dd08cef16516e341e9ac0c1ccab17097f4249b5841433d0498ca389544574",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_fi3.dds": {
+    "sha256": "41a30217ffca6a540c319e93beb2faab5ac7866b9305e1d3caee0f06eef05146",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_fr1.dds": {
+    "sha256": "6e07d14a091273db25a1f9d34dc90a224698e11cad0219c3a5eb042ae3c04d18",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_fr1.dds": {
+    "sha256": "037eaf8b2d68df0f51e13a2dccef8f58c9ab161bec052935f61188cafb587d8b",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_fr2.dds": {
+    "sha256": "714e527ebbacde247a52eef0ba8bb880a6c22b99a6b72d40b66861cc03f4af51",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_fr2.dds": {
+    "sha256": "342ab8a7356095ed60659158d25208889590539db954b873dfe5f3cb539ba75e",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_fr3.dds": {
+    "sha256": "eecc59edbf26327b3b65d0abacab1d68b8c41966be7bbe4147231534fd2c88bc",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_fr3.dds": {
+    "sha256": "d2dc816e310e7ec10f6256cb13bd09d25fa48994498f560a41593dbe89ff567d",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_fr4.dds": {
+    "sha256": "5a7b30cb7262c39f7d64f07b65c784eb292e1c48441a5aeb7a7c40d679ba6b13",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_fr4.dds": {
+    "sha256": "2a94475aa22ea8a6a3da9b5f1daa0a5f0ef7f2864b73358d39236273880a0c8a",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_fr5.dds": {
+    "sha256": "da1867dfd8aa97f0cc5f7482bd3343fe6c8500d952b09c6bca2f1a60f5fbda0c",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_fr5.dds": {
+    "sha256": "e1e694b7ffa982a67650c0dea6424c6267b10734fd889d47ac33583c49885377",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_fr6.dds": {
+    "sha256": "01a3c51f48004a10f07d661d4af83d9b59024fe14a79edfbcd4e5356e4b06bed",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_fr6.dds": {
+    "sha256": "fc462132ae1eb5c3347b2b9196e82f3b5b330a6246b70019bedeed081a6c790b",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_ok1a.dds": {
+    "sha256": "ff9ee96775f5c62da67792e4a4b4f2d66a25b727efc302a0b02db5ae7afa553d",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_ok1a.dds": {
+    "sha256": "6ec8f7a8b7c3ff776580927193eee810c4ee9971241244c91a19a22b9d993d3b",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_ok2a.dds": {
+    "sha256": "54c485557fed7b01698caaa676f6a2237d2219225b197a13a6d090b63ce8c9e0",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_ok2a.dds": {
+    "sha256": "c2afccfe3432ee718ef135c7802cf5465088200b3949a85b9f6f38867c17e3ed",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_ok3.dds": {
+    "sha256": "78c4b79473cfddc9c95c51fa09158a3b0275503dd3afe1c99b57f3de1958f636",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_ok3.dds": {
+    "sha256": "20abee3ce028a71580eec6fb9fb2d2100f643a061642047e7596fecad276e95c",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_or1.dds": {
+    "sha256": "4c381d75441b52a0e388d63ec8b0cc794266f87c5b57fe96d64c1516027b3782",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_or1.dds": {
+    "sha256": "2d76834c3a0f9ea03a0f8034a91eca63bde8f041685fb6496ae5fc231a6dc6d1",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_or2.dds": {
+    "sha256": "83694fd5938e77b31aa65212cf70d93459863342ace59bd6375e3a62598a087e",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_or2.dds": {
+    "sha256": "c5c99b5f79493002a8b05c1a436a62dd8af9ea5500da150fbb80685449514929",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_th1.dds": {
+    "sha256": "89ee40ae682546d4eea740e3f25271aba04fd2a15a4d64eb0266ac6d0a8d05af",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_th1.dds": {
+    "sha256": "85b251897f4cba261212f84824b83088fc06875e92626b749455a4e6553f3a96",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_uk2a.dds": {
+    "sha256": "de719b70f6b206f3ef9d6e1485389f3db93ec1dc3ba08eb027c8750afb41d291",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_uk2a.dds": {
+    "sha256": "08555e4790950ae9d181e9100c0bb315341da7abe7cbfd603b0b78377e934c38",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_uk6.dds": {
+    "sha256": "7abd71e5e25d895e253d2912c065fe31d395d2d7ffae7ff8c8560f300c14719f",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_uk6.dds": {
+    "sha256": "6521499bce3b971642a273f648808523f4f3c75d552900ec49ceb954f65cfe13",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_wd5.dds": {
+    "sha256": "be23a9d3add2c71bed9fc9901c03a9fe2ba70c297524e8debacfd17dbc5c30ff",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_wd5.dds": {
+    "sha256": "53bba7e36c76d8be71daf5b1bb6a2876cc86d20c63db382e4a388c384e7ed426",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_wd6.dds": {
+    "sha256": "9027dbe70946e8b3fab5392cdec7137c6772492b318f0344069807aa6fe38908",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_wd6.dds": {
+    "sha256": "0c8278ec0b858a6b1f197265573c460d47208da389dfa0e01ba36a850b33c213",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_wd7.dds": {
+    "sha256": "be8b7692b2786d53169969541cfab37d0f91b8dd24946b072f676260a7bafa90",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_wd7.dds": {
+    "sha256": "0bddc5c3423d12559ca5bc46ce7d6078a91e67e3e2c542341fe157a69b5d30de",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_wd8.dds": {
+    "sha256": "4eb085d6b64260676222f078330a5874fec349b09c3dfd813c611280561b4886",
+    "width": 128,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_wd8.dds": {
+    "sha256": "849ce7c022475ffefa862c0cdff69d3663d0463f4faf11ec7b4d7b2c680fecce",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "ukhit.bfl/tre_ww1a.dds": {
+    "sha256": "1c492dff51b35b27603935162c80933466562d8317c4d8c36c2c44ebb252d485",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "individual-tree"
+  },
+  "uklot.bfl/tre_ww1a.dds": {
+    "sha256": "3483a28b91f88bbf9e130f6ef858066660dbd8d0c98a05cbcf97f46751a0667a",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "individual-tree"
   }
 }
