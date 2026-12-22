@@ -132,7 +132,10 @@ print('"""+marker+"""'+str(out))
         for marker in ['OPENCMR2_TEXTURES=','OPENCMR2_ROADS=','OPENCMR2_PACK=','OPENCMR2_CARS=']:
             self.assertIn(marker,r.stdout)
         r=self.run_binary('--asset-upgrades');self.assertEqual(r.returncode,0,r.stderr+r.stdout)
-        for marker in ['OPENCMR2_TEXTURES=','OPENCMR2_ROADS=','OPENCMR2_PACK=']:self.assertIn(marker,r.stdout)
+        for marker in ['OPENCMR2_TEXTURES=','OPENCMR2_PACK=']:self.assertIn(marker,r.stdout)
+        # Rounded roads are made at load from each stage's own model: no road pack.
+        self.assertNotIn('OPENCMR2_ROADS=',r.stdout)
+        r=self.run_binary('--roads','finland1');self.assertEqual(r.returncode,0,r.stderr+r.stdout);self.assertIn('OPENCMR2_ROADS=',r.stdout)
         self.assertNotEqual(self.run_binary('--textures=').returncode,0)
         self.assertNotEqual(self.run_binary('--textures=invalid').returncode,0)
         r=self.run_binary('--textures=original','--effect=spatial_aa=on','--effect=metalfx_spatial=on')

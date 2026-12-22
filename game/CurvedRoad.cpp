@@ -1,6 +1,7 @@
 #include "port/types.h"
 #include "CurvedRoad.h"
 #include "StageGates.h"
+#include "RoadRounding.h"
 #include "ScenerySHA256.h"
 #include "GenericFileLoader.h"
 #include "FileBuffer.h"
@@ -36,7 +37,22 @@ void CurvedRoad_Begin(GenericFile *a,const char*stage){
  // Prior session must have been released by the stage's LIFO callbacks.
  // Never free an active render attachment while its sector parts still exist.
  if(render||contact){Sys_Log("roads: active session not released; keeping original new stage");return;}
- const char*dir=Sys_GetRoadDirectory();if(!dir||!*dir)return;
+ const char*dir=Sys_GetRoadDirectory();
+ if(!dir||!*dir){
+  // --roads round: generic load-time rounding of this stage's own render
+  // model (RoadRounding.h). Visual only: contact/FIN/route never replaced.
+  if(!Sys_GetOption("video.road_round",0))return;
+  DWORD n=0;auto*p=(const uint8_t*)CGenericFileLoader::FindFile(a,const_cast<char*>("temp.c3d"),nullptr,&n,0);
+  std::vector<uint8_t> out;RoadRounding::Stats st;
+  if(!p||n>=16*1024*1024||!RoadRounding::Apply(p,n,stage,out,&st)){Sys_Log("roads: round: %s has no road outline to round (or unsupported layout); original render kept",stage?stage:"?");return;}
+  auto*rp=CFileBuffer::AllocateLockedBuffer(out.size());
+  if(!rp){Sys_Log("roads: round: allocation failed; original render kept");return;}
+  if(CGame::RegisterCallback((void*)Clear,nullptr)<0){CFileBuffer::FreeGenericFileBuffer(rp);Sys_Log("roads: round: no lifecycle callback slot; original render kept");return;}
+  memcpy(rp,out.data(),out.size());render=rp;contact=nullptr;selected=true;
+  Sys_Log("roads: round: %s VISUAL-ONLY rounded %d/%d road outline edges (+%d vertices, %d->%d triangles, max %.2fm); ORIGINAL contact/FIN/route/physics; native appearance unverified",
+   stage,st.roundedEdges,st.outlineEdges,st.addedVertices,st.trianglesBefore,st.trianglesAfter,st.maxOffset);
+  return;
+ }
  // Per-stage exact-source table (StageGates.h): unknown stages keep originals.
  const StageGates::RoadStage*row=StageGates::FindRoadStage(stage);
  const StageGates::RoadVariant*variant=nullptr;
