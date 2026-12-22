@@ -45,6 +45,15 @@ change. Both effects work on the SDL_GPU (Metal) and GL paths.
   screen position - forward scatter, where real snow glints - and brightens
   inside projected car light beams, tinted per light. 0 disables the overlay
   response; the game-side flake and bank glints share the option.
+- **Particles lit by car lights** (`video.particle_light`, 0/1, default 0):
+  rain streaks and splashes (original pool, precipitation sidecar and the
+  port rain overlay), dust plumes (fallback sheets and GPU volume lobes),
+  wheel spray/splash and tyre chips brighten inside head and rear light
+  beams. Same light field and beam cone as the snow glints and motes
+  (game/ParticleLight.h over SnowGlint_ConeBoost); per class only the
+  forward-scatter lobe differs (Henyey-Greenstein: drops 0.5-0.6, dust 0.4,
+  chips even), tinted per lamp, capped at 3x the particle colour. Colour
+  only at draw time: no physics, replay or frame-rate effect.
 - **Air motes** (`video.air_motes`): small bug-like specks flying on their
   own around the viewed car, a new particle type in the existing plume pool.
   Base cap 48 billboards at 100 percent, 240 at 500. Each mote gets a
@@ -72,6 +81,7 @@ All settings are [video] options, off unless enabled:
 | video.fog_spatial | 0/1 | 0 | fog pockets along the stage route: dense patches open into clearer stretches (+/-50% of the amount), two fixed sine waves over route progress with a per-stage phase - each stage keeps its own layout, every run and replay of a stage matches |
 | video.fog_evolve | 0..200 | 100 | stage-wide trend from start to finish by ROUTE PROGRESS (distance, not elapsed race time - slow driving changes nothing): 100 = neutral, below clears toward the end, above thickens, +/-50% at the extremes |
 | video.air_motes | 0/1 | 0 | drifting motes |
+| video.particle_light | 0/1 | 0 | rain, dust plumes, wheel spray/splash and tyre chips lit by car light beams |
 | video.air_motes_amount | 0..500 | 100 | count/rate scale (500 = cap 240, "small bugs" look) |
 
 CLI: `--effect fog --fog-amount 100 --fog-glow 60 --fog-clear 60 --fog-cull 1
@@ -148,6 +158,15 @@ covered by tests/fog_math.cpp.
   half-vector lobe (peak on alignment, dead off-axis, opposed sun/view
   zero), cone boost (in-beam, behind, past reach, zero direction, zero
   intensity), flake twinkle bounds and determinism, fade envelope.
+- tests/particle_light.cpp: pool material map, HG phase (isotropic at 0,
+  forward > side > back, floor, cap), beam gain inside/outside/behind/past
+  reach, lamp tint, stacked cap, determinism, draw hook no-op when off or out
+  of beam. tests/particle_light_wiring.py pins every hook site and the flag.
+  tests/particle_light_render.cpp (`python3 tests/particle_light_render.py
+  --build build/macos --output out`): real GL executor pixels - beam lifts
+  rain/dust/spray/chip quads, out-of-beam and flag-off frames byte-identical,
+  red rear lamp lifts red only. tests/gl_effects_runtime.cpp: the rain
+  overlay drop lifts in a projected beam, flag 0 identical.
 - Menu wiring covered by tests/advanced_menu.cpp; F10 rows by
   tests/tuning_panel.cpp and tests/tuning_runtime.cpp.
 

@@ -27,10 +27,16 @@ Next, in order:
    Native Metal appearance and before/after FPS remain unverified.
 2. **Greece1 roadside bushes.** Extrude the razor-thin 2D bushes away from
    the road: the road-facing edge stays fixed so driving room and collision
-   are unchanged. Blocked on the Greece BFL source export from the game
-   install.
-3. **Remaining stages.** Continue the tree/bush conversion (Sweden is in
-   progress), then the rest of the tracks.
+   are unchanged. The Greece data (Game/Tracks/Greece/gre01hi.bfl etc.) is in
+   the local game install, so this is not blocked.
+3. **Remaining stages.** Single trees, bushes and spectator atlases for
+   Greece, Sweden, Italy, Australia, Kenya and the UK are hash-pinned (PRs
+   #425, #426, #428, #429, #430 and #432). Japan and the
+   Challenge stages reuse those cards byte for byte. Trees convert with
+   `--tree-coverage all`. Spectators stay 2D with the existing sway. Still
+   open: forest strips, hedge rows and multi-tree atlases in every new
+   country. Their stage-mesh UV use is unverified, and native appearance
+   and FPS are unchecked.
 4. **Tree look fixes.** Some converted crowns read too wide and spotted;
    upscale the tree textures alongside.
 
@@ -43,14 +49,30 @@ Keep spectators 2D as specified below.
 
 ## Track geometry
 
-- Curved-geometry rounding on all tracks. Finland1 and Greece1 world
-  geometry landed (PR184, PR188 to PR189); the rest of the stages follow the
-  same per-stage pass until all track geometry is covered.
+- Road corner rounding on all tracks: `--roads round` (in `--asset-upgrades`
+  and `--all-mods`) rounds the road outline of every stage's own render
+  model at load, visual only (game/RoadRounding.h). Offline check over the
+  local install: 164 of 166 hi/lo render models rounded and pass every
+  geometry check; the UK challenge stage (cha08, `uki-ch`) has no road
+  texture pattern yet and stays original. Native look and frame time are
+  unverified.
+- Earlier per-stage packs stay available: `--roads finland1` (Finland1,
+  visual only) and `--roads curved` (France1 Ballon, paired contact). PR184
+  and PR188 to PR189 were Finland1/Greece1 texture work, not road geometry;
+  Greece1 had no curved roads before `round`.
+- Next: road surface interior and verge outer edges are still straight
+  between the original cross-section rows (only the road/ground outline is
+  curved), and crests keep their original vertical facets.
 
 ## Spectators
 
 - More animation for the 2D crowd: heads tracking the car, hands up and
   jumping on fast passes. 2D people stay 2D; volume is for vegetation only.
+- First pass behind `--spectator-react 1` (`video.spectator_react`, default
+  off): in-plane card motion only. Heads lean toward the nearest car, and on
+  fast close passes the upper card reaches up, arms wave and people hop. No
+  new atlas frames, so "hands up" is a reach of the upper body, not drawn
+  raised arms. Native Metal look and FPS unverified.
 
 ## How work lands
 

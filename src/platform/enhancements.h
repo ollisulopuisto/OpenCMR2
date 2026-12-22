@@ -18,16 +18,17 @@ struct EnhancementOptions {
         auto equal=key.find('=');
         std::string inlineValue;
         if(equal!=key.npos){inlineValue=key.substr(equal+1);key.resize(equal);}
-        if(equal==key.npos && key=="--asset-upgrades"){trees="shell";treeCoverage="all";spectators="animated";textures="uprez";roads="finland1";return true;}
+        if(equal==key.npos && key=="--asset-upgrades"){trees="shell";treeCoverage="all";spectators="animated";textures="uprez";roads="round";return true;}
         if(equal==key.npos && key=="--prepare-only"){prepareOnly=true;return true;}
         if(equal==key.npos && key=="--install-enhancement-deps"){installDependencies=true;return true;}
-        if(key!="--strip-hedge"&&key!="--tree-rows"&&key!="--camera-roll"&&key!="--sun-glare"&&key!="--textures"&&key!="--roads"&&key!="--tree-wind"&&key!="--car-names"&&key!="--trees"&&key!="--spectators"&&key!="--driver-names"&&key!="--cars"&&key!="--mods-dir"&&key!="--effect"&&key!="--attract-capture"&&key!="--capture-interval"&&key!="--capture-count"&&key!="--speed-fov"&&key!="--tunnel-vision"&&key!="--tunnel-lines"&&key!="--speed-motes-stretch"&&key!="--speed-motes-amount"&&key!="--speed-motes-size"&&key!="--dof-blur-max-px"&&key!="--speed-streak"&&key!="--speed-hold"&&key!="--tree-coverage"&&key!="--spectator-gain"&&key!="--cockpit-eye-shift"&&key!="--tree-coverage"&&key!="--spectator-gain"&&key!="--camera-move-chase"&&key!="--camera-move-cockpit"&&key!="--camera-move-car"&&key!="--fov-dolly-curve"&&key!="--tire-debris"&&key!="--dirt-cone"&&key!="--tail-light-beam"&&key!="--brake-glow-inset"&&key!="--tree-rustle"&&key!="--spectator-irregular"&&key!="--tire-track-length"&&key!="--tire-track-history"&&key!="--camera-move-type"&&key!="--fov-preview"&&key!="--dof-focus-car"&&key!="--drone-speed-drop"&&key!="--drone-distance"&&key!="--speed-fov-cockpit"&&key!="--cockpit-blur-clear"&&key!="--test-preset"&&key!="--fog-amount"&&key!="--fog-glow"&&key!="--fog-clear"&&key!="--fog-lights"&&key!="--fog-cull"&&key!="--fog-probe"&&key!="--fog-spatial"&&key!="--brush-volume"&&key!="--fog-evolve"&&key!="--air-motes-amount"&&key!="--snow-glint"&&key!="--cockpit-door-extend"&&key!="--cockpit-extend-rear"&&key!="--cockpit-extend-probe"&&key!="--dump-interior"&&key!="--cockpit-mesh"&&key!="--cockpit-cabin-hull"&&key!="--windshield-crack-overlay"&&key!="--windshield-dirt-fade-cracked"&&key!="--tunnel-track"&&key!="--diag-replay-glass"&&key!="--replay-export")return false;
+        if(key!="--cockpit-cabin-hull"&&key!="--particle-light"&&key!="--tail-light-amount"&&key!="--wiper-geometry"&&key!="--spectator-react"&&key!="--camera-shake-style"&&key!="--strip-hedge"&&key!="--tree-rows"&&key!="--camera-roll"&&key!="--sun-glare"&&key!="--textures"&&key!="--roads"&&key!="--tree-wind"&&key!="--car-names"&&key!="--trees"&&key!="--spectators"&&key!="--driver-names"&&key!="--cars"&&key!="--mods-dir"&&key!="--effect"&&key!="--attract-capture"&&key!="--capture-interval"&&key!="--capture-count"&&key!="--speed-fov"&&key!="--tunnel-vision"&&key!="--tunnel-lines"&&key!="--speed-motes-stretch"&&key!="--speed-motes-amount"&&key!="--speed-motes-size"&&key!="--dof-blur-max-px"&&key!="--speed-streak"&&key!="--speed-hold"&&key!="--tree-coverage"&&key!="--spectator-gain"&&key!="--cockpit-eye-shift"&&key!="--tree-coverage"&&key!="--spectator-gain"&&key!="--camera-move-chase"&&key!="--camera-move-cockpit"&&key!="--camera-move-car"&&key!="--fov-dolly-curve"&&key!="--tire-debris"&&key!="--dirt-cone"&&key!="--tail-light-beam"&&key!="--brake-glow-inset"&&key!="--tree-rustle"&&key!="--spectator-irregular"&&key!="--tire-track-length"&&key!="--tire-track-history"&&key!="--camera-move-type"&&key!="--fov-preview"&&key!="--dof-focus-car"&&key!="--drone-speed-drop"&&key!="--drone-distance"&&key!="--speed-fov-cockpit"&&key!="--cockpit-blur-clear"&&key!="--test-preset"&&key!="--fog-amount"&&key!="--fog-glow"&&key!="--fog-clear"&&key!="--fog-lights"&&key!="--fog-cull"&&key!="--fog-probe"&&key!="--fog-spatial"&&key!="--brush-volume"&&key!="--fog-evolve"&&key!="--air-motes-amount"&&key!="--snow-glint"&&key!="--cockpit-door-extend"&&key!="--cockpit-extend-rear"&&key!="--cockpit-extend-probe"&&key!="--dump-interior"&&key!="--cockpit-mesh"&&key!="--windshield-crack-overlay"&&key!="--windshield-dirt-fade-cracked"&&key!="--tunnel-track"&&key!="--diag-replay-glass"&&key!="--replay-export")return false;
         if(equal==std::string::npos && i+1>=argc){error="Missing value for "+key;return true;}
         std::string value=equal==std::string::npos?argv[++i]:inlineValue;
+        if(key=="--camera-shake-style"){if(value!="classic"&&value!="dynamic")error="--camera-shake-style expects classic or dynamic";else overrides["video.camera_shake_dynamic"]=value=="dynamic"?1:0;}
         if(key=="--camera-roll"){char*end=nullptr;long n=strtol(value.c_str(),&end,10);if(value.empty()||*end||n<0||n>100)error="--camera-roll expects 0..100";else overrides["video.camera_roll"]=(int)n;}
         if(key=="--sun-glare") {char*end=nullptr;long n=strtol(value.c_str(),&end,10);if(value.empty()||*end||n<0||n>100)error="--sun-glare expects0..100";else overrides["video.sun_glare"]=(int)n;}
         if(key=="--textures"){if(value!="original"&&value!="france1"&&value!="uprez")error="--textures expects original, france1 or uprez";else textures=value;}
-        if(key=="--roads"){if(value!="original"&&value!="curved"&&value!="finland1")error="--roads expects original, curved or finland1";else roads=value;}
+        if(key=="--roads"){if(value!="original"&&value!="curved"&&value!="finland1"&&value!="round")error="--roads expects original, curved, finland1 or round";else roads=value;}
         if(key=="--tree-rows"){if(value!="0"&&value!="1")error="--tree-rows expects 0 or 1";else overrides["video.tree_rows"]=value=="1";}
         if(key=="--tree-wind"){if(value!="on"&&value!="off")error="--tree-wind expects on or off";else overrides["video.tree_wind"]=value=="on";}
         if(key=="--car-names"){if(value!="original"&&value!="skin")error="--car-names expects original or skin";else carNames=value;}
@@ -73,6 +74,9 @@ struct EnhancementOptions {
         if(key=="--spectator-irregular"){
             if(value!="0"&&value!="1")error=key+" expects 0 or 1";else overrides["video.spectator_irregular"]=value=="1"?1:0;
         }
+        if(key=="--spectator-react"){   // heads follow the car, hands up and hops on fast close passes; 2D cards only, default 0
+            if(value!="0"&&value!="1")error=key+" expects 0 or 1";else overrides["video.spectator_react"]=value=="1"?1:0;
+        }
         if(key=="--dirt-cone"){
             char *end=nullptr;long n=strtol(value.c_str(),&end,10);
             if(value.empty()||*end||n<0||n>300)error="--dirt-cone expects 0..300";else overrides["video.dirt_cone"]=(int)n;
@@ -80,6 +84,10 @@ struct EnhancementOptions {
         if(key=="--tail-light-beam"){
             char *end=nullptr;long n=strtol(value.c_str(),&end,10);
             if(value.empty()||*end||n<0||n>300)error="--tail-light-beam expects 0..300";else overrides["video.tail_light_beam"]=(int)n;
+        }
+        if(key=="--tail-light-amount"){
+            char *end=nullptr;long n=strtol(value.c_str(),&end,10);
+            if(value.empty()||*end||n<0||n>200)error="--tail-light-amount expects 0..200";else overrides["video.tail_light_amount"]=(int)n;
         }
         if(key=="--brake-glow-inset"){
             char *end=nullptr;long n=strtol(value.c_str(),&end,10);
@@ -189,10 +197,21 @@ struct EnhancementOptions {
             if(value!="0"&&value!="1")error="--windshield-dirt-fade-cracked expects 0 or 1";
             else overrides["video.windshield_dirt_fade_cracked"]=value=="1"?1:0;
         }
+        if(key=="--wiper-geometry"){
+            // Windshield wipers clean where the cockpit's real wiper blades sweep (pivot, length, arc projected onto the glass).
+            // 1 = default; 0 = the old fixed-pivot approximation (also the fallback when a car's wiper geometry cannot be resolved).
+            if(value!="0"&&value!="1")error="--wiper-geometry expects 0 or 1";
+            else overrides["video.windscreen_wiper_geometry"]=value=="1"?1:0;
+        }
         if(key=="--windshield-crack-overlay"){
             // OpenCMR2 prototype: draw the front window's damaged/broken glass texture over cockpits with no interior glass part (0 = off, default).
             if(value!="0"&&value!="1")error="--windshield-crack-overlay expects 0 or 1";
             else overrides["video.windshield_crack_overlay"]=value=="1"?1:0;
+        }
+        if(key=="--particle-light"){
+            // Rain, dust plumes, wheel spray/splash and tyre chips brighten in car light beams (shared fog light field; default 0).
+            if(value!="0"&&value!="1")error="--particle-light expects 0 or 1";
+            else overrides["video.particle_light"]=value=="1"?1:0;
         }
         if(key=="--tunnel-track"){
             // OpenCMR2 (default 1): in the cockpit view the tunnel-vision clear zone and the
@@ -240,7 +259,7 @@ struct EnhancementOptions {
                 // The requested exaggerated atmosphere starting look, separate from overdo so
                 // --all-mods keeps its established appearance. Per launch, nothing saved.
                 static const std::pair<const char*,int> kAtmosphere[]={
-                    {"video.fog",1},{"video.fog_amount",65},{"video.fog_glow",100},{"video.fog_clear",60},{"video.fog_lights",40},{"video.fog_spatial",1},{"video.fog_evolve",60},{"video.air_motes",1},{"video.air_motes_amount",500},{"video.snow_glint",100},
+                    {"video.fog",1},{"video.fog_amount",65},{"video.fog_glow",100},{"video.fog_clear",60},{"video.fog_lights",40},{"video.fog_spatial",1},{"video.fog_evolve",60},{"video.air_motes",1},{"video.air_motes_amount",500},{"video.snow_glint",100},{"video.particle_light",1},
                     {"video.god_rays",1},{"video.god_rays_amount",80}};
                 for(auto&e:kAtmosphere)if(!overrides.count(e.first))overrides[e.first]=e.second;
             }
@@ -248,6 +267,8 @@ struct EnhancementOptions {
     }
     void Apply(){
         if(!textures.empty())overrides["video.texture_uprez"]=textures=="uprez";
+        // round needs no prepared pack: the game rounds each stage's own render model at load.
+        if(roads=="round")overrides["video.road_round"]=1;
         ApplyTestPreset();
         if(!trees.empty()&&!overrides.count("video.tree_wind"))overrides["video.tree_wind"]=trees!="original";
         if(!carNames.empty())overrides["video.skin_car_names"]=carNames=="skin";
@@ -264,7 +285,7 @@ struct EnhancementOptions {
 inline const char *EnhancementHelp(){return
 "OpenCMR2 options (per launch, no saved selection changes):\n"
 "  Valued enhancement flags accept --name value or --name=value.\n"
-"  --asset-upgrades            Opt-in broader trees/bushes + 2Dcrowds + ground2x + Finland1 roads\n"
+"  --asset-upgrades            Opt-in broader trees/bushes + 2Dcrowds + ground2x + rounded roads\n"
 "  --data PATH                 Owned installed PC game data\n"
 "  --user-dir PATH             Explicit DIFFERENT saves/settings profile\n"
 "  --scenery-dir PATH          Existing read-only sidecar pack\n"
@@ -278,7 +299,8 @@ inline const char *EnhancementHelp(){return
 "  --textures original|france1|uprez  Exact-source opaque ground2x filter (uprez: Finland1 + France1)\n"
 "                              uprez: Finland1/France1 ground + forest/hedge/fence cutout2x; no new detail\n"
 "                              Other stages stay original; native unverified\n"
-"  --roads original|curved|finland1      finland1: visual-only curves, original physics/route retained\n"
+"  --roads original|curved|finland1|round  round: every stage, road corners rounded at load (visual only,\n"
+"                              original contact/physics/route); finland1: Finland1 only, prepared pack\n"
 "                              Exact original source only; others stay original\n"
 "                              curved: legacy Ballon paired research; FIN unchanged; native unverified\n"
 "                              Requires Python3.10+ with numpy; no auto download\n"
@@ -311,6 +333,8 @@ inline const char *EnhancementHelp(){return
 "  --drone-speed-drop 0..100    Drone height reduction at speed (default 100, 0 disables)\n"
 "  --drone-distance 50..150     Drone camera distance (default 50; saved locked preset wins)\n"
 "  --sun-glare 0..100          Restrained sun halo/eye response;0 off, default 60, capped for readability\n"
+"  --camera-shake-style classic|dynamic  Regular chase camera shake (per launch, default classic); dynamic = near-still on smooth ground,\n"
+"                              light vertical tremor on rough ground, one damped kick on a hit; uses the Camera shake % amount; native unverified\n"
 "  --camera-roll 0..100        Optional damped corner roll for drone/chase, default 30, 100 = up to four degrees\n"
 "  --speed-fov-cockpit 0..100  Cockpit camera: share of --speed-fov it uses, percent (default 25; overrides opencmr2.ini)\n"
 "  --tunnel-vision 0..200      Tunnel vision strength, percent (default 130; overrides opencmr2.ini; --test-preset overdo sets 130 too)\n"
@@ -335,8 +359,10 @@ inline const char *EnhancementHelp(){return
 "  --tire-track-length 0..1000  Optional longer tyre tracks: skid-mark points kept per wheel for the viewed car (default 0 = original 200; 5x longer at 1000; marks never time out in this port, only this ring wraps; visual only, costs triangles per frame)\n"
 "  --tree-rustle 0..300         Leaf rustle on the 3D replacement trees (percent, default 100, 0 = off): the crown texture shifts a little in gusts while the geometry is unchanged; needs --tree-wind on and --trees shell or crossed; the 2D original trees are not affected\n"
 "  --spectator-irregular 0|1    1 (default) varies crowd sway tempo and phase along each card and per placement instead of one tempo; 0 = previous uniform sway; needs --spectators animated\n"
+"  --spectator-react 0|1        1 = heads follow the passing car, hands up and hops on fast close passes (2D cards, any car, split screen too); default 0; needs --spectators animated; not native-verified\n"
 "  --dirt-cone 0..300    Dirt cone / rooster tail behind spinning wheels on dirt and gravel, percent (default 100, 0 = off; visual only)\n"
 "  --tail-light-beam 0..300  Rear lamps light the ground close behind the car (short, wide, dimmer) instead of a headlight-style beam; percent of a 6 unit run (default 100, 0 = the old long beam; fog lights only)\n"
+"  --tail-light-amount 0..200  How strongly rear lamps light fog, motes, glints and particles (default 40; 100 = same as headlights, 0 = off)\n"
 "  --brake-glow-inset 0..400  Brake disc glow sits behind the wheel face so spokes and hubcap hide it, percent of the default depth (default 100, 0 = old position level with the hub)\n"
 "  --tire-debris 0..400  Optional stronger wheel debris: average chips per wheel per effects step x100 on loose or wet ground above 10 km/h (default 0 = original; visual only, max 4 per wheel step)\n"
 "  --fov-dolly-curve 0|1  Experimental: 1 spreads the chase dolly (same 1.0 to 0.70 limits) linearly over widening 1.0 to 2.0 instead of reaching 0.70 at about x1.3 (default 0 = current curve; visual only)\n"
@@ -347,11 +373,13 @@ inline const char *EnhancementHelp(){return
 "  --fog-lights 0..200         Fog brightening inside head/rear light beams, percent (default 100)\n"
 "  --fog-probe 0|1             One-shot fog depth readback diagnostic on the next fogged frame (SDL_GPU only; logs depth vs expected fog vs actual shift with a verdict; default 0)\n"
 "  --snow-glint 0..200         Ice-crystal glints on snowbanks and falling snow, percent (default 100)\n"
+"  --particle-light 0|1        Rain, dust plumes, wheel spray/splash and tyre chips brighten in head/rear light beams (default 0)\n"
 "  --dump-interior 0|1       One-shot: write the cockpit model to <user dir>/interior_dump.obj as a scaffold for modelling add-on pieces (default 0)\n"
 "  --cockpit-mesh 0|1        Draw the add-on mesh <user dir>/cockpit_mesh.obj in the cockpit; reloads when the file changes (default 0)\n"
 "  --cockpit-cabin-hull 0|1  Cockpit: fill the interior model's open edges (roof, pillars, rear doors, floor) with the car's own body seen from inside, dark tinted, windows left open; every car (default 0; visual only)\n"
 "  --diag-replay-glass 0|1   Diagnostic: in replays, log part break-flag transitions and the saved-damage restore (default 0; log only, no behaviour change)\n"
 "  --windshield-dirt-fade-cracked 0|1\n                             Dim the windshield dirt film to half strength on cracked (state 1) glass (default 0; broken glass always hides the dirt)\n"
+"  --wiper-geometry 0|1        Wipers clean the real blade sweep of each car's cockpit wipers (default 1; 0 = old fixed-pivot approximation)\n"
 "  --cockpit-extend-probe 0|1  One-shot cockpit extension visibility diagnostic: logs where the door-card edge and extension strips land on screen (default 0; log only)\n"
 "  --test-preset overdo        Exaggerated diagnostic look for speed lines/streak, FOV, DoF, tunnel vision 130 with lines (legacy motes off; add --effect speed_motes=on)\n"
 "  --test-preset atmosphere    The accepted atmosphere set plus the effects under test: fog 100 with full sun\n"

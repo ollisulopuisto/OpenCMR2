@@ -196,6 +196,156 @@ int main()
     CHECK(Windshield_DryWipeWantedForTotal(cells * (kDryWipeStop + 1), 1) == 1);
     CHECK(Windshield_DryWipeWantedForTotal(cells * (kDryWipeStop - 1), 1) == 0);
 
+    // ---- real blade geometry (video.windscreen_wiper_geometry) ----
+    // Blade from projected wiper vertices: farthest vertex is the tip, the
+    // rubber starts at kBladeRubberStart of its length.
+    {
+        const float aspect = 0.5f;
+        float pts[] = { 0.50f, 1.00f,  0.40f, 1.00f,  0.20f, 1.00f };   // pivot, arm, tip (pointing u-)
+        WsBladeUV b = Windshield_BladeFromUV(pts, 3, 0.5f, 1.0f, aspect);
+        CHECK(b.valid);
+        CHECK(std::fabs(b.outer - 0.30f) < 1e-4f);
+        CHECK(std::fabs(b.inner - 0.30f * kBladeRubberStart) < 1e-4f);
+        CHECK(std::fabs(b.angle + 1.5707963f) < 1e-4f);   // straight toward u-
+        float one[] = { 0.5f, 0.4f };
+        WsBladeUV u = Windshield_BladeFromUV(one, 1, 0.5f, 1.0f, aspect);
+        CHECK(!u.valid);                                    // one vertex is no blade
+        float up2[] = { 0.5f, 1.0f, 0.5f, 0.4f };           // 0.6 v above = 0.3 width units at aspect 0.5
+        u = Windshield_BladeFromUV(up2, 2, 0.5f, 1.0f, aspect);
+        CHECK(u.valid && std::fabs(u.angle) < 1e-4f && std::fabs(u.outer - 0.3f) < 1e-4f);
+        CHECK(Windshield_BladeUsable(&b, aspect));
+        // Implausible projections fall back: a stub, a pivot far off the glass,
+        // a tip pointing away from it.
+        WsBladeUV stub = b; stub.outer = 0.02f;
+        CHECK(!Windshield_BladeUsable(&stub, aspect));
+        WsBladeUV far = b; far.pivotU = 3.0f;
+        CHECK(!Windshield_BladeUsable(&far, aspect));
+        WsBladeUV down = b; down.angle = 3.14159f; down.pivotV = 1.2f;   // pointing down, below the glass
+        CHECK(!Windshield_BladeUsable(&down, aspect));
+        // Angle unwrap across the +-pi seam.
+        CHECK(std::fabs(Windshield_UnwrapAngle(3.1f, -3.1f) - (6.28318531f - 3.1f)) < 1e-4f);
+        CHECK(std::fabs(Windshield_UnwrapAngle(-0.5f, 0.5f) - 0.5f) < 1e-6f);
+    }
+
+    // Twin tandem wipers, the layout measured offline on the original Subaru
+    // cockpit (default probe car; glass aspect 0.670): pivots at uv
+    // (0.833, 1.010) and (0.493, 0.970), both blades parked along the bottom
+    // pointing u- (-1.44 / -1.56 rad) and sweeping up past vertical
+    // (+0.10 / +0.36 rad), projected length 0.54..0.63 width units. The old
+    // normalised-angle approximation (pivots 0.34 / 0.66 sweeping outward from
+    // vertical) leaves the glass between its pivots dirty; the real sweep
+    // cleans it.
+    {
+        const float aspect = 0.670f;
+        const float piv[2][2] = { { 0.833f, 1.010f }, { 0.493f, 0.970f } };
+        const float rest[2] = { -1.44f, -1.56f }, top[2] = { 0.10f, 0.36f };
+        const float len[2] = { 0.60f, 0.58f };
+        auto bladeAt = [&](int b, float a) {
+            float pts[4] = { piv[b][0], piv[b][1],
+                             piv[b][0] + std::sin(a) * len[b], piv[b][1] - std::cos(a) * len[b] / aspect };
+            return Windshield_BladeFromUV(pts, 2, piv[b][0], piv[b][1], aspect);
+        };
+        auto fill = [](WindshieldMap *map) {
+            Windshield_Reset(map, 21);
+            for (int i = 0; i < WINDSHIELD_MAP_W * WINDSHIELD_MAP_H; i++) map->dirt[i] = 200;
+            map->wet = 0;
+        };
+        auto cell = [](const WindshieldMap *map, float u, float v) {
+            return (int)map->dirt[(int)(v * WINDSHIELD_MAP_H) * WINDSHIELD_MAP_W + (int)(u * WINDSHIELD_MAP_W)];
+        };
+        WindshieldMap real;
+        fill(&real);
+        // Coarse frames (~0.14 rad per step, the fast rain step): the sector
+        // between consecutive blades must leave no stripes.
+        for (int b = 0; b < 2; b++) {
+            WsBladeUV prev = {};
+            const int steps = 12;
+            for (int k = 0; k <= steps; k++) {   // up stroke then back down
+                WsBladeUV cur = bladeAt(b, rest[b] + (top[b] - rest[b]) * k / steps);
+                Windshield_WipeBlade(&real, aspect, &prev, &cur, 0.05f);
+                prev = cur;
+            }
+            for (int k = steps; k >= 0; k--) {
+                WsBladeUV cur = bladeAt(b, rest[b] + (top[b] - rest[b]) * k / steps);
+                Windshield_WipeBlade(&real, aspect, &prev, &cur, 0.05f);
+                prev = cur;
+            }
+        }
+        WindshieldMap old;
+        fill(&old);
+        for (int b = 0; b < 2; b++) {
+            float pu = b == 0 ? 0.34f : 0.66f, sign = b == 0 ? -1.0f : 1.0f;
+            float reach = Windshield_BladeReach(aspect, pu, 1.04f);
+            float a = sign * 1.15f;
+            Windshield_WipeSector(&old, aspect, pu, 1.04f, reach, a < 0 ? a : 0.0f, a < 0 ? 0.0f : a, 0.05f, 1);
+        }
+        // Between the two approximated pivots, mid glass: old misses, real cleans.
+        const float mids[3][2] = { { 0.58f, 0.55f }, { 0.50f, 0.40f }, { 0.44f, 0.60f } };
+        for (const auto &c : mids) {
+            CHECK(cell(&old, c[0], c[1]) == 200);
+            CHECK(cell(&real, c[0], c[1]) <= 200 / 8 + 1);
+        }
+        // Between the two REAL pivots, mid glass: the right blade's sweep covers it.
+        CHECK(cell(&real, 0.66f, 0.55f) <= 200 / 8 + 1);
+        // The blades really are arcs: right next to the pivot, inside the
+        // rubber start, the glass keeps its dirt (as on a real car).
+        CHECK(cell(&real, 0.83f, 0.95f) == 200);
+        // The upper-left corner is beyond both blades' reach: geometry, not a
+        // full-glass wipe.
+        CHECK(cell(&real, 0.03f, 0.03f) == 200);
+        int glassCells = 0, clean = 0;
+        for (int y = 0; y < WINDSHIELD_MAP_H; y++)
+            for (int x = 0; x < WINDSHIELD_MAP_W; x++)
+                if (Windshield_InsideGlass((x + 0.5f) / WINDSHIELD_MAP_W, (y + 0.5f) / WINDSHIELD_MAP_H)) {
+                    glassCells++;
+                    if (real.dirt[y * WINDSHIELD_MAP_W + x] <= 200 / 8 + 1) clean++;
+                }
+        std::printf("tandem real sweep cleans %d%% of the glass\n", clean * 100 / glassCells);
+        CHECK(clean * 100 >= glassCells * 45);
+    }
+
+    // Single central wiper (one wiper node): one long blade from the middle
+    // of the bottom edge sweeping side to side cleans the centre and both
+    // sides; nothing needs a second pivot.
+    {
+        const float aspect = 0.55f, pu = 0.5f, pv = 1.06f, len = 0.62f;
+        WindshieldMap s;
+        Windshield_Reset(&s, 23);
+        for (int i = 0; i < WINDSHIELD_MAP_W * WINDSHIELD_MAP_H; i++) s.dirt[i] = 200;
+        s.wet = 0;
+        WsBladeUV prev = {};
+        for (int k = 0; k <= 16; k++) {
+            float a = -1.35f + 2.7f * k / 16;
+            float pts[4] = { pu, pv, pu + std::sin(a) * len, pv - std::cos(a) * len / aspect };
+            WsBladeUV cur = Windshield_BladeFromUV(pts, 2, pu, pv, aspect);
+            CHECK(Windshield_BladeUsable(&cur, aspect));
+            Windshield_WipeBlade(&s, aspect, &prev, &cur, 0.05f);
+            prev = cur;
+        }
+        auto at = [&](float u, float v) { return (int)s.dirt[(int)(v * WINDSHIELD_MAP_H) * WINDSHIELD_MAP_W + (int)(u * WINDSHIELD_MAP_W)]; };
+        CHECK(at(0.50f, 0.40f) <= 200 / 8 + 1);   // centre
+        CHECK(at(0.25f, 0.70f) <= 200 / 8 + 1);   // left
+        CHECK(at(0.75f, 0.70f) <= 200 / 8 + 1);   // right
+        CHECK(at(0.50f, 0.95f) == 200);           // next to the pivot, inside the rubber start
+    }
+
+    // A blade crossing the +-pi seam (pointing down) sweeps the short way,
+    // not a full turn the other way round.
+    {
+        WindshieldMap z;
+        Windshield_Reset(&z, 29);
+        for (int i = 0; i < WINDSHIELD_MAP_W * WINDSHIELD_MAP_H; i++) z.dirt[i] = 200;
+        z.wet = 0;
+        WsBladeUV p = {}, c = {};
+        p.valid = c.valid = 1;
+        p.pivotU = c.pivotU = 0.5f; p.pivotV = c.pivotV = 0.2f;
+        p.inner = c.inner = 0.05f; p.outer = c.outer = 0.4f;
+        p.angle = 3.0f; c.angle = -3.0f;
+        Windshield_WipeBlade(&z, 1.0f, &p, &c, 0.02f);
+        CHECK(z.dirt[(int)(0.5f * WINDSHIELD_MAP_H) * WINDSHIELD_MAP_W + (int)(0.5f * WINDSHIELD_MAP_W)] <= 200 / 8 + 1);   // below the pivot
+        CHECK(z.dirt[(int)(0.1f * WINDSHIELD_MAP_H) * WINDSHIELD_MAP_W + (int)(0.5f * WINDSHIELD_MAP_W)] == 200);           // above it: untouched
+    }
+
     std::printf(fails ? "FAILED\n" : "windshield dirt ok\n");
     return fails ? 1 : 0;
 }

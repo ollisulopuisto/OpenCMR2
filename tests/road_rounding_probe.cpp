@@ -1,0 +1,87 @@
+// Manual offline diagnostic, not a ctest: runs the game's road rounding
+// (game/RoadRounding.h) over owned original render models that the caller
+// extracted, checks the result and optionally writes the rounded model for a
+// preview. No proprietary bytes in this file; never commit its inputs/outputs.
+//   road_rounding_probe [--out DIR] STAGE=FILE.c3d ...
+// Checks per model: layout re-parses, plan area is conserved exactly (no flip
+// or overlap: sum of |area| unchanged), no new open edges (no cracks), every
+// added vertex lies on an original triangle's plane, outline turn reduced.
+#include "RoadRounding.h"
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <cmath>
+#include <fstream>
+#include <map>
+#include <regex>
+#include <string>
+#include <tuple>
+#include <vector>
+#include <array>
+#include <algorithm>
+using u8=std::uint8_t;
+static uint32_t g32(const std::vector<u8>&b,size_t o){uint32_t v;memcpy(&v,&b[o],4);return v;}
+static float gf(const std::vector<u8>&b,size_t o){float v;memcpy(&v,&b[o],4);return v;}
+struct Model{std::vector<std::array<double,3>> pos;std::vector<char> added;std::vector<std::array<int,3>> tri;std::vector<int> tex;bool ok=true;};
+static Model Load(const std::vector<u8>&b,const std::vector<uint32_t>*origCounts,std::vector<uint32_t>*counts){
+ Model m;int nm=b[26]|(b[27]<<8),ns=b[30]|(b[31]<<8);uint32_t nv=g32(b,20),nt=g32(b,32);
+ size_t ts=48+nm*288+ns*136,vs=ts+size_t(nt)*76;if(g32(b,8)!=vs+size_t(nv)*52){m.ok=false;return m;}
+ for(int i=0;i<nm;i++){size_t h=48+i*288;uint32_t vo=g32(b,h+12),vc=g32(b,h+16),to=g32(b,h+36),tc=g32(b,h+40);size_t base=m.pos.size();
+  if(counts)counts->push_back(vc);
+  for(uint32_t k=0;k<vc;k++){size_t o=vs+vo+k*48;m.pos.push_back({gf(b,o),gf(b,o+4),gf(b,o+8)});m.added.push_back(origCounts&&k>=(*origCounts)[i]);}
+  for(uint32_t k=0;k<tc;k++){size_t o=ts+to+k*76;uint16_t id[3];memcpy(id,&b[o+64],6);if(std::max({id[0],id[1],id[2]})>=vc)m.ok=false;
+   m.tri.push_back({int(base+id[0]),int(base+id[1]),int(base+id[2])});m.tex.push_back((int)g32(b,o+4));}}
+ return m;}
+static double Area(const Model&m,size_t t){auto&a=m.pos[m.tri[t][0]];auto&b=m.pos[m.tri[t][1]];auto&c=m.pos[m.tri[t][2]];return (b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]);}
+using Key=std::tuple<long long,long long,long long>;
+static Key K(const std::array<double,3>&v){return Key(llround(v[0]*1e4),llround(v[1]*1e4),llround(v[2]*1e4));}
+static std::map<std::pair<Key,Key>,std::vector<int>> Edges(const Model&m){std::map<std::pair<Key,Key>,std::vector<int>> e;
+ for(size_t t=0;t<m.tri.size();t++)for(int c=0;c<3;c++){Key a=K(m.pos[m.tri[t][c]]),b=K(m.pos[m.tri[t][(c+1)%3]]);if(a==b)continue;if(b<a)std::swap(a,b);e[{a,b}].push_back((int)t);}return e;}
+static std::pair<double,double> Turn(const Model&m,const std::vector<char>&road){ // max, mean over turning outline vertices
+ std::map<Key,std::vector<Key>> adj;std::map<Key,std::array<double,3>> at;for(auto&v:m.pos)at[K(v)]=v;
+ for(auto&e:Edges(m)){if(e.second.size()!=2)continue;bool r0=road[e.second[0]],r1=road[e.second[1]];if(r0==r1)continue;adj[e.first.first].push_back(e.first.second);adj[e.first.second].push_back(e.first.first);}
+ double worst=0,sum=0;int n=0;
+ for(auto&a:adj){if(a.second.size()!=2)continue;auto&q=at[a.first];auto&p0=at[a.second[0]];auto&p2=at[a.second[1]];
+  double ax=q[0]-p0[0],az=q[2]-p0[2],bx=p2[0]-q[0],bz=p2[2]-q[2],l=std::hypot(ax,az)*std::hypot(bx,bz);if(l<1e-12)continue;
+  double d=std::acos(std::max(-1.0,std::min(1.0,(ax*bx+az*bz)/l)))*57.29577951308232;if(d>90)continue;if(d>1){sum+=d;n++;}worst=std::max(worst,d);}
+ return {worst,n?sum/n:0};}
+int main(int argc,char**argv){
+ std::string outDir;int failures=0;
+ for(int i=1;i<argc;i++){
+  if(!strcmp(argv[i],"--out")&&i+1<argc){outDir=argv[++i];continue;}
+  std::string arg=argv[i];auto eq=arg.find('=');if(eq==std::string::npos){fprintf(stderr,"expected STAGE=FILE\n");return 2;}
+  std::string stage=arg.substr(0,eq),file=arg.substr(eq+1);
+  std::ifstream f(file,std::ios::binary);std::vector<u8> in((std::istreambuf_iterator<char>(f)),{}),out;
+  RoadRounding::Stats st;bool applied=RoadRounding::Apply(in.data(),in.size(),stage.c_str(),out,&st);
+  const char*base=strrchr(file.c_str(),'/');base=base?base+1:file.c_str();
+  if(!applied){printf("%-28s %-7s unchanged (no road pattern/outline or unsupported layout)\n",base,stage.c_str());continue;}
+  std::vector<uint32_t> counts;Model a=Load(in,nullptr,&counts),b=Load(out,&counts,nullptr);
+  std::string why;
+  if(!a.ok||!b.ok)why+=" reparse";
+  double sa=0,sb=0,aa=0,ab=0;for(size_t t=0;t<a.tri.size();t++){double x=Area(a,t);sa+=x;aa+=std::fabs(x);}for(size_t t=0;t<b.tri.size();t++){double x=Area(b,t);sb+=x;ab+=std::fabs(x);}
+  // Float32 rounding of new points moves areas by ~1e-3 m^2 in a whole stage; a flip or overlap adds whole triangles.
+  const double tol=std::max(0.05,aa*1e-8);if(std::fabs(sa-sb)>tol||ab-aa>tol)why+=" area";
+  int openA=0,openB=0;for(auto&e:Edges(a))openA+=e.second.size()==1;for(auto&e:Edges(b))openB+=e.second.size()==1;if(openB!=openA)why+=" cracks("+std::to_string(openB-openA)+")";
+  // Added vertices on an original triangle plane (grid of original triangles by plan cell).
+  std::map<std::pair<long,long>,std::vector<int>> grid;for(size_t t=0;t<a.tri.size();t++){double x0=1e30,x1=-1e30,z0=1e30,z1=-1e30;for(int c=0;c<3;c++){auto&p=a.pos[a.tri[t][c]];x0=std::min(x0,p[0]);x1=std::max(x1,p[0]);z0=std::min(z0,p[2]);z1=std::max(z1,p[2]);}
+   if(x1-x0>400||z1-z0>400)continue;for(long gx=(long)std::floor(x0/8);gx<=(long)std::floor(x1/8);gx++)for(long gz=(long)std::floor(z0/8);gz<=(long)std::floor(z1/8);gz++)grid[{gx,gz}].push_back((int)t);}
+  double worstY=0;int checked=0;std::array<double,3> wv{0,0,0};
+  for(size_t v=0;v<b.pos.size();v++){if(!b.added[v])continue;auto&p=b.pos[v];double best=1e30;
+   for(int t:grid[{(long)std::floor(p[0]/8),(long)std::floor(p[2]/8)}]){auto&A=a.pos[a.tri[t][0]];auto&B=a.pos[a.tri[t][1]];auto&C=a.pos[a.tri[t][2]];
+    double d=(B[0]-A[0])*(C[2]-A[2])-(B[2]-A[2])*(C[0]-A[0]);if(std::fabs(d)<1e-9)continue;
+    double u=((B[0]-p[0])*(C[2]-p[2])-(B[2]-p[2])*(C[0]-p[0]))/d,w=((p[0]-A[0])*(C[2]-A[2])-(p[2]-A[2])*(C[0]-A[0]))/d,s=1-u-w;
+    // New points are float32: allow ~0.1 mm (barycentric) outside the host.
+    if(u<-1e-4||w<-1e-4||s<-1e-4)continue;best=std::min(best,std::fabs(u*A[1]+w*B[1]+s*C[1]-p[1]));}
+   if(best>worstY){worstY=best;wv=p;}checked++;}
+  if(worstY>0.01)why+=" height";
+  if(getenv("PROBE_DEBUG"))printf("    signed %.4f->%.4f abs %.4f->%.4f worstV (%.2f,%.2f,%.2f)\n",sa,sb,aa,ab,wv[0],wv[1],wv[2]);
+  std::vector<std::string> names=RoadRounding::TextureNames(in.data(),in.size());std::regex rx(RoadRounding::RoadPattern(stage.c_str()),std::regex::icase);
+  auto roadOf=[&](const Model&m){std::vector<char> r(m.tri.size());for(size_t t=0;t<m.tri.size();t++)r[t]=m.tex[t]>=0&&size_t(m.tex[t])<names.size()&&std::regex_search(names[m.tex[t]],rx);return r;};
+  auto ta=Turn(a,roadOf(a)),tb=Turn(b,roadOf(b));
+  printf("%-28s %-7s %s road=%d outline=%d rounded=%d straight=%d skipped=%d +v=%d tris %d->%d maxOffset=%.2fm turn max %.1f->%.1f mean %.1f->%.1f heightErr=%.4f\n",
+   base,stage.c_str(),why.empty()?"OK  ":"FAIL",st.roadTriangles,st.outlineEdges,st.roundedEdges,st.straightEdges,st.skippedEdges,st.addedVertices,st.trianglesBefore,st.trianglesAfter,st.maxOffset,ta.first,tb.first,ta.second,tb.second,worstY);
+  if(!why.empty()){printf("    failed:%s\n",why.c_str());failures++;}
+  if(!outDir.empty()){std::ofstream o(outDir+"/"+base,std::ios::binary);o.write((const char*)out.data(),out.size());}
+ }
+ return failures?1:0;
+}

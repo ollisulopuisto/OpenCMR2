@@ -64,6 +64,8 @@ extern char g_sessionName[20];
 extern ReplayStream *Race_GetPlayerRecordPointer(int);
 extern int Replay_StopRecording(BYTE *);
 extern void Race_StartPlayerAndOpponentReplays(int);
+extern void StageObject_RebuildDamagePartValues(Car *);
+extern void StageTiming_FlagCarPartBreaks(Car *, int);
 extern void StageTiming_RecordDriverTimeoutFinish(int);
 extern BYTE *StageUI_GetRaceResultTable();
 extern Menu *g_pHeaderMenu;
@@ -298,6 +300,29 @@ struct Probe : Diagnostics::TimingObserver {
                 fprintf(stderr, "probe: replay tick=%u playing=%d lane=%d frame=%d length=%d\n",
                     tick, stream->playing, stream->lane, stream->frame,
                     stream->lane < stream->laneCount ? stream->pLaneSamples[stream->lane] : 0);
+        }
+        // Replay damage parity: the player car's accrued damage every tick, and
+        // optionally a jolt that stands in for a replay re-run straying from
+        // the race (a dent and a glass check the race never had).
+        if (getenv("OPENCMR2_PROBE_DAMAGE_LOG") && g_carPartSets && state == 8) {
+            Car *pCar = Car_Get(0);
+            CarPartSet &parts = g_carPartSets[int(pCar->index)];
+            if (const char *joltAt = getenv("OPENCMR2_PROBE_REPLAY_DAMAGE_JOLT")) {
+                if (tick == unsigned(atoi(joltAt))) {
+                    parts.damageGrid[1][0] += 0x8000;
+                    StageObject_RebuildDamagePartValues(pCar);
+                    StageTiming_FlagCarPartBreaks(pCar, 0);
+                    fprintf(stderr, "probe: replay damage jolt at tick %u\n", tick);
+                }
+            }
+            unsigned broken = 0, damaged = 0;
+            for (int i = 0; i < 8; ++i) {
+                broken |= parts.partBroken[i] ? 1u << i : 0u;
+                damaged |= parts.partDamaged[i] ? 1u << i : 0u;
+            }
+            const int *g = &parts.damageGrid[0][0];
+            fprintf(stderr, "probe: damage tick=%u grid=%d,%d,%d,%d,%d,%d,%d,%d,%d broken=%u damaged=%u\n",
+                    tick, g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7], g[8], broken, damaged);
         }
         if (const char *finishAt = getenv("OPENCMR2_PROBE_FINISH_AT_TICK")) {
             if (!finishInjected && tick + 1 == unsigned(atoi(finishAt)) && state == 8) {

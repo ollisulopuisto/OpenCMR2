@@ -7,11 +7,31 @@ All notable changes to OpenCMR2 are documented here.
 - Cockpit cabin hull: `--cockpit-cabin-hull 1` (`video.cockpit_cabin_hull`, default 0) fills the cockpit model's open roof, pillar, rear door and floor edges, seen when the speed FOV widens or the eye moves back, with the car's own body seen from inside. Dark tinted, windows stay open, every car. Native look unverified. See docs/cockpit-cabin-hull.md.
 - Experimental Finland forest-row replacement: opt-in private five-tree trunk/crown packs for two reviewed strip sources, with exact source/geometry gates, away-from-route fitting and behavioural tests. Hand reconstruction, not automatic segmentation; native appearance, FPS and collision fit are unverified. See docs/FINLAND1-TREE-ROWS.md.
 ### Fixed
+- Rear lamps: they fed the fog glow/beam, air motes, snow glints and particle light at the
+  full headlight strength, a red wash behind the car. New `--tail-light-amount 0..200`
+  (`video.tail_light_amount`, tuning panel row, default 40; 100 = old strength, 0 = off).
+  The original lamp glow sprite is unchanged. Native look not measured.
+- Fog beams no longer shine through the holes beside thin (2 px) foliage: the occluder
+  check behind `video.fog_lights` now samples every 2 px out to 12 px instead of at
+  4/8/12 px, and only for pixels inside a lit beam. Native Metal look and cost not measured.
+- Windshield wipers: the clean zone now follows each car's real wiper blades (pivot, blade length and
+  arc of the cockpit wiper nodes, projected onto the glass every frame) instead of a fixed-pivot
+  approximation that left the glass between the pivots dirty. `--wiper-geometry 0|1` (default 1,
+  `video.windscreen_wiper_geometry`; 0 or an unresolvable car keeps the old approximation). Native look not checked.
 - Brake glow: the disc quad now sits inboard of the wheel face (a quarter of the wheel radius
   along the axle), so the depth test lets spokes and hubcap hide it and it glows only through
   the gaps instead of being painted over the hubcap. `--brake-glow-inset 0..400` (default 100,
   0 = old position), `video.brake_glow_inset`. Native look not measured.
 ### Added
+- Particles lit by car lights: rain streaks and splashes (original pool and the
+  precipitation sidecar, plus the port rain overlay), dust plumes (fallback sheets and the
+  GPU volume), wheel spray/splash and tyre chips now brighten inside head and rear light
+  beams, tinted per lamp, from the same light field fog, snow glints and air motes use.
+  Drops and fine dust scatter mostly forward (brightest looking into a beam), chips evenly.
+  `--particle-light 0|1` (default 0; on in `--test-preset atmosphere`),
+  `video.particle_light`, Atmosphere menu and F10 rows. Colour only at draw time: no
+  physics, replay or frame-rate effect. Native Metal look not verified.
+- Opt-in dynamic chase-camera shake: `--camera-shake-style dynamic` (per launch; INI `video.camera_shake_dynamic`, default 0 = unchanged classic jitter). Near-still on smooth ground, a light mostly vertical tremor that grows with road roughness and speed, and one short damped kick on a hit or hard landing. Camera position only (no roll, FOV, blur or HUD), regular chase camera only, scaled by the existing Camera shake %. Unit-tested; native Finland 1 feel not yet compared.
 - Dirt cone / rooster tail: spinning wheels on dirt and gravel throw extra chips in a
   cone (back, lifted with speed, fanned sideways) so a fast corner shows a plume, not
   just flat scattered clods. `--dirt-cone 0..300` (default 100, 0 off), `video.dirt_cone`,

@@ -3275,7 +3275,10 @@ void FrontendScroller_RecomputeAllAttached(void)
             }
         }
         p++;
-    } while ((INT_PTR)&p->pMenu < (INT_PTR)&g_menuScrollers[12].pMenu); // 0x819754 in the original
+    // The original compares &p->pMenu against the pMenu of element 12 (0x819754).
+    // Forming a member of the one-past-the-end element is undefined: UBSan's array-bounds
+    // check (on by default under zig cc debug) trapped here. Same 12 iterations.
+    } while (p < g_menuScrollers + 12);
 }
 
 // FUNCTION: CMR2 0x004ef480
@@ -12695,6 +12698,7 @@ const EffectAmountRow kAtmosphereRows[]={
  {"Snow glints % (banks + falling flakes)","video.snow_glint",100,201},
  {"Fog through windscreen glass (0/1)","video.cockpit_glass_fog",1,2},
  {"Brush wall depth %","video.brush_relief",100,101},
+ {"Particles lit by car lights (0/1)","video.particle_light",0,2},
 };
 void EnterAtmosphere(Menu*m,int){
  for(unsigned i=0;i<sizeof(kAtmosphereRows)/sizeof(*kAtmosphereRows);i++)

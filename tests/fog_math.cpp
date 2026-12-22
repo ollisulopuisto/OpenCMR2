@@ -188,6 +188,46 @@ int main(){
     // counts.
     CHECK(!Fog_OccluderCounts(0.067f, 0.8f, 0.f, 0.f, 0.f));
     CHECK(Fog_OccluderCounts(0.467f, 0.8135f, 0.f, 0.f, 0.f));
+    // Occluder evidence taps (Fog_OccluderTapOffset, mirrors
+    // occluderTapOffset in shaders/fog.frag): a 2 px wide leaf anywhere
+    // within 12 px along each of the four half-axes must cover a tap (the
+    // HANDOFF "leaves narrower than ~3 px between rings can still slip"
+    // limit). The old 4/8/12 px rings fail the same check at 1-2, 5-6 and
+    // 9-10 px - pinned so the coverage criterion itself stays honest.
+    {
+        auto covers = [](const float *dx, const float *dy, int n, int sx, int sy, int e) {
+            // leaf occupies pixel offsets e and e+1 along half-axis (sx, sy)
+            for (int k = 0; k < n; k++) {
+                float along = sx ? dx[k] * sx : dy[k] * sy;
+                float across = sx ? dy[k] : dx[k];
+                if (across == 0.f && (along == (float)e || along == (float)(e + 1))) return true;
+            }
+            return false;
+        };
+        float dx[kFogOccTaps], dy[kFogOccTaps], reach = 0.f;
+        for (int k = 0; k < kFogOccTaps; k++) {
+            Fog_OccluderTapOffset(k, &dx[k], &dy[k]);
+            reach = std::fmax(reach, std::fabs(dx[k]) + std::fabs(dy[k]));
+        }
+        CHECK(kFogOccTaps == 24);
+        CHECK(reach == 12.f);                         // same 12 px reach as the old outer ring
+        const int axes[4][2] = {{1,0},{-1,0},{0,1},{0,-1}};
+        int missNew = 0;
+        for (auto &a : axes)
+            for (int e = 1; e + 1 <= 12; e++)
+                if (!covers(dx, dy, kFogOccTaps, a[0], a[1], e)) missNew++;
+        CHECK(missNew == 0);
+        // Old pattern: 4/8/12 px on the four axes (12 taps).
+        float ox[12], oy[12];
+        for (int k = 0; k < 12; k++) {
+            float r = 4.f * (float)(k / 4 + 1);
+            int axis = k % 4;
+            ox[k] = axis == 0 ? r : axis == 1 ? -r : 0.f;
+            oy[k] = axis == 2 ? r : axis == 3 ? -r : 0.f;
+        }
+        for (int e : {1, 2, 5, 6, 9, 10}) CHECK(!covers(ox, oy, 12, 1, 0, e));
+        for (int e : {3, 4, 7, 8, 11}) CHECK(covers(ox, oy, 12, 1, 0, e));
+    }
     // Beam depth-gate reference (Fog_BeamGateRef, mirrors the gate line in
     // shaders/fog.frag): forward beams (q < 1) raise the segment reference to
     // the biased lamp reference (own-bodywork occlusion); backward beams

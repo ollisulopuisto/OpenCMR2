@@ -16,7 +16,8 @@ extern const float g_floatHalf = 0.5f;
 static SDL_Window *testWindow;
 static int glareSetting=0;
 static int snowGlintSetting=-1;
-extern "C" int Sys_GetOption(const char*k,int fallback){return !strcmp(k,"video.sun_glare")?glareSetting:!strcmp(k,"video.snow_glint")&&snowGlintSetting>=0?snowGlintSetting:fallback;}
+static int particleLightSetting=-1;
+extern "C" int Sys_GetOption(const char*k,int fallback){return !strcmp(k,"video.sun_glare")?glareSetting:!strcmp(k,"video.snow_glint")&&snowGlintSetting>=0?snowGlintSetting:!strcmp(k,"video.particle_light")&&particleLightSetting>=0?particleLightSetting:fallback;}
 extern "C" void Gfx_SetEffectStatus(unsigned,unsigned,int,int){}
 extern "C" void Gfx_SetDofStatus(GfxDofStatus){}
 extern "C" void Gfx_SetFogDepthStatus(GfxFogDepthStatus){}
@@ -119,6 +120,11 @@ int main(int argc, char **argv)
             // it visible on near-clean air, and headroom dims it on a bright scene.
             GfxFogLight lamp={};lamp.x=0.5f;lamp.y=0.4f;lamp.depthRef=-1;lamp.intensity=1;
             lamp.r=1;lamp.g=0.95f;lamp.b=0.85f;lamp.beamX=0.f;lamp.beamY=1.f;lamp.beamLen=0.4f;
+            // beamFade (q) arrived after this fixture: 1 is the neutral value (FogUniforms_Pack
+            // packs absent lights as 1). Left at the {} zero it meant "forward beam, q ~ 0", whose
+            // world-fraction falloff keeps the full shaft lit to its end, and the mid-beam pixel
+            // clipped to 255,255,255 on Apple GL.
+            lamp.beamFade=1;
             auto px=[&](const std::vector<unsigned char>&f,float uy){size_t i=((int)(h*uy)*w+w/2)*4;return int(f[i])+int(f[i+1])+int(f[i+2]);};
             e.SetPostFog(true,100,0);
             gl.BindFramebuffer(GL_FRAMEBUFFER,e.backFramebuffer);gl.DepthMask(GL_TRUE);gl.ClearDepth(.9995);gl.Clear(GL_DEPTH_BUFFER_BIT);e.ForgetEffectState();
@@ -214,13 +220,35 @@ int main(int argc, char **argv)
             upload();e.RenderWeather();
             require(std::abs(lum(0.25f,0.5f)-offUnlit)<=6,"snow_glint 0 disables the flake light response");
             snowGlintSetting=-1;
-            e.SetFogLights(NULL,0);e.SetParticles(0,0);e.RenderWeather();e.SetVideoMode(w,h,false);fprintf(stderr,"snow glint pixels: beam, sun forward-scatter and disable all pass\n");
+            // Rain overlay in a car light beam (video.particle_light): the same
+            // drop lit vs unlit with the flag on, and flag off identical with
+            // or without the beam. Synthetic pixels only.
+            e.SetFogLights(NULL,0);e.SetParticles(1,255);e.SetSunScreenPosition(0.5f,0.2f,false);
+            auto rainFrame=[&](bool beam,int flag){particleLightSetting=flag;e.SetFogLights(beam?&one:NULL,beam?1:0);
+                e.weather.clear();e.weather.push_back({0.25f,0.5f,0,0,0.03f,0.05f,60});e.weather.push_back({0.75f,0.5f,0,0,0.03f,0.05f,60});
+                upload();e.RenderWeather();};
+            rainFrame(false,1);int rainPlain=lum(0.25f,0.5f),rainFarPlain=lum(0.75f,0.5f);snap("rain-plain");
+            rainFrame(true,1);int rainLit=lum(0.25f,0.5f),rainFarLit=lum(0.75f,0.5f);snap("rain-beam");
+            require(rainLit>rainPlain+20,"particle_light: beam brightens its rain drop");
+            require(rainFarLit==rainFarPlain,"particle_light: rain drop outside the beam unchanged");
+            rainFrame(false,0);int rainOffPlain=lum(0.25f,0.5f);
+            rainFrame(true,0);
+            require(lum(0.25f,0.5f)==rainOffPlain&&rainOffPlain==rainPlain,"particle_light 0: rain overlay identical with or without the beam");
+            particleLightSetting=-1;
+            e.SetFogLights(NULL,0);e.SetParticles(0,0);e.RenderWeather();e.SetVideoMode(w,h,false);fprintf(stderr,"snow glint pixels: beam, sun forward-scatter and disable all pass; rain particle light pass\n");
         }
         e.SetDepthOfField(false,20,10,100);e.SetGodRays(true,255);e.SetSunScreenPosition(.8,.2,false);upload();require(read(e.ApplyEffects())==scene,"invisible sun bypass");
         e.SetSunScreenPosition(.8,.2,true);gl.BindFramebuffer(GL_FRAMEBUFFER,e.backFramebuffer);gl.DepthMask(GL_TRUE);gl.ClearDepth(1);gl.Clear(GL_DEPTH_BUFFER_BIT);e.ForgetEffectState();
         upload();auto rays=read(e.ApplyEffects());require(rays!=scene,"visible sun rays execute");
         {   // Rays occlusion: a full-height occluder band around the sun's column blocks the
             // shaft for pixels below it, while a pixel whose march stays in open sky keeps it.
+            // godRays.frag only gathers light from samples that are both sky depth AND bright
+            // (luminance smoothstep 0.55..0.9). The running scene is red-inverted at this point
+            // (motion-blur history check), so the open pixel's march toward the sun crossed
+            // luminance ~0.5 and gathered nothing: both deltas were 0 and 0>0 failed whatever the
+            // occlusion did. A bright sky over a dark ground gives the march real light to carry.
+            auto sceneBefore=scene;
+            for(int y=0;y<h;y++)for(int x=0;x<w;x++){size_t i=(y*w+x)*4;unsigned char v=y<h/2?250:40;scene[i]=scene[i+1]=scene[i+2]=v;}
             e.SetSunScreenPosition(.5f,.1f,true);
             gl.BindFramebuffer(GL_FRAMEBUFFER,e.backFramebuffer);gl.DepthMask(GL_TRUE);
             gl.ClearDepth(1);gl.Clear(GL_DEPTH_BUFFER_BIT);
@@ -231,7 +259,9 @@ int main(int argc, char **argv)
             size_t shadowed=((h*3/4)*w+w/2)*4, openPx=((h*3/4)*w+w*3/4)*4;
             int dShadow=std::abs(int(occ[shadowed])-int(scene[shadowed]));
             int dOpen=std::abs(int(occ[openPx])-int(scene[openPx]));
-            require(dOpen>dShadow,"occluder band blocks the light shaft");
+            require(dOpen>=5,"open-sky march carries a visible light shaft");
+            require(dShadow<=1,"occluder band blocks the light shaft");
+            scene=sceneBefore;
         }
         e.SetGodRays(false,0);e.SetShadows(1,5); e.PrepareShadow();require(e.shadowReady,"shadow targets ready");
         GfxFrame empty; e.RenderShadow(empty);require(e.shadowReady,"shadow clear succeeds");

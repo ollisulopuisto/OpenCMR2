@@ -96,6 +96,17 @@ inline bool LightField_TailBeam(const FixVector *dir, const FixVector *offset, i
     return true;
 }
 
+// Tail lamp amount (video.tail_light_amount, percent 0..200, default 40): how much a rear lamp adds to the light
+// field - fog glow and beam, motes, glints, snow and particle response alike. Rear lamps used to feed it at the
+// same strength as headlights, which read as an excessive red wash behind the car. The original glow sprite is
+// not touched. 0 = rear lamps leave the atmosphere alone (LightField_Add drops zero intensity). Pure maths.
+inline int LightField_TailIntensity(int intensity, int percent) {
+    if (percent < 0) percent = 0;
+    if (percent > 200) percent = 200;
+    long long v = (long long)intensity * percent / 100;
+    return v > 0x10000 ? 0x10000 : v < 0 ? 0 : (int)v;
+}
+
 // Near-plane clip of a view-space beam segment (video.fog_lights projection):
 // the lamp is in front (lampView->z >= 0x10000), the beam end is behind the
 // camera (endView->z < 0x10000). Returns the segment's intersection with the

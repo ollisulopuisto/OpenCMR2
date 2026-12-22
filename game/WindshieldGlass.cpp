@@ -653,6 +653,60 @@ int WindshieldGlass_GetFrontFrame(int car, WsGlassFrame *out)
     return 1;
 }
 
+// ---- wiper blade geometry in glass space (video.windscreen_wiper_geometry) ----
+// The chain is built from each node's `current` (local) matrix, which
+// CarInterior_AnimateWipers rewrites every frame, on top of the wiper's
+// parent world matrix: the blade follows this frame's sweep angle even if the
+// interior's world matrices are only refreshed when it is drawn. The parent
+// and the exterior glass node are both rigid on the car body, so their
+// relative transform does not depend on when the car's world was last built.
+static int WgWiperCollect(SceneNode *node, const float *toGlass, float *xyz, int count, int maxPoints, int depth)
+{
+    for (; node != NULL && count < maxPoints; node = node->pNext) {
+        float local[16], rel[16];
+        WgWorldFromFixed((const int *)&node->current, local);
+        Cm_Mul(local, toGlass, rel);   // row-vector: node-local -> parent -> ... -> glass
+        if (node->type == SCENE_NODE_MESH && node->pObject != NULL) {
+            Mesh *pMesh = (Mesh *)node->pObject;
+            const MeshVertexF *verts = (const MeshVertexF *)pMesh->pVertexData;
+            if (verts != NULL && pMesh->field_0x10 > 0)
+                for (int i = 0; i < pMesh->field_0x10 && count < maxPoints; i++, count++)
+                    Cm_Transform(rel, verts[i].x, verts[i].y, verts[i].z, &xyz[count * 3]);
+        }
+        if (depth < 8 && node->pFirstChild != NULL)
+            count = WgWiperCollect(node->pFirstChild, rel, xyz, count, maxPoints, depth + 1);
+        if (depth == 0)
+            break;   // the wiper subtree only, not its siblings
+    }
+    return count;
+}
+
+int WindshieldGlass_WiperPointsInGlassSpace(int car, int wiper, float *xyz, int maxPoints, float *pivot)
+{
+    if (car < 0 || car >= WG_MAX_CARS || wiper < 0 || wiper > 1 || xyz == NULL || pivot == NULL || maxPoints <= 0)
+        return 0;
+    SceneNode *w = g_carInteriorNodeRows[car].wiperNodes[wiper];
+    if (w == NULL || w->pParent == NULL || g_wgInfo[car].resolved != 1)
+        return 0;
+    CarPartSet *pParts = StageTiming_GetCarReplayRecord(car);
+    int mi = pParts != NULL ? StageTiming_FindModelPartByNodeType(7, pParts) : -1;
+    SceneNode *glassNode = mi >= 0 ? pParts->geometry.nodes[mi] : NULL;
+    if (glassNode == NULL)
+        return 0;
+    float gw[16], gInv[16], pw[16], parentToGlass[16], local[16], rel[16];
+    WgWorldFromFixed((const int *)&glassNode->world, gw);
+    if (!Cm_AffineInverse(gw, gInv))
+        return 0;
+    WgWorldFromFixed((const int *)&w->pParent->world, pw);
+    Cm_Mul(pw, gInv, parentToGlass);
+    // The pivot is the wiper node's own origin: CarInterior_AnimateWipers
+    // rotates the node about its up axis and restores its position.
+    WgWorldFromFixed((const int *)&w->current, local);
+    Cm_Mul(local, parentToGlass, rel);
+    Cm_Transform(rel, 0.0f, 0.0f, 0.0f, pivot);
+    return WgWiperCollect(w, parentToGlass, xyz, 0, maxPoints, 0);
+}
+
 int WindshieldGlass_DrawDirtPane(int car, GfxTexture *dirtTexture)
 {
     WsGlassFrame frame;

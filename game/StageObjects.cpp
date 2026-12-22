@@ -51,6 +51,7 @@ short Car_GetOrderCount(void);
 #include "LightField.h"
 #include "FogBeamProjection.h"
 #include "SnowGlint.h"
+#include "ParticleLight.h"
 #include "SnowMaterial.h"
 #include "Graphics.h"
 #include "Font.h"
@@ -163,6 +164,12 @@ int StageObject_UsesExtendedMode(void);
 void Replay_EncodeControlPacket(BYTE *pIn, BYTE *pOut, int active, int handbrake, int lightA, int lightB);
 int Replay_DecodeInputPacket(ReplayStream *pState, BYTE *pIn, BYTE *pOut, BYTE *pCounter, Car *pCar);
 void Replay_CaptureCarSnapshot(ReplayInputLane *pDst, BYTE car);
+// OpenCMR2 replay damage timeline hooks (ReplayDamageTimeline.cpp).
+void ReplayDamage_BeginRecording(ReplayStream *p);
+void ReplayDamage_RecordStep(ReplayStream *p);
+void ReplayDamage_FinishRecording(ReplayStream *p);
+void ReplayDamage_OnLaneInit(ReplayStream *p, short lane, short start);
+void ReplayDamage_PlayStep(ReplayStream *p);
 // Oriented box of a stage object (same layout as in Collision2D.cpp).
 
 // One firework rocket of the pool at g_unk0x00590af8 (0x938 bytes). Each
@@ -7340,6 +7347,7 @@ int Replay_StopRecording(BYTE *pBuffer)
     }
     p->recordStarted = 0;
     p->field_0x18 = 0;
+    ReplayDamage_FinishRecording(p);   // OpenCMR2: close the damage timeline
     return 1;
 }
 
@@ -10357,6 +10365,9 @@ void Replay_AdvanceLiveRecordingStreams(void)
             continue;
         if (Car_Get(p->car)->simulationStepsRemaining <= 0u)
             continue;
+        // OpenCMR2: sample the damage the previous steps left (read only).
+        if (p->type == 0)
+            ReplayDamage_RecordStep(p);
         valid = 0;
         flag = 0;
         if (p->recordStarted != 0)
@@ -11185,6 +11196,7 @@ int Replay_InitCarStreamState(ReplayStream *p, int unused, BYTE car)
         Car_Get(p->car)->field_0xc18 = 0;
     p->field_0x18 = 0;
     p->step = 0;
+    ReplayDamage_BeginRecording(p);   // OpenCMR2: a live recording starts
     return 1;
 }
 
@@ -12004,6 +12016,8 @@ void CarLight_UpdateFlagsAndGlows(Car *pCar)
                                 ((double)offset.x * pCar->right.x + (double)offset.y * pCar->right.y + (double)offset.z * pCar->right.z) / 4294967296.0,
                                 ((double)worldDir.x * pCar->right.x + (double)worldDir.y * pCar->right.y + (double)worldDir.z * pCar->right.z) / 4294967296.0,
                                 rear ? "tail beam" : "not a rear lamp, original beam");
+                    if (rear)
+                        fogIntensity = LightField_TailIntensity(fogIntensity, Sys_GetOption("video.tail_light_amount", 40));   // rear lamps feed the field more softly than headlights
                     if (rear && LightField_TailBeam(&worldDir, &offset, Sys_GetOption("video.tail_light_beam", 100), &tailDir, &tailLength, &tailFloat))
                         tailScale = (int)(tailFloat * 65536.f);   // fog-only: worldDir and fogIntensity stay the real lamp values for motes and glints
                     else
@@ -12198,6 +12212,7 @@ int Replay_SelectAndInitializeLane(ReplayStream *p, short lane, short start, BYT
     else
         p->frame = -start;
     p->field_0x21 = 0;
+    ReplayDamage_OnLaneInit(p, lane, start);   // OpenCMR2: before the car state is restored
     if (p->type == 0)
         Replay_InitObjectListCarState(p->pInputs + lane, car);
     else if (p->type == 1)
@@ -14600,6 +14615,7 @@ void Replay_PlayStreamFrame(ReplayStream *pState)
         }
         if (p->frame < 0)
             return;
+        ReplayDamage_PlayStep(p);   // OpenCMR2: the race's damage at the start of this step
         if (p->pLaneSamples[p->lane] != 0) {
             if (Replay_DecodeCarControls(pState, p->pFrames + (p->samplesPerLane * p->lane + p->frame) * 4, p->car,
                              &p->field_0x21))
@@ -14648,6 +14664,7 @@ void Replay_PlayStreamFrame(ReplayStream *pState)
                 Replay_ResetBufferIfActive(pState);
         }
     } else {
+        ReplayDamage_PlayStep(p);   // OpenCMR2: a lane change step is a simulated step too
         p->frame = 0;
         p->field_0x21 = 0;
         p->field_0x14 = 1;
@@ -14804,6 +14821,46 @@ extern Texture *g_rainTexture, *g_splatTexture, *g_snowTextures[3];
 // the drops that hit the ground, then the car throws spray. Snow: each flake
 // is a billboard swaying along +0x38 with the sine of its phase.
 extern Texture *g_rainTexture;
+// Particle light response (video.particle_light, game/ParticleLight.h): rain
+// streaks and splashes - original pool and sidecar alike - brighten and
+// forward-scatter inside car light beams. Shades each drop's quad and splash
+// colour at draw time from the shared light field, then restores the shared
+// templates, so the simulation and the off path are untouched.
+namespace {
+struct RainLight {
+    bool on = false;
+    float ex = 0.f, ey = 0.f, ez = 0.f;
+    DWORD quad[3] = {};
+    BYTE splash[3] = {};
+    void Begin(int view) {
+        on = Sys_GetOption("video.particle_light", 0) != 0 && g_fogLightSourceCount > 0 && g_viewNodes[view];
+        if (!on) return;
+        FixVector eye;
+        FixMatrix_GetPosition(&eye, &g_viewNodes[view]->world);
+        ex = eye.x / 65536.f; ey = eye.y / 65536.f; ez = eye.z / 65536.f;
+        for (int k = 0; k < 3; ++k) quad[k] = g_precipitation.quad.v[k].colour;
+        splash[0] = g_rainSplashBillboard.r; splash[1] = g_rainSplashBillboard.g; splash[2] = g_rainSplashBillboard.b;
+    }
+    void Streak(const StageWeatherParticle *p) {
+        if (!on) return;
+        float gain[3];
+        bool lit = ParticleLight_Gain(p->x / 65536.f, p->y / 65536.f, p->z / 65536.f, ex, ey, ez, PARTICLE_LIGHT_RAIN,
+                                      g_fogLightSources, g_fogLightSourceCount, gain);
+        for (int k = 0; k < 3; ++k) g_precipitation.quad.v[k].colour = lit ? ParticleLight_ShadeARGB(quad[k], gain) : quad[k];
+    }
+    void Splash(const FixVector *pos) {
+        if (!on) return;
+        g_rainSplashBillboard.r = splash[0]; g_rainSplashBillboard.g = splash[1]; g_rainSplashBillboard.b = splash[2];
+        ParticleLight_ShadeRGB(true, PARTICLE_LIGHT_RAIN, pos, ex, ey, ez,
+                               &g_rainSplashBillboard.r, &g_rainSplashBillboard.g, &g_rainSplashBillboard.b);
+    }
+    void End() {
+        if (!on) return;
+        for (int k = 0; k < 3; ++k) g_precipitation.quad.v[k].colour = quad[k];
+        g_rainSplashBillboard.r = splash[0]; g_rainSplashBillboard.g = splash[1]; g_rainSplashBillboard.b = splash[2];
+    }
+};
+}
 // FUNCTION: CMR2 0x00460390
 void StageWeather_DrawViewPrecipitation(int index, int view)
 {
@@ -14866,6 +14923,8 @@ void StageWeather_DrawViewPrecipitation(int index, int view)
         trailF[0] = (float)(X87S_MUL(trail.x, CGraphics::m_oneOver65536));
         trailF[1] = (float)(X87S_MUL(trail.y, CGraphics::m_oneOver65536));
         trailF[2] = (float)(X87S_MUL(trail.z, CGraphics::m_oneOver65536));
+        RainLight rainLight;
+        rainLight.Begin(view);
         for (i = 0; i < count; i++) {
             pNode = &g_weatherParticles[pView->firstParticle + i];
             g_precipitation.quad.v[2].x = (float)(X87S_MUL(pNode->x, CGraphics::m_oneOver65536));
@@ -14880,6 +14939,7 @@ void StageWeather_DrawViewPrecipitation(int index, int view)
             g_precipitation.quad.v[2].x -= sideF[0];
             g_precipitation.quad.v[2].y -= sideF[1];
             g_precipitation.quad.v[2].z -= sideF[2];
+            rainLight.Streak(pNode);
             Quad2D_Queue(&g_precipitation.quad, g_rainTexture, 0x16);
             if (pNode->wrapped != 0) {
                 forward = *(FixVector *)pNode;
@@ -14889,6 +14949,7 @@ void StageWeather_DrawViewPrecipitation(int index, int view)
                 g_rainSplashBillboard.pos.x = offset.x + forward.x;
                 g_rainSplashBillboard.pos.y = offset.y + forward.y;
                 g_rainSplashBillboard.pos.z = offset.z + forward.z;
+                rainLight.Splash(&g_rainSplashBillboard.pos);
                 Billboard_Add(&g_rainSplashBillboard, g_splatTexture);
             }
         }
@@ -14908,6 +14969,7 @@ void StageWeather_DrawViewPrecipitation(int index, int view)
             g_precipitation.quad.v[2].x -= sideF[0];
             g_precipitation.quad.v[2].y -= sideF[1];
             g_precipitation.quad.v[2].z -= sideF[2];
+            rainLight.Streak(pNode);
             Quad2D_Queue(&g_precipitation.quad, g_rainTexture, 0x16);
             if (pNode->wrapped != 0) {
                 forward = *(FixVector *)pNode;
@@ -14917,9 +14979,11 @@ void StageWeather_DrawViewPrecipitation(int index, int view)
                 g_rainSplashBillboard.pos.x = offset.x + forward.x;
                 g_rainSplashBillboard.pos.y = offset.y + forward.y;
                 g_rainSplashBillboard.pos.z = offset.z + forward.z;
+                rainLight.Splash(&g_rainSplashBillboard.pos);
                 Billboard_Add(&g_rainSplashBillboard, g_splatTexture);
             }
         }
+        rainLight.End();
         if (CGameInfo::IsInRaceMenuOpen() == 0) {
             amount = FixMul(pView->particleCount, g_precipitation.particleScale);
             if (amount > 0x10000)

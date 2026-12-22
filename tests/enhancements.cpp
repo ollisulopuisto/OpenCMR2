@@ -25,9 +25,11 @@ int main(){
  CHECK(run("0")&&e2.empty()&&hedge.overrides["video.strip_hedge"]==0);
  CHECK(run("2")&&!e2.empty());CHECK(run("x")&&!e2.empty());}
 
- {EnhancementOptions pack;char a0[]="test",a1[]="--asset-upgrades";char*av[]={a0,a1};int i=1;CHECK(pack.Consume(i,2,av,error)&&error.empty());pack.Apply();CHECK(pack.trees=="shell"&&pack.treeCoverage=="all"&&pack.spectators=="animated"&&pack.textures=="uprez"&&pack.roads=="finland1"&&pack.overrides["video.texture_uprez"]==1);}
+ {EnhancementOptions pack;char a0[]="test",a1[]="--asset-upgrades";char*av[]={a0,a1};int i=1;CHECK(pack.Consume(i,2,av,error)&&error.empty());pack.Apply();CHECK(pack.trees=="shell"&&pack.treeCoverage=="all"&&pack.spectators=="animated"&&pack.textures=="uprez"&&pack.roads=="round"&&pack.overrides["video.texture_uprez"]==1&&pack.overrides["video.road_round"]==1);}
 
- {EnhancementOptions road;std::string a[]={"test","--roads","curved"};char*av[]={a[0].data(),a[1].data(),a[2].data()};int k=1;CHECK(road.Consume(k,3,av,error)&&error.empty()&&road.roads=="curved"&&!road.NeedsPack());road.Apply();CHECK(road.overrides.empty());a[2]="original";av[2]=a[2].data();k=1;CHECK(road.Consume(k,3,av,error)&&error.empty()&&road.roads=="original");a[2]="bad";av[2]=a[2].data();k=1;CHECK(road.Consume(k,3,av,error)&&!error.empty());error.clear();}
+ {EnhancementOptions road;std::string a[]={"test","--roads","curved"};char*av[]={a[0].data(),a[1].data(),a[2].data()};int k=1;CHECK(road.Consume(k,3,av,error)&&error.empty()&&road.roads=="curved"&&!road.NeedsPack());road.Apply();CHECK(road.overrides.empty());a[2]="original";av[2]=a[2].data();k=1;CHECK(road.Consume(k,3,av,error)&&error.empty()&&road.roads=="original");a[2]="round";av[2]=a[2].data();k=1;{EnhancementOptions r;CHECK(r.Consume(k,3,av,error)&&error.empty()&&r.roads=="round"&&!r.NeedsPack());r.Apply();CHECK(r.overrides["video.road_round"]==1);}
+ a[2]="finland1";av[2]=a[2].data();k=1;{EnhancementOptions r;CHECK(r.Consume(k,3,av,error)&&error.empty()&&r.roads=="finland1");r.Apply();CHECK(!r.overrides.count("video.road_round"));}
+ a[2]="bad";av[2]=a[2].data();k=1;CHECK(road.Consume(k,3,av,error)&&!error.empty());error.clear();}
 
  {EnhancementOptions texture;std::string a[]={"test","--textures","france1"};char*av[]={a[0].data(),a[1].data(),a[2].data()};int k=1;CHECK(texture.Consume(k,3,av,error)&&error.empty()&&texture.textures=="france1"&&!texture.NeedsPack());texture.Apply();CHECK(texture.overrides["video.texture_uprez"]==0);a[2]="wrong";av[2]=a[2].data();k=1;CHECK(texture.Consume(k,3,av,error)&&!error.empty());error.clear();}
  std::string args[]={"test","--trees","crossed","--spectators","original","--driver-names","real"};
@@ -50,6 +52,11 @@ int main(){
   CHECK(run({"t","--camera-roll","30"})&&e2.empty());
   CHECK(t.overrides["video.camera_roll"]==30);
   CHECK(run({"t","--camera-roll","101"})&&!e2.empty());
+  CHECK(run({"t","--camera-shake-style","dynamic"})&&e2.empty());
+  CHECK(t.overrides["video.camera_shake_dynamic"]==1);
+  CHECK(run({"t","--camera-shake-style=classic"})&&e2.empty());
+  CHECK(t.overrides["video.camera_shake_dynamic"]==0);
+  CHECK(run({"t","--camera-shake-style","wild"})&&!e2.empty());
   CHECK(run({"t","--drone-distance","50","--speed-fov-cockpit=25","--cockpit-blur-clear","16"})&&e2.empty());
   CHECK(t.overrides["video.drone_distance"]==50&&t.overrides["video.speed_fov_cockpit"]==25&&t.overrides["video.cockpit_blur_clear"]==16);
   CHECK(run({"t","--drone-distance","49"})&&!e2.empty());CHECK(run({"t","--drone-distance","151"})&&!e2.empty());CHECK(run({"t","--speed-fov-cockpit","101"})&&!e2.empty());CHECK(run({"t","--cockpit-blur-clear","61"})&&!e2.empty());
@@ -94,7 +101,7 @@ int main(){
   CHECK(run({"t","--camera-move-type","5=30"})&&e2.empty()&&t.overrides["video.camera_move_type5"]==30);CHECK(run({"t","--camera-move-type","7=30"})&&!e2.empty());CHECK(run({"t","--camera-move-type","5=201"})&&!e2.empty());CHECK(run({"t","--camera-move-type","5"})&&!e2.empty());
 CHECK(run({"t","--camera-move-chase","-60"})&&e2.empty()&&t.overrides["video.camera_move_chase"]==-60);CHECK(run({"t","--camera-move-cockpit","5"})&&e2.empty()&&t.overrides["video.camera_move_cockpit"]==5);CHECK(run({"t","--camera-move-car","201"})&&!e2.empty());
   CHECK(run({"t","--cockpit-eye-shift","-40"})&&e2.empty()&&t.overrides["video.cockpit_eye_shift"]==-40);CHECK(run({"t","--cockpit-eye-shift","101"})&&!e2.empty());CHECK(run({"t","--cockpit-eye-shift","x"})&&!e2.empty());
-  CHECK(run({"t","--tree-rustle","150","--spectator-irregular","0"})&&e2.empty()&&t.overrides["video.tree_rustle"]==150&&t.overrides["video.spectator_irregular"]==0);CHECK(run({"t","--tree-rustle","301"})&&!e2.empty());CHECK(run({"t","--spectator-irregular","2"})&&!e2.empty());
+  CHECK(run({"t","--tree-rustle","150","--spectator-irregular","0"})&&e2.empty()&&t.overrides["video.tree_rustle"]==150&&t.overrides["video.spectator_irregular"]==0);CHECK(run({"t","--tree-rustle","301"})&&!e2.empty());CHECK(run({"t","--spectator-irregular","2"})&&!e2.empty());CHECK(run({"t","--spectator-react","1"})&&e2.empty()&&t.overrides["video.spectator_react"]==1);CHECK(run({"t","--spectator-react=0"})&&e2.empty()&&t.overrides["video.spectator_react"]==0);CHECK(run({"t","--spectator-react","2"})&&!e2.empty());
   CHECK(run({"t","--tree-coverage","all","--spectator-gain","250"})&&e2.empty()&&t.treeCoverage=="all"&&t.spectatorGain==250);CHECK(run({"t","--tree-coverage","some"})&&!e2.empty());CHECK(run({"t","--spectator-gain","99"})&&!e2.empty());CHECK(run({"t","--spectator-gain","401"})&&!e2.empty());
   {EnhancementOptions q2;t=q2;CHECK(run({"t","--test-preset","overdo"})&&e2.empty());t.Apply();CHECK(t.overrides["video.tunnel_vision"]==130&&t.overrides["video.tunnel_lines"]==1);   // the preset follows the new default
    EnhancementOptions q3;t=q3;CHECK(run({"t","--test-preset","overdo","--tunnel-vision","120","--tunnel-lines=0"})&&e2.empty());t.Apply();CHECK(t.overrides["video.tunnel_vision"]==120&&t.overrides["video.tunnel_lines"]==0);   // explicit flags beat the preset
@@ -104,6 +111,11 @@ CHECK(run({"t","--camera-move-chase","-60"})&&e2.empty()&&t.overrides["video.cam
    {EnhancementOptions b;t=b;CHECK(run({"t"})&&e2.empty());t.Apply();CHECK(t.overrides.count("video.brush_volume")==0);}   // default stays off
    EnhancementOptions q4;t=q4;CHECK(run({"t","--tunnel-vision","201"})&&!e2.empty());CHECK(run({"t","--tunnel-lines","2"})&&!e2.empty());
    {EnhancementOptions q6;t=q6;CHECK(run({"t","--tunnel-track","0"})&&e2.empty());t.Apply();CHECK(t.overrides["video.tunnel_track"]==0);CHECK(run({"t","--tunnel-track","2"})&&!e2.empty());}
+   {EnhancementOptions q7;t=q7;CHECK(run({"t","--particle-light","1"})&&e2.empty());t.Apply();CHECK(t.overrides["video.particle_light"]==1);   // particle light response (ParticleLight.h)
+    t=q7;CHECK(run({"t","--particle-light=0"})&&e2.empty());t.Apply();CHECK(t.overrides["video.particle_light"]==0);
+    t=q7;CHECK(run({"t","--particle-light","2"})&&!e2.empty());
+    t=q7;CHECK(run({"t","--test-preset","atmosphere"})&&e2.empty());t.Apply();CHECK(t.overrides["video.particle_light"]==1);
+    t=q7;CHECK(run({"t","--test-preset","atmosphere","--particle-light","0"})&&e2.empty());t.Apply();CHECK(t.overrides["video.particle_light"]==0);}
    EnhancementOptions q5;t=q5;CHECK(run({"t","--speed-fov","500"})&&e2.empty());CHECK(t.overrides["video.speed_fov"]==500);}
   EnhancementOptions q;t=q;CHECK(run({"t","--effect","bloom=on"})&&e2.empty());t.Apply();CHECK(!t.overrides.count("video.speed_fov")&&!t.overrides.count("video.dof_blur"));}
  auto root=fs::temp_directory_path()/(std::string("cmr-enhancements-")+std::to_string(SDL_GetPerformanceCounter()));

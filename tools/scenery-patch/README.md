@@ -121,8 +121,9 @@ uv run --no-project --python tools/scenery-patch/.venv/bin/python tools/scenery-
 may use package repositories; the patcher itself has no network calls. These
 commands are designed for Mac/Linux; actual Mac execution remains untested.
 
-Input must contain exactly one each of `frahit.bfl`, `fralot.bfl`, `finhit.bfl`
-and `finlot.bfl`, recursively. All194 supported texture hashes and dimensions
+Input must contain exactly one of every `XXXhit.bfl`/`XXXlot.bfl` named in
+`source-index.json` (Finland, France, Greece, Sweden, Italy, Australia, Kenya,
+UK), recursively. All194 supported texture hashes and dimensions
 are checked before output. Other releases reject rather than guess. Symlink
 archives/directories are not followed. Output must be outside the input tree
 and new or empty. Allow about110MB plus temporary working space. Originals are
@@ -462,6 +463,38 @@ cards (`tre_fra/frb/frc/frz`, `tre_s1_b/c/z`) are pinned but never converted.
 The converted Greece cards need `--tree-coverage all` (or `--asset-upgrades`). Prepare now needs `grehit.bfl` and `grelot.bfl` in the game folder like
 the Finland/France archives. Reviewed on the software contact sheet only
 (`preview_trees.py`); native appearance is unverified.
+
+### Other countries: per-country cards
+
+Each country's `XXXhit.bfl`/`XXXlot.bfl` cards are classified from a private
+contact sheet and pinned by archive, name, SHA-256 and dimensions. Only
+single-object cards are added: `individual-tree` and `individual-bush` convert
+with `--tree-coverage all` (or `--asset-upgrades`), `spectator` atlases get the
+existing animated 2D sway with `--spectators animated`. Multi-tree strips,
+two-to-four-object atlases, hedge rows, cliffs, buildings and fences are not
+added. A card whose bytes already match an indexed card is not added again:
+the runtime routes by stem plus exact DDS hash, so it is already covered in
+that country. Each added country makes its two archives required for prepare.
+
+| Country | Trees | Bushes | Spectators | Already covered by shared bytes |
+| --- | --- | --- | --- | --- |
+| Greece | 4 (`bsh_tre4/6/7`, `shr_fr1`) | 2 (`bsh_01`, `bsh_4`) | 5 (`spe_cd01`-`05`) | 6 France `spe_05`-`10` |
+| Sweden | 2 (`tre_sd3a`, `tre_sd6a`, snow-laden spruces) | 3 (`tre_sd13a/14a/15a`) | 1 (`spc_sd1`) | 10 Finland `spc_ma*`/`spc_sd2-4` |
+| Italy | 14 (`fir_03a/1/2c/2d/4a`, `tre_05a/05b/05f/05i/06b/10a/9`, `tree10b`, `tree2b`) | 7 (`bsh_1a/1b/2/3/4a/4b/4c`) | 0 | 11 France `spe_05`-`10`/`spc_mn*` |
+| Australia | 24 (`shr_md1a`, `tre_aus*`, `tre_euc*`, `tre_fat*`, `tre_mp1a`, `tre_pin1a`, `tre_sm*`, `tre_sp1a`, `tre_tal1`, `tre_tl*`, `tre_tp1a`) | 8 (`bsh_lg1a`, `bsh_red`, `shr_gr1a/lf1a/lf1b/lf2a/sm1a/sm2a`) | 0 | 11 France `spe_05`-`10`/`spc_mn*` |
+| Kenya | 37 (`tre_1xx/2xx/3xx`: flat-crown acacias, fan palms `tre_209/210`, euphorbia `tre_215`, papaya `tre_301`, banana `tre_307`) | 7 (`bsh_152/160/401/402`, agave `tre_137`, `tre_139`, `tre_149`) | 4 (`spc_kn1`-`kn4`) | 6 France `spe_05`-`10` |
+| UK | 40 (`sap_*`, `tre_as*/bi1/bl*/fa1/fi*/fr1-6/ok*/or*/th1/uk*/wd*/ww1a`) | 6 (`bsh_cn1/lk1/or1/or2/uk2/uk3`) | 0 | 19 France/Finland/Sweden `spc_*` |
+| Japan | 0 | 0 | 0 | 8 UK trees (`sap_gr1a/ok1`, `tre_bi1/bl1a/bl1b/blj/ok2a/ok3`), 8 France `spc_mn*` |
+| Challenge | - | - | - | Stages ship no textures; they load Italy, Sweden, Greece, Australia, Finland, France, Kenya and UK cards |
+
+Counts are per archive; hi and lo each carry them. Not added in Greece:
+`bsh_02`/`bsh_gr2` (multi-bush atlases) and `bsh_sh1a/b/c/z` (hedge strips).
+Not added in Sweden: `tre_fira/b/c/z` and `tre_hs*` (forest strips), and the two-or-three-tree atlases `tre_sd1a/2a/2c/4a/7a/10a/12a/16a/18a`.
+Not added in Italy: `tre_w01a`-`tre_w09b` (forest strips) and `tre_3ab`/`tre_3cd` (two-tree atlases).
+Not added in Australia: `tre_sh1a`-`tre_sh6b` (forest strips), `bsh_sh1a/b/c/z` (hedge strips) and `shr_lf4a` (two-bush atlas). `auslot.bfl` has no `shr_sm1a`, `shr_sm2a` or `tre_tl1a`.
+Not added in Kenya: `tre_kn1a/b/c/z` (forest strips), `bsh_sha/b/c/z` (hedge strips), `bsh_405/406` (multi-bush atlases), and `tre_fala/falb/stp` (log, rock and stump cards).
+Not added in the UK: `tre_fl*`, `tre_fs*`, `tre_st*`, `treshf*`, `tsh_*` (forest/hedge strips), `bsh_uk1a-d` and `hdg_*` (hedges), `tre_bt1`/`tre_fr9a` (two-tree atlases), and `pal_*` (palace facade and gates, not palms). `uklot.bfl` has no `tre_bli`. Japan has no palm cards; its strips and `pal_*` match the UK ones.
+Reviewed on a software contact sheet only; native appearance is unverified.
 
 ### Reviewed fixed-cutout extension
 

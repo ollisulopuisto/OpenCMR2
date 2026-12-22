@@ -20,6 +20,181 @@ longer links (missing Input_SetTouchPicture stub, -fuse-ld=lld on macOS); not
 fixed here. UNVERIFIED native Metal: Subaru plus the cars whose roof sits in front of the headliner,
 --speed-fov-cockpit 25 with --camera-move-cockpit negative, flag on vs off.
 Tint is a first guess. See docs/cockpit-cabin-hull.md.
+# Particles lit by car lights (22 December 2026)
+
+Rain, dust plumes, wheel spray/splash and tyre debris now respond to head and
+rear lights like fog, snow glints and air motes already did (coverage matrix
+below). One flag, video.particle_light 0|1 (default 0; CLI --particle-light,
+rebuild.sh passthrough, Atmosphere menu row 15, F10 row, on in
+--test-preset atmosphere). Shared model, no fork: game/ParticleLight.h sums
+SnowGlint_ConeBoost over g_fogLightSources (the light field the glow update
+records) and multiplies each particle's colour per channel by
+1 + cone * gain * HG-phase * lamp tint, capped at 3x. The only per-class
+difference is the Henyey-Greenstein anisotropy (rain 0.6, spray 0.5, dust
+0.4, chips 0 = even) with half an isotropic floor, so the own headlights seen
+from the chase camera still lift particles and looking into a beam lifts them
+most. Hook sites, all draw-time colour only (no particle state, no rand, no
+dt: replay-stable and frame-rate independent): Particle_DrawAll (pool types
+0x04-0x0d clouds, 0x0e/0x0f/0x18 spray, 0x10-0x17 and 0x1d/0x1e chips, the
+dust plume and baseline dry-wheel sheets; GPU dust volume lobe colours before
+Gfx_DrawDustVolume), StageWeather_DrawViewPrecipitation (rain streak quads and
+splash billboards, original pool and sidecar, templates restored before the
+body sparks), and the port rain overlay on both renderers (gfx_gpu
+RenderParticles and GL RenderWeather, the existing WeatherGlint_LightBoost).
+No shader change: colours ride the existing vertex colours on SDL_GPU/Metal
+and GL. Tests: tests/particle_light.cpp (maths, red without the header),
+tests/particle_light_wiring.py (hook sites, flag, statelessness),
+tests/particle_light_render.cpp (+ .py, manual: real gfx_core -> GL executor
+pixels; beam lifts rain/dust/spray/chip, out-of-beam and flag-off
+byte-identical, red rear lamp red-only; passes on native macOS OpenGL 4.1 on
+the M2), tests/gl_effects_runtime.cpp rain-overlay block (passes on mac GL;
+the harness's older "beam pixel stays below clipping" and occluder checks fail
+on mac GL at HEAD too, unrelated). ctest 213/219 on macOS arm64, the 6 failures
+are numpy-missing tool tests. UNVERIFIED: native Metal look in a night/rain/
+dust stage, whether 3x cap and gains read right, FPS (per-particle cost is up
+to 8 cone tests per lit-class particle on the CPU).
+# Fog beam thin-leaf leak: 2 px occluder tap step (22 December 2026)
+
+Follows "Fog beam foliage leak: per-beam occluder-edge fade" (8 November),
+whose remaining limits were "leaves narrower than ~3 px between rings can
+still slip" and "the GPU cost of the 12 depth taps is unmeasured". fog.frag's
+occluder evidence now samples raw depth on the four screen axes at 2, 4, 6,
+8, 10 and 12 px (24 taps, occluderTapOffset; reference Fog_OccluderTapOffset
+in render/fog_math.h) instead of 4/8/12 px. A 2 px step leaves no 2 px
+window, so a 2 px leaf within 12 px along an axis always covers a tap. The
+taps are fetched lazily: once per pixel, the first time a beam with
+wedge > 0 and a passing gate needs evidence (textureLod, because the fetch
+is in non-uniform control flow). Pixels outside every lit beam fetch none;
+before, every pixel fetched all 12 whenever fog lights were on.
+Classification (occluderCounts), reach (12 px) and fade maths are unchanged.
+
+Why not a per-pixel jittered/rotated 12-tap pattern (the first idea): 3 taps
+per half-axis reach at most 6 of the 12 pixel offsets, so any per-pixel
+pattern still misses half of the 2 px leaf positions somewhere. Jitter turns
+the stripes into a fixed screen-space dither that crawls under camera motion.
+textureGather would double coverage per tap, but the GL path is GLSL 330 /
+ES 300, which has no gather. A min-depth downsampled buffer needs a new pass
+in both executors.
+
+Red first: tests/fog_beam_render has a 2 px leaf case (24x1 texture, leaf
+columns found from the control frame and asserted 2 px wide). On the old
+shader 11 of 22 hole pixels within 11 px leaked, exactly at 1-2, 5-6 and 9-10
+px on both sides, worst +58 at 10 px (leaf itself +0). Now 0 leak and worst
++0. fog_math pins the coverage criterion: the new taps cover every 2 px
+window on all four half-axes; the old rings fail at 1-2/5-6/9-10. That test
+was red before the helper existed (no symbol). All other fog_beam_render
+output is byte-identical before/after: foliage hole(27)/hole(32)/strip(29)
++0, forward camera matrix, clipped/backward/short/horizon/stub/transverse
+numbers. cockpit_window_render passes, including the opaque interior shell
+beam occlusion case. It did not link on main on macOS (missing
+Input_SetTouchPicture stub, now added, the same stub as fog_beam_render).
+
+Cost (static, from the build's SPIR-V/MSL): before 14 sample ops (scene,
+centre depth, 12 unconditional taps), 1429 SPIR-V instructions. After 3
+sample ops (scene, centre depth, one in a 24-iteration lazy loop), 1226
+instructions. Per pixel: outside every lit and gated beam wedge 2 fetches
+(was 14); inside one 26 (was 14). Whether that is a net win depends on how
+much of the frame the wedges cover. UNVERIFIED: timed native Metal cost,
+whether the Metal compiler unrolls the 24-float tap array or spills it (the
+local Metal toolchain is not installed, so the MSL was not compiled here),
+and the native look at the replay 2:57 foliage spot. No new flag: this fixes
+the existing video.fog_lights occluder fade (fog_lights 0 still turns the
+whole path off), and output changes only where the old pattern had no
+evidence. Local run: Apple M2, OpenGL 4.1 (Metal-backed GL) harnesses.
+fog_beam_render ok, cockpit_window_render ok. gl_effects_runtime fails "beam
+pixel stays below clipping" identically on main and this branch on this Mac
+(pre-existing, not touched). ctest 211/217; the 6 failures are numpy missing
+from the host Python (cap_loader_integration, enhancement_prepare,
+scenery_converter, scenery_tree_preview, france1_prepare_recipe,
+tree_row_converter).
+# Windshield wipers clean the real blade sweep (23 December 2026)
+
+Open item from the glass-registered dirt entry: the clean zone tracked a normalised blade angle about fixed pivots (kPivotU 0.34/0.66, kPivotV 1.04, outward sweep from vertical), so glass between the pivots stayed dirty. Now (`video.windscreen_wiper_geometry`, `--wiper-geometry 0|1`, default 1) Windshield_UpdateView projects each cockpit wiper node onto the front glass every frame: WindshieldGlass_WiperPointsInGlassSpace builds the wiper subtree from the nodes' `current` matrices (rewritten every frame by CarInterior_AnimateWipers) on the parent's world, times the inverse of the same exterior glass node world the dirt pane is drawn with, and maps the mesh vertices through WsGlassFrame_UV. Pivot = node origin, tip = farthest vertex, rubber from kBladeRubberStart (0.5) of the length to the tip; the sector between last frame's and this frame's blade is cleared (Windshield_WipeBlade, angle unwrap across +-pi, span = wider of the two frames since a tilted axis projects to varying lengths). Single-wiper cars use one blade; blades that fail Windshield_BladeUsable (stub, pivot far off the glass, tip off the glass) fall back, and with no real blade the old fixed-pivot path runs unchanged (also with the flag at 0). With the flag on, the rest-angle frame of every stroke is swept too (the old path skipped angle 0). F10: `bl<N>` after the wipe line (real blades, 0 fallback, -1 not wiping yet); one log line per blade per stage with pivot uv, rubber span, tip angle and used/rejected.
+
+Offline evidence (stage_probe against the private install, default car = original Subaru cockpit; temporary probe hook driving CarInterior_AnimateWipers over the angle range, not committed): glass z -0.729..0.729, y 0.184..0.622, aspect 0.670; wiper 0 pivot uv (0.833, 1.010), wiper 1 (0.493, 0.970); both park along the bottom pointing u- (-1.44 / -1.56 rad) and sweep to +0.10 / +0.36 rad (max angles 1080 / 1217, not reversed); projected length 0.54..0.63 width units; arm vertices at 0.15 and 0.29-0.33, tip 0.53-0.54. So the real layout is a tandem pair, nothing like the symmetric approximation. Note: that car resolves no interior glass part (feature off, WindshieldGlass reason "no interior glass part"), so in game the Subaru shows no dirt pane at all; other cars were not probed (the probe picks the default car).
+
+Tests: tests/windshield_dirt.cpp (red before: WsBladeUV/Windshield_BladeFromUV undefined) - blade from vertices, plausibility gate, unwrap; tandem layout with the measured Subaru numbers: three between-old-pivots cells stay 200 under the old approximation and clear under the real sweep, overall 61% of the glass cleaned, cells next to a pivot (inside the rubber start) and the out-of-reach upper-left corner stay dirty; single central wiper cleans centre and both sides; seam crossing sweeps the short way. tests/wiper_geometry_wiring.py (red on main: option missing) pins default-on, the sampler's node/matrix sources, fallback gating and constants, F10, CLI/rebuild passthrough, and that StageObjects.cpp (wiper animation) never reads the option. ctest 212/218 on macOS arm64; the 6 failures are numpy missing on this host (cap_loader_integration, enhancement_prepare, scenery_converter, scenery_tree_preview, france1_prepare_recipe, tree_row_converter). UNVERIFIED: native look (does the cleared arc sit under the drawn blades from the driver's eye on a car with a dirt pane, e.g. one whose log says "2 real blades"); kBladeRubberStart is from one car; render-only, no physics/replay change.
+# Replays: damage follows the race's own timeline (23 December 2026)
+
+Known bug 4 (replay damage re-accrual can differ from the race). Measured
+first with stage_probe on the owned data (OPENCMR2_PROBE_REPLAY_AT_TICK, damage
+grid/values compared tick for tick, race vs replay aligned on the replay's
+start offset): the re-run was bit-exact in every case tried - single stage at
+30/60/variable fps, two scripted crash runs, a 6-car arcade race and a
+two-stage championship. So no divergence source was reproduced; the remaining
+candidates are paths the probe cannot drive (lane boundaries of long stages,
+network cars, a buffer re-recorded or reloaded under the same stream, native
+timing). Fix, so the replay shows the race's damage whatever the re-run does:
+game/ReplayDamageTimeline.h samples the car's dent grid and eight
+broken/damaged flags once per simulated step while a type 0 stream records
+(Replay_AdvanceLiveRecordingStreams, read only), keeps the changes in memory
+and fingerprints the stream's controls at Replay_StopRecording. The two
+replay-viewing entries (Race_StartPlayerAndOpponentReplays, the final stage's
+closing replay) arm streams whose fingerprint still matches; each replayed
+step then sets the part table to the race's sample of that step
+(StageTiming_ApplyReplayDamageSample: grid + RebuildDamagePartValues, flags +
+submesh visibility, shards/glass sound for breaks the re-run missed), and
+StageTiming_FlagCarPartBreaks may only set flags the race had after the step,
+so an exact re-run is untouched (traces byte-identical before/after in three
+probe scenarios, live and replay). No timeline (replays loaded from files,
+ghosts, CPU runs, overflow): unchanged re-accrual. The file format is
+unchanged; nothing goes to disk. Tests: replay_damage_timeline (unit, incl. a
+synthetic divergence that re-accrual gets wrong and the timeline fixes),
+replay_damage_timeline_wiring.py, and runtime_scenarios
+recorded-replay-damage(-jolt): the jolt fakes a stray re-run dent and
+windshield check at replay tick 700 - red with arming disabled (slot 0 broke,
+grid off), green with it. UNVERIFIED: native look of a full replay, saved
+replays reopened from the menu (fall back by design), multiplayer.
+# Rounded road corners on every stage, at load (23 December 2026)
+
+Owner: "track geometry, corners, is still blocky, angled". Why the old
+curves still looked angled: they were off by default, Finland1/France1
+only (`--roads finland1` in --all-mods, `--roads curved` for Ballon), and the
+recipe added one midpoint per road-edge segment, capped at 0.35 m.
+New `--roads round` (set by --asset-upgrades and tools/all-mods.flags):
+CurvedRoad_Begin runs game/RoadRounding.h on the stage's own temp.c3d before
+the loader. It needs no per-stage data. Road triangles are matched by texture
+name (one pattern per country prefix). The outline is the set of welded edges
+between a road triangle and a ground triangle. Each outline edge gets up to 6
+points on a centripetal Catmull-Rom curve, one point per 3 degrees of turn.
+Both triangles of the edge are re-fanned to the same points, so there are no
+cracks. A point stays inside the edge's two original triangles, takes its
+height from that plane and never sits on steep (bank or wall) triangles.
+Folded pairs with opposite winding, and faces that already have a split edge,
+keep their straight edges. Per-mesh vertex limit (<2000) respected. Original
+vertex/light prefixes are byte-identical. Contact/FIN/route/physics untouched
+(no contact buffer, exact edges off).
+tests/road_rounding.cpp was red (no header) before RoadRounding.h. It now
+pins a synthetic bend: rounded (max turn more than halved), stitched (open
+edge count unchanged), on the original sloped ground, originals kept,
+deterministic, and refusals leave the output untouched.
+tests/enhancements.cpp was red before `round` existed.
+Offline: tests/road_rounding_probe over every owned hi/lo temp.c3d (extracted
+to scratch, never committed). 164/166 pass all checks: re-parse, plan area
+conserved (no flips/overlaps), no new open edges, added vertices on an original
+plane, outline turn reduced (mean about 8-15 to 3 degrees per vertex). cha08
+(uki-ch) has no pattern and stays original. Load cost is under 0.1 s per stage.
+220/220 ctest on macOS arm64.
+UNVERIFIED: native Metal look, frame time, z-fighting with road decals. Known
+limits: road interior and verge outer edges stay straight between rows.
+Kenya/Italy/Australia/Japan road patterns come from texture/surface
+inspection only.
+
+# Stage gates as per-stage tables (22 December 2026)
+
+Curved roads and exact-source ground textures were hard-keyed to fin01/fra01
+(CurvedRoad.cpp) and fra01/fin01/gre01 (France1Textures.cpp) with inline hash
+comparisons. Both now look up game/StageGates.h: one row per stage with the
+original member hashes (temp.c3d per hi/lo variant, HPC, FIN, SRF) and, for
+roads, the reviewed output file and hash each original render model maps to,
+plus whether the row is paired (contact replaced, exact research edges on) or
+visual-only (contact never allocated). No behaviour change: the rows are the
+previous constants. tests/stage_gates.cpp was red (no header) before the table
+and pins fin01 visual-only hi/lo, fra01 paired, gre01/fin01 uprez-only
+textures, and refusal of unknown/empty/near-miss stage ids and cross-stage
+hashes. Log line for Finland1 now names the stage id (fin01) instead of
+"Finland1". 217/217 ctest on macOS arm64 (numpy venv Python). Native run not
+needed for a no-change refactor; no drive-through done.
 
 # Windshield: replays re-accrue damage instead of showing the end state (18 November 2026)
 
@@ -443,7 +618,7 @@ All patches are PRs. Merges remain human-led. Never commit original game bytes.
 | Scene-only grading | Claimed, local inactive research only. Pure snapshot/transaction and compiled shader checks cover viewport bounds, alpha, failure refusal and later synthetic HUD composition. No game caller. Native SDL_GPU/Metal execution/copy failures, stage/weather eligibility and performance remain open. Preserve original full-frame effects and default settings. |
 | Bitmap upscale | Retained private candidates only, no runtime installation. Road seam/mip periodic filtering and exact source identity integration remain open. Foliage, people and fonts stay quarantined from generic atlas filtering. Do not duplicate asset-owner processing or publish owned art. |
 | Trees/font source gaps | Preserve accepted tree baseline and human-merged PR #44. Missing exact source exports remain separate; no guessed replacement bytes or blanket acceptance. |
-| Atmosphere (fog + air motes + beams + fog lights) | PR #202 merged (fog + air motes). Native feedback follow-ups: PR #203 (fog gated to race frames - it washed the Bink splash/menus because both render paths skipped the raceWorld gate; plus PR #201 libstdc++ build fix), PR #204 (docs: fog_amount is a look dial, not a perf mitigation), PR #205 (atmosphere preset now enables god rays at 80 - the occlusion-masked shafts were built but never in the preset; new video.fog_clear near-field clear distance 0..200 world units, global not road-only, default off; motes alpha 130->190; then native 'smaller and more plentiful, like small bugs': size 0x3800->0x2000->0x1000 (native 'much smaller' after testing the 0x2000 build), amount ceiling 300->500 (cap 144->240, pool budget half->three-quarters, motes still evicted first so original particles keep priority), per-speck overdraw down, count up, net FPS unmeasured; then native 'bugs or dust specs that float and fly around on their own instead of looking like black spots we drive into': mote texture swapped from dark exhaust smoke to bright snow cloud (the black-spot look against bright fog), per-mote seeded wander flight (own turn rate/speed/bob, no sink) on top of a shared car-following drift, deterministic per seed, render-only), plus experimental opt-in video.fog_cull far-plane clamp (99.5 percent fog shell, 150-unit and 1.25x clear-distance floors, sector culling keys off the far plane, route easing preserved, render-only; 15 percent far-plane silhouette band caveat documented). Dynamic fog (video.fog_spatial pockets along the route, video.fog_evolve start-to-finish trend by route progress - both per direct user request, deterministic per stage, replay-stable, reversible; fog_cull keys off the clearest reach so clear stretches cannot pop in; prototype pending native look). rebuild.sh passes the atmosphere dials through to the game (--fog-amount/--fog-glow/--fog-clear/--fog-cull/--air-motes-amount, combining with --all-mods; the gap bit a user launch command before this). Correction to the earlier 'beams never enabled' note: --all-mods sets --effect god_rays=on at the default amount 39, so combined launches had weak rays; the atmosphere preset raises the amount to 80. fog.frag verified with real pixels on llvmpipe incl. clear-distance and rays-occlusion assertions; suite 151/152 with only the pre-existing replay_controls_wiring failure. Native Mac Metal pixels, FPS and mote/beam appearance remain unverified. Open: native FPS measurement (user A/B, minimal specific ask once build ready). Fog lights (video.fog_lights): car head/rear lights cut the fog - light field recorded from the glow update, projected per view, radial in-scatter in fog.frag coupled to local fog, depth gate on SDL_GPU (GL unoccluded approximation); suite 153+/154 with only the pre-existing replay_controls_wiring failure; fog.frag re-verified to translate to MSL with the project's spirv-cross flags. Snow glints (video.snow_glint): snowbanks sparkle via a true micro-facet half-vector model on the untouched collision normals, flakes twinkle with forward scatter, car light beams boost both from the shared light field; suite 154/155 with only the pre-existing replay_controls_wiring failure; native pixels unverified. Weather overlay glints + mote light response (video.snow_glint/video.air_motes): port-layer flakes and air motes twinkle toward the sun and brighten in car beams, shared light field; pixel-verified on llvmpipe via the GL executor harness (beam/sun/disable assertions pass; the harness's older god-rays occluder assertion fails in this sandbox on parent commits too - llvmpipe environment issue to recheck natively, not a regression); atmosphere preset is now the durable accepted+under-test bundle (fog_clear 60, spatial 1, evolve -40 folded in; fog_cull stays opt-in). Details: docs/ATMOSPHERE.md. Snow surface material (video.snow_material, prototype, default off): the snow GROUND itself responds to light - visible terrain triangles are tagged snow only on collision-mesh evidence (raw surface ids 0x17/0x29/0x18 at the triangle centroid, on-ground height tolerance, upward face normal; misses and non-snow stay untouched, so banks beyond the collision corridor and trees/cliffs/buildings never lift), a vertex shared with any non-snow triangle is never lifted (tagged triangles cannot bleed into neighbours), and tagged vertices get a sun half-vector glint (merged SnowGlint maths, weather-gated) plus a car-beam cone boost from the light field, written into the per-vertex diffuse channel and refreshed per frame; colours recompute from a saved original every frame (no accumulation) and restore on option-off/stage exit. Rendered-pixel verified on the GL executor (tests/snow_material_render.cpp/.py): quads coloured by the same SnowMaterial.h inlines the game calls, drawn through the real gfx_core -> GL fixed3d path and read back - sun-facing lifts by the computed response, beam boost lifts toward peak, option-off and view-facing-away are exact identities, the shared-edge case glows only on the snow side, restore returns the baseline exactly; review frames dumped. MeshVertexF/GfxVertex layout is also static_assert-locked, and both backends compile the same fixed3d.vert that shades color1 (snow_material_wiring); native Mac Metal/OpenGL pixels remain unverified. Range 0..200 like the other amount dials; no perf claims (whole-mesh refresh cost unmeasured, hence default off). Suite 157/159 with only the pre-existing replay_controls_wiring failure (+ net_session sandbox flake, passes isolated); native Mac Metal/OpenGL pixels unverified. Particle overdo (in review, feat/particle-overdo): per direct user request to overdo ALL particle FX first and tone down later - tyre debris dial 0..2000% default 800% (8 chips/wheel/step, 2x the old 400% ceiling; count, not size) and new video.dust_plume_amount 0..300% default 200% (plume rate + live cloud cap 96->192). Pool 400->1200 (~+86KiB Win32, Particle=108B pinned); composed guard: chips 60% budget, plume 64-slot reserve, motes evict-first; emission on the fixed 25Hz step (frame-rate independent, executable-simulation pinned). Rendered-pixel harness tests/dust_plume_render.cpp/.py (GL executor, white-texture substitute for the cloud art): density, warm dirt tint, bright snow pins pass, sampled draw cost printed (sandbox-relative). Remaining emitters (air/speed motes, snow glints, weather, exhaust, splash/spray, skid smoke) untouched - scope inventory in the PR. Native perf/pixels unverified. Merged as #223. Follow-up (in review, feat/more-particle-overdo): wheel spray interval scaling (video.spray_amount 0..300 default 200, min one step, 0 off) and exhaust smoke puff repeat (video.exhaust_smoke_amount 0..300 default 200, cap 3, 0 off) - both 25Hz-step-based, pool unchanged, backfire sparks/splash/skid/weather-precipitation (original fixed 400-slot array, enlarging it is an original-data-layout change, deferred) untouched. What's New rev 6. Merged as #226. Round 3 (in review, feat/particle-overdo-3): splash spawn repeat + backfire spark repeat dials (same 0..300 default-200 shape), air motes and snow glint defaults raised 100->200 (previously native-tuned to 100; overdo-first instruction wins, tone-down path documented). No distinct skid-smoke emitter exists beyond spray/trail coverage - reported, not invented. Weather precipitation: original fixed 400-slot array; port-owned sidecar/overflow approach under investigation to avoid the ABI change. Rendered evidence for the round-2 rate dials in tests/particle_rate_render.cpp (PR #227). What's New rev 7. |
+| Atmosphere (fog + air motes + beams + fog lights) | PR #202 merged (fog + air motes). Native feedback follow-ups: PR #203 (fog gated to race frames - it washed the Bink splash/menus because both render paths skipped the raceWorld gate; plus PR #201 libstdc++ build fix), PR #204 (docs: fog_amount is a look dial, not a perf mitigation), PR #205 (atmosphere preset now enables god rays at 80 - the occlusion-masked shafts were built but never in the preset; new video.fog_clear near-field clear distance 0..200 world units, global not road-only, default off; motes alpha 130->190; then native 'smaller and more plentiful, like small bugs': size 0x3800->0x2000->0x1000 (native 'much smaller' after testing the 0x2000 build), amount ceiling 300->500 (cap 144->240, pool budget half->three-quarters, motes still evicted first so original particles keep priority), per-speck overdraw down, count up, net FPS unmeasured; then native 'bugs or dust specs that float and fly around on their own instead of looking like black spots we drive into': mote texture swapped from dark exhaust smoke to bright snow cloud (the black-spot look against bright fog), per-mote seeded wander flight (own turn rate/speed/bob, no sink) on top of a shared car-following drift, deterministic per seed, render-only), plus experimental opt-in video.fog_cull far-plane clamp (99.5 percent fog shell, 150-unit and 1.25x clear-distance floors, sector culling keys off the far plane, route easing preserved, render-only; 15 percent far-plane silhouette band caveat documented). Dynamic fog (video.fog_spatial pockets along the route, video.fog_evolve start-to-finish trend by route progress - both per direct user request, deterministic per stage, replay-stable, reversible; fog_cull keys off the clearest reach so clear stretches cannot pop in; prototype pending native look). rebuild.sh passes the atmosphere dials through to the game (--fog-amount/--fog-glow/--fog-clear/--fog-cull/--air-motes-amount, combining with --all-mods; the gap bit a user launch command before this). Correction to the earlier 'beams never enabled' note: --all-mods sets --effect god_rays=on at the default amount 39, so combined launches had weak rays; the atmosphere preset raises the amount to 80. fog.frag verified with real pixels on llvmpipe incl. clear-distance and rays-occlusion assertions; suite 151/152 with only the pre-existing replay_controls_wiring failure. Native Mac Metal pixels, FPS and mote/beam appearance remain unverified. Open: native FPS measurement (user A/B, minimal specific ask once build ready). Fog lights (video.fog_lights): car head/rear lights cut the fog - light field recorded from the glow update, projected per view, radial in-scatter in fog.frag coupled to local fog, depth gate on SDL_GPU (GL unoccluded approximation); suite 153+/154 with only the pre-existing replay_controls_wiring failure; fog.frag re-verified to translate to MSL with the project's spirv-cross flags. Snow glints (video.snow_glint): snowbanks sparkle via a true micro-facet half-vector model on the untouched collision normals, flakes twinkle with forward scatter, car light beams boost both from the shared light field; suite 154/155 with only the pre-existing replay_controls_wiring failure; native pixels unverified. Weather overlay glints + mote light response (video.snow_glint/video.air_motes): port-layer flakes and air motes twinkle toward the sun and brighten in car beams, shared light field; pixel-verified on llvmpipe via the GL executor harness (beam/sun/disable assertions pass; the harness's older god-rays occluder assertion fails in this sandbox on parent commits too - llvmpipe environment issue to recheck natively, not a regression); atmosphere preset is now the durable accepted+under-test bundle (fog_clear 60, spatial 1, evolve -40 folded in; fog_cull stays opt-in). Details: docs/ATMOSPHERE.md. Snow surface material (video.snow_material, prototype, default off): the snow GROUND itself responds to light - visible terrain triangles are tagged snow only on collision-mesh evidence (raw surface ids 0x17/0x29/0x18 at the triangle centroid, on-ground height tolerance, upward face normal; misses and non-snow stay untouched, so banks beyond the collision corridor and trees/cliffs/buildings never lift), a vertex shared with any non-snow triangle is never lifted (tagged triangles cannot bleed into neighbours), and tagged vertices get a sun half-vector glint (merged SnowGlint maths, weather-gated) plus a car-beam cone boost from the light field, written into the per-vertex diffuse channel and refreshed per frame; colours recompute from a saved original every frame (no accumulation) and restore on option-off/stage exit. Rendered-pixel verified on the GL executor (tests/snow_material_render.cpp/.py): quads coloured by the same SnowMaterial.h inlines the game calls, drawn through the real gfx_core -> GL fixed3d path and read back - sun-facing lifts by the computed response, beam boost lifts toward peak, option-off and view-facing-away are exact identities, the shared-edge case glows only on the snow side, restore returns the baseline exactly; review frames dumped. MeshVertexF/GfxVertex layout is also static_assert-locked, and both backends compile the same fixed3d.vert that shades color1 (snow_material_wiring); native Mac Metal/OpenGL pixels remain unverified. Range 0..200 like the other amount dials; no perf claims (whole-mesh refresh cost unmeasured, hence default off). Suite 157/159 with only the pre-existing replay_controls_wiring failure (+ net_session sandbox flake, passes isolated); native Mac Metal/OpenGL pixels unverified. Particle overdo (in review, feat/particle-overdo): per direct user request to overdo ALL particle FX first and tone down later - tyre debris dial 0..2000% default 800% (8 chips/wheel/step, 2x the old 400% ceiling; count, not size) and new video.dust_plume_amount 0..300% default 200% (plume rate + live cloud cap 96->192). Pool 400->1200 (~+86KiB Win32, Particle=108B pinned); composed guard: chips 60% budget, plume 64-slot reserve, motes evict-first; emission on the fixed 25Hz step (frame-rate independent, executable-simulation pinned). Rendered-pixel harness tests/dust_plume_render.cpp/.py (GL executor, white-texture substitute for the cloud art): density, warm dirt tint, bright snow pins pass, sampled draw cost printed (sandbox-relative). Remaining emitters (air/speed motes, snow glints, weather, exhaust, splash/spray, skid smoke) untouched - scope inventory in the PR. Native perf/pixels unverified. Merged as #223. Follow-up (in review, feat/more-particle-overdo): wheel spray interval scaling (video.spray_amount 0..300 default 200, min one step, 0 off) and exhaust smoke puff repeat (video.exhaust_smoke_amount 0..300 default 200, cap 3, 0 off) - both 25Hz-step-based, pool unchanged, backfire sparks/splash/skid/weather-precipitation (original fixed 400-slot array; later lifted without an ABI change by the port-owned sidecar e75b4d1) untouched. What's New rev 6. Merged as #226. Round 3 (in review, feat/particle-overdo-3): splash spawn repeat + backfire spark repeat dials (same 0..300 default-200 shape), air motes and snow glint defaults raised 100->200 (previously native-tuned to 100; overdo-first instruction wins, tone-down path documented). No distinct skid-smoke emitter exists beyond spray/trail coverage - reported, not invented. Weather precipitation: original fixed 400-slot array; resolved by the port-owned precipitation sidecar (e75b4d1, density to 300%, original pool untouched). Rendered evidence for the round-2 rate dials in tests/particle_rate_render.cpp (PR #227). What's New rev 7. |
 | Atmosphere GUI (fog menu on Graphics options + fog light beams) | PR #217 (feat/fog-light-beams, open): directional fog light beams - the fog light response becomes a wedge-shaped beam in front of head/rear lamps (axial falloff, never shines backward, halo near the lamp, 30 percent of the previous radial response as floor), producer keeps lamps whose projected beam crosses the frame (cockpit own-headlights fix), and MESH_FLAG_GLASS_NO_ZWRITE (0x100000) plus a per-part semi-transparent alpha scan skip z-writes on cockpit glass so the fog pass does not black out interior transparency (video.cockpit_glass_fog, ini-only, default on - the real-asset glass attribution stays a labeled hypothesis; the synthetic harness proves the mechanism, not that real car interiors use offending glass polys). Atmosphere menu glass row ships inside #217. Pixel evidence: GL executor road frames, beam corridor lifts, outside-beam unchanged. PR #218 (feat/fog-gui-menu, open): Atmosphere submenu moves from Advanced graphics > Effect amounts onto the Graphics options page (user request; 9 rows, under the 22-item layout cap; the advanced menu is exactly at cap so the fog toggle could not join it). Building the required render harness caught a real bug: the new row's value hit the draw switch default and rendered BLANK - fixed via FrontendMenu_DrawGraphicsOptions case 0x10 (same idiom as the advanced page's case 0x30). tests/graphics_menu_render.cpp renders the real Graphics options page and the real Atmosphere submenu through the shared menu machine with label/bounds assertions and pixel + drawn-line dumps; block-glyph and DejaVu-substitute-font frames reviewed (substitute fonts - not native fonts or native pixels). No merge-order dependency: #218 has no glass row, #217 carries it. Suite 161/162 with only the pre-existing replay_controls_wiring failure. Native Mac menu pixels and cap/readability acceptance remain unverified. |
 
 ## Replay chase arrows dead after F10 (1 November 2026)
@@ -486,8 +661,8 @@ SceneryPack_BeginBatch now takes the camera eye from the Game.cpp caller
 tree_rustle/tree_wind/tree_wind_radius remain config-only options, no menu
 row (advanced page layout-locked at 22 rows, amounts page capped at 20, both
 full). Counters unchanged; the rustled-verts OSD line now shows the drop.
-tests/tree_wind_radius green; suite 170/171 with only the pre-existing
-replay_controls_wiring failure. One frame does not prove the whole slowdown;
+tests/tree_wind_radius green; suite 170/171 with only the then pre-existing
+replay_controls_wiring failure (fixed by #241). One frame does not prove the whole slowdown;
 executor encode (2.3M verts) and GPU swapchain wait point at total tree tri
 volume as the next lever (distance LOD to original cards), deliberately NOT
 bundled there. That lever is now video.tree_3d_radius (world units, default
@@ -505,8 +680,8 @@ load). Config-only option like tree_wind_radius, no menu row.
 PRs #211/#212/#213 (fog lights, snow glints, weather/mote light response +
 durable atmosphere preset) merged by the owner at 21:33 EET; main is 673cb4a.
 feat/whats-new (#215) and feat/drone-tuning-range (#214) rebased onto it;
-suites 157/158 and 155/156 with only the pre-existing replay_controls_wiring
-failure.
+suites 157/158 and 155/156 with only the then pre-existing replay_controls_wiring
+failure (fixed by #241).
 
 Claim: feat/whats-new, based main 673cb4a. A "What's new" screen shows once
 per content revision when the main menu is entered (ui.whatsnew_seen in
@@ -709,8 +884,15 @@ Claim: fix/helicopter-camera-framing. Owner screenshot/steering asks stable
 helicopter following, occasional late reframing after a turn and slight
 overshoot, not continuous anticipation or shake. Test bypass of original spring
 only while customized operator mode is on; never overwrite saved lag. Native
-label loses uppercase H/O; inspect font glyph path, use menu-consistent lowercase
-and verify actual pixels once exact owned font pair is available. Native feel,
+label lost its uppercase H/O. RESOLVED (23 Dec 2026, root cause in the original data):
+in-race menus draw with font slot 1, which is general\\hel_20pt from
+Game/Bigfiles/com640/com1024(+C).bfl. In all four archives that font maps no
+uppercase letter (82/84 codes: lowercase, digits, punctuation), and
+Font_DrawText skips unmapped characters, the same as the original. The loader,
+glyph table and distance field are not at fault. Lowercase is the in-race style
+(the label is now "drone: on/off"). Capitals would need glyphs the font does
+not have. tests/inrace_font_glyphs.py (OPENCMR2_DATA, skips without data)
+fails on "Human operator: On" and passes on the current labels. Native feel,
 projection and menu acceptance stay open. Dust59 and cockpit57 remain separate.
 
 Refinement validation:86/86Linux tests. Actual ChaseCamera_Update confirms custom
@@ -728,7 +910,8 @@ menu and helicopter feel must still be checked in owner build.
 ## PR59 CI repair follow-up
 All failed Linux job logs show recipe tests missing PIL. Exact desktop workflow
 requirements-install patch held separately because credential lacks workflow
-scope. Linux CI dependency gap remains open, not fixed by skipping tests.
+scope. Linux CI dependency gap since closed: build.yml and verify-main.yml install
+tools/scenery-patch/requirements.txt (Pillow, numpy) before CTest.
 Windows enhancements_test link failure came from redefining private as public,
 changing static member mangling. Use existing public SetGameHDPath, same save
 assertions. Explicit string headers repair wiper and camera Windows tests.
@@ -1102,9 +1285,11 @@ From four user screenshots (Finland1 snow, chase cam type 4, Subaru):
 - speed fov 100; speed streak 100; tunnel vision 130; motion blur 60; dof off; radial speed lines off; vapor trails on
 - tyre debris 400; dust/snow plume 200; wheel spray 200; exhaust smoke 200; wheel splash 200; backfire sparks 200; rain/snow amount 200; cockpit speed fov 25
 - camera chase type 4 (move family 0.05 units:0); corner tilt 30; drone distance 50, height 100
-- fog culling row NOT visible on tuning pages 1/43, 19/43, 43/43 - exposure unresolved, do not invent a value
+- fog culling row NOT visible on tuning pages 1/43, 19/43, 43/43 at the time; since then the F10 panel has a "Fog draw cull" row (game/TuningPanel.h, video.fog_cull)
 
-## Known bug: fog beam wedge direction (rear lamps) - fix in progress
+## Fixed: fog beam wedge direction (rear lamps)
+FIXED (verified 23 Dec 2026): near-plane lamp clip 4442ae8, true projection #256,
+world-distance forward falloff #375, backward-beam gate 820c5e2. Original report:
 Beam end 30wu along lamp dir can sit behind the camera (rear lamps in chase view);
 FixMatrix_ProjectWorldPointToView returns sentinel (-100,-100)px, producing a wedge
 drawn toward the upper-left corner = red streak up the left snowbank (user report
@@ -1226,10 +1411,10 @@ verified gre01 archives (stage + texture), using the repo's generator
 ## Cross-effect light coverage matrix (todo for the shared principle)
 
 Responds to light today: fog (fog.frag), falling snowflakes, snow-surface
-glints, air motes. NO light response: rain streaks/splashes (flat grey),
-dust plumes, wheel spray, gravel/debris (fixed particle colour+shade). The
-praised reverse-lights-in-dust screenshot shows the fog/light overlay beams;
-the dust particles themselves are unlit.
+glints, air motes; and, behind video.particle_light (default 0, see the
+22 December 2026 entry), rain streaks/splashes, dust plumes (sheets and GPU
+volume), wheel spray/splash and tyre chips. Still unlit: exhaust smoke,
+glass/body debris (0x1c, already scene-lit), sparks (emitters).
 
 ## CI test repairs (branch fix/ci-test-platform-repairs, 1 Nov 2026)
 - tests/fog_uniforms.cpp: guard-page allocation now uses VirtualAlloc/PAGE_NOACCESS
@@ -1258,8 +1443,8 @@ game polls, under the default arrow/Space bindings, so no game-code changes
 are needed. input.touch_controls auto/on/off (auto = touch device exists,
 except Android where the Kotlin overlay owns the screen), input.touch_mode,
 input.touch_handed. tests/touch_layout.cpp covers the settled invariants
-(7 cases). NOT DONE: on-screen rendering of the pads (they are invisible
-until drawn), analog steering via joystick bindings, settings GUI entries,
+(7 cases). NOT DONE at the time: on-screen rendering of the pads (since done:
+src/render/touch_overlay.cpp, 1a494f7), analog steering via joystick bindings, settings GUI entries,
 Android overlay retirement. No CHANGELOG/WhatsNew entry: nothing user-
 visible until the pads render.
 ## Merge state + follow-ups (1 Nov 2026, late morning)

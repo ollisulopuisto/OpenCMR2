@@ -23,6 +23,7 @@
 #                               it covers the owned Finland1/France1/Greece1 stages; france1 filters France1 only;
 #                               original opts out (unfiltered originals). Bare build-only runs stay build-only.
 #   --roads curved              Experimental Ballon curved road
+#   --roads round               Every stage: road corners rounded at load (visual only; --all-mods default)
 #   --driver-names real         Real driver names (display only)
 #   --install-enhancement-deps  Allow uv to set up an isolated Python with Pillow/numpy (network); default is no downloads
 #   --assets-only               Skip the rebuild and prepare with the existing binary
@@ -47,11 +48,13 @@
 #                               stretching the door card's own gradient patch (not a repeating pattern). Original Subaru interior only. Native look unverified
 #   --cockpit-cabin-hull 0|1   Experimental, default off: fill the cockpit model's open edges (roof, pillars, rear doors, floor) with the car's
 #                               own exterior body seen from inside, dark tinted, windows left open. Every car, not in --all-mods. Native look unverified
+#   --wiper-geometry 0|1        Wipers clean each car's real blade sweep (default 1; 0 = old fixed-pivot approximation)
 #   --tunnel-track 0|1        Tunnel vision + speed-streak centre follows the road ahead, cockpit only, eased and clamped (default 1)
 #   --windshield-crack-overlay 0|1  Experimental, default off: in cockpits whose interior model has no glass part (the Subaru), redraw the car's exterior
 #   --windshield-dirt-fade-cracked 0|1
 #                               Dim the windshield dirt film to half strength on cracked (state 1) glass (default 0)
 #                               front-glass triangles with the damaged/broken texture, depth tested against the dash. Native look unverified
+#   --particle-light 0|1      Rain, dust plumes, wheel spray/splash and tyre chips brighten in head/rear light beams (default 0)
 #   --fog-amount N / --fog-glow N / --air-motes-amount N / --snow-glint N / --snow-material N
 #                               Other atmosphere dials (docs/ATMOSPHERE.md), also launch-only passthrough; fog amount default 20 (saved/explicit values and atmosphere preset override)
 #   --export-brush-placement    Read-only export of Greece1 roadside wall placement vs the stage route to a NEW JSON
@@ -96,7 +99,7 @@ while [ "$#" -gt 0 ]; do
         --trees) need_value "$@"; case "$2" in crossed|shell) ;; *) die "--trees takes crossed or shell, got '$2'" ;; esac; FLAGS+=(--trees "$2"); shift 2 ;;
         --spectators) need_value "$@"; [ "$2" = animated ] || die "--spectators takes animated, got '$2'"; FLAGS+=(--spectators "$2"); shift 2 ;;
         --textures) need_value "$@"; case "$2" in original|france1|uprez) ;; *) die "--textures takes original, france1 or uprez, got '$2'" ;; esac; TEXTURES_VALUE="$2"; shift 2 ;;
-        --roads) need_value "$@"; [ "$2" = curved ] || die "--roads takes curved, got '$2'"; FLAGS+=(--roads "$2"); shift 2 ;;
+        --roads) need_value "$@"; case "$2" in curved|round) ;; *) die "--roads takes curved or round, got '$2'" ;; esac; FLAGS+=(--roads "$2"); shift 2 ;;
         --driver-names) need_value "$@"; [ "$2" = real ] || die "--driver-names takes real, got '$2'"; FLAGS+=(--driver-names "$2"); shift 2 ;;
         --install-enhancement-deps) FLAGS+=(--install-enhancement-deps); shift ;;
         --test-preset) need_value "$@"; TEST_PRESET="$2"; shift 2 ;;
@@ -105,9 +108,9 @@ while [ "$#" -gt 0 ]; do
         --brush-placement-output) need_value "$@"; BRUSH_OUT="$2"; shift 2 ;;
         --dry-run) DRY=1; shift ;;
         --fog-amount|--fog-glow|--fog-clear|--fog-lights|--air-motes-amount|--fog-evolve|--snow-glint|--snow-material|--cockpit-door-extend|--cockpit-extend-rear|--cockpit-cabin-hull) need_value "$@"; TUNING+=("$1" "$2"); shift 2 ;;
-        --fog-cull|--fog-probe|--cockpit-extend-probe|--fog-spatial|--tree-rows|--strip-hedge|--brush-volume|--windshield-crack-overlay|--windshield-dirt-fade-cracked|--tunnel-track) need_value "$@"; case "$2" in 0|1) ;; *) die "$1 takes 0 or 1, got '$2'" ;; esac; TUNING+=("$1" "$2"); shift 2 ;;
+        --fog-cull|--fog-probe|--cockpit-extend-probe|--fog-spatial|--tree-rows|--strip-hedge|--brush-volume|--windshield-crack-overlay|--windshield-dirt-fade-cracked|--wiper-geometry|--tunnel-track|--particle-light) need_value "$@"; case "$2" in 0|1) ;; *) die "$1 takes 0 or 1, got '$2'" ;; esac; TUNING+=("$1" "$2"); shift 2 ;;
         --fog-amount=*|--fog-glow=*|--fog-clear=*|--fog-lights=*|--air-motes-amount=*|--fog-evolve=*|--snow-glint=*|--snow-material=*|--cockpit-door-extend=*|--cockpit-extend-rear=*|--cockpit-cabin-hull=*) TUNING+=("${1%%=*}" "${1#*=}"); shift ;;
-        --fog-cull=*|--fog-probe=*|--cockpit-extend-probe=*|--fog-spatial=*|--tree-rows=*|--strip-hedge=*|--brush-volume=*|--windshield-crack-overlay=*|--windshield-dirt-fade-cracked=*|--tunnel-track=*) case "${1#*=}" in 0|1) ;; *) die "${1%%=*} takes 0 or 1" ;; esac; TUNING+=("${1%%=*}" "${1#*=}"); shift ;;
+        --fog-cull=*|--fog-probe=*|--cockpit-extend-probe=*|--fog-spatial=*|--tree-rows=*|--strip-hedge=*|--brush-volume=*|--windshield-crack-overlay=*|--windshield-dirt-fade-cracked=*|--wiper-geometry=*|--tunnel-track=*) case "${1#*=}" in 0|1) ;; *) die "${1%%=*} takes 0 or 1" ;; esac; TUNING+=("${1%%=*}" "${1#*=}"); shift ;;
         *) die "unknown option '$1' (see --help)" ;;
     esac
 done
@@ -216,7 +219,7 @@ if [ "$PREPARE" = 1 ]; then
     [ -d "$DATA" ] || die "game data folder not found: $DATA"
     if [ "$ALL_MODS" = 0 ]; then
     case " ${FLAGS[*]} " in
-        *" --roads "*) n=$(find "$DATA" -iname fra01hi.bfl 2>/dev/null | wc -l | tr -d ' ')
+        *" --roads curved "*) n=$(find "$DATA" -iname fra01hi.bfl 2>/dev/null | wc -l | tr -d ' ')
             [ "$n" = 1 ] || die "--roads curved needs exactly one fra01hi.bfl (Ballon) under $DATA, found $n" ;;
     esac
     case " ${FLAGS[*]} " in

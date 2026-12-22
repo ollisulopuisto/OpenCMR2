@@ -14,7 +14,7 @@ real
 --mods-dir
 @MODS@
 --roads
-finland1
+round
 --effect
 temporal_aa=off
 --effect

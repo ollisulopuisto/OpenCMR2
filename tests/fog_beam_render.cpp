@@ -92,7 +92,7 @@ static void drawAndRead(DWORD *pixels)
 }
 
 static GfxVertexBuffer *folVb;
-static GfxTexture *folTex;
+static GfxTexture *folTex, *thinTex;
 
 // Alpha-cutout "foliage" quad: left half opaque (leaf), right half cut out
 // (alpha 0). Cutout texels write no depth, so the holes keep whatever depth
@@ -115,7 +115,7 @@ static void putFoliageQuad()
     Gfx_UnlockVertexBuffer(folVb);
 }
 
-static void drawAndReadFoliage(DWORD *pixels)
+static void drawAndReadFoliage(DWORD *pixels, GfxTexture *tex = folTex)
 {
     Gfx_SetPostFog(TRUE, 70, 100);
     Gfx_SetRaceWorld(TRUE);
@@ -128,7 +128,7 @@ static void drawAndReadFoliage(DWORD *pixels)
     Gfx_SetAlphaRef(0x80);
     Gfx_SetStageMinFilter(0, GFX_FILTER_POINT);   // hard texel edges: no filtered alpha ramp
     Gfx_SetStageMagFilter(0, GFX_FILTER_POINT);
-    Gfx_SetTexture(0, folTex);
+    Gfx_SetTexture(0, tex);
     Gfx_DrawPrimitiveVB(GFX_TRIANGLESTRIP, folVb, 0, 4);
     Gfx_SetStageMinFilter(0, GFX_FILTER_LINEAR);
     Gfx_SetStageMagFilter(0, GFX_FILTER_LINEAR);
@@ -332,6 +332,9 @@ int main(int argc, char **argv)
         // ring. The original assertions keep their meaning in the strip
         // band: leaf at x=21 is still opaque, the cutout edge is still x=24,
         // and the x=32 wide hole is still reachable only by the 12 px ring.
+        // (Ring names are historical: the evidence taps now step every 2 px
+        // from 2 to 12 px, Fog_OccluderTapOffset; these cases stay as the
+        // regression for the reach.)
         for (int b = 0; b < 3; b++)
             for (int i = 0; i < 4; i++) {   // BGRA
                 unsigned char *t = p + (b * 4 + i) * 4;
@@ -339,6 +342,25 @@ int main(int argc, char **argv)
                 t[3] = (b != 1 ? i < 2 : i == 1) ? 0xff : 0x00;
             }
         Gfx_UnlockTexture(folTex, 0, 0);
+    }
+    // Thin-leaf texture (24x1 texels over the foliage quad): two opaque
+    // leaf texels (6 and 7), every other texel cut out. The harness's quad
+    // mapping and alpha filtering put that on a 2 px column (x 19..20 on the
+    // local Apple GL run); the test finds the column from the control frame
+    // and asserts its width rather than trusting the arithmetic. The old
+    // axis rings at 4/8/12 px leave 2 px windows between them, so hole
+    // pixels 1-2, 5-6 and 9-10 px from such a leaf saw no occluder evidence
+    // and kept the beam.
+    thinTex = Gfx_CreateTexture(24, 1, GFX_FORMAT_BGRA8, 1, 0);
+    require(thinTex != NULL, "thin-leaf texture");
+    {   GfxLockedRect lr;
+        require(Gfx_LockTexture(thinTex, 0, 0, &lr), "lock thin-leaf tex");
+        unsigned char *p = (unsigned char *)lr.pixels;
+        for (int i = 0; i < 24; i++) {   // BGRA
+            unsigned char *t = p + i * 4;
+            t[0] = 0x20; t[1] = 0x50; t[2] = 0x20; t[3] = (i == 6 || i == 7) ? 0xff : 0x00;
+        }
+        Gfx_UnlockTexture(thinTex, 0, 0);
     }
 
     const char *prefix = argc > 1 ? argv[1] : nullptr;
@@ -414,10 +436,49 @@ int main(int argc, char **argv)
         // the nearest leaf (texel x 18..24) sits 5-11 px away - between the
         // 4 px and 12 px rings, caught only by the 8 px ring. With 4/12
         // alone the hole stays lit (the slip, verified locally by disabling
-        // the 8 px ring: hole(29) jumps to the full leak).
+        // the 8 px ring: hole(29) jumps to the full leak). The 2 px tap
+        // step keeps 8 px as one of its radii.
         int stripHole = red(folLit,29,32) - red(folCon,29,32);
         fprintf(stderr, "strip gate: hole(29) lift %+d\n", stripHole);
         require(stripHole <= leafLift + 8, "strip: hole beside a narrow leaf no longer slips the rings");
+    }
+    // 7b. 2 px leaf (HANDOFF "leaves narrower than ~3 px between rings can
+    // still slip"): a single 2 px leaf column with cutout holes on both
+    // sides. Every hole pixel 1..11 px from it on row 32 (inside the yawed
+    // wedge) must sit at the leaf level. With the old 4/8/12 px rings the
+    // pixels 1-2, 5-6 and 9-10 px away on either side had no evidence:
+    // measured before the 2 px tap step, 11 of 22 hole pixels leaked, worst
+    // +58 at 10 px right of the leaf (leaf itself +0).
+    {   static DWORD thinCon[W * H], thinLit[W * H];
+        Gfx_SetFogLights(nullptr, 0);
+        putQuad(); putFoliageQuad();
+        drawAndReadFoliage(thinCon, thinTex);
+        Gfx_SetFogLights(ylights, yn);
+        putQuad(); putFoliageQuad();
+        drawAndReadFoliage(thinLit, thinTex);
+        dumpPpm(prefix, "thinleaf", thinLit);
+        auto isLeaf = [](const DWORD *f, int x, int y) {   // dark green leaf texel vs grey road
+            return (int)((f[y * W + x] >> 8) & 0xff) > red(f, x, y) + 30;
+        };
+        int leafL = -1, leafR = -1;
+        for (int x = 0; x < W; x++)
+            if (isLeaf(thinCon, x, 32)) { if (leafL < 0) leafL = x; leafR = x; }
+        fprintf(stderr, "thin leaf: leaf columns x=%d..%d\n", leafL, leafR);
+        require(leafL >= 0 && leafR - leafL == 1, "thin leaf: the leaf is exactly 2 px wide");
+        int leaf = std::max(red(thinLit,leafL,32) - red(thinCon,leafL,32), red(thinLit,leafR,32) - red(thinCon,leafR,32));
+        int worst = -999, worstX = -1, leaking = 0;
+        char row[512]; int at = 0;
+        for (int x = leafL - 11; x <= leafR + 11; x++) {
+            int lift = red(thinLit,x,32) - red(thinCon,x,32);
+            at += snprintf(row + at, sizeof row - at, " %d:%+d", x, lift);
+            if (x >= leafL && x <= leafR) continue;
+            if (lift > worst) { worst = lift; worstX = x; }
+            if (lift > leaf + 8) leaking++;
+        }
+        fprintf(stderr, "thin leaf: leaf lift %+d, worst hole lift %+d at x=%d, %d leaking hole px\n  row 32:%s\n",
+                leaf, worst, worstX, leaking, row);
+        require(leaf >= -2 && leaf <= 8, "thin leaf: the 2 px leaf itself gates the beam");
+        require(leaking == 0, "thin leaf: no hole pixel within 11 px of a 2 px leaf leaks the beam");
     }
 
     dumpPpm(prefix, "lookback", rlook);
