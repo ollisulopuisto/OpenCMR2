@@ -1,3 +1,35 @@
+# Replays: damage follows the race's own timeline (23 December 2026)
+
+Known bug 4 (replay damage re-accrual can differ from the race). Measured
+first with stage_probe on the owned data (OPENCMR2_PROBE_REPLAY_AT_TICK, damage
+grid/values compared tick for tick, race vs replay aligned on the replay's
+start offset): the re-run was bit-exact in every case tried - single stage at
+30/60/variable fps, two scripted crash runs, a 6-car arcade race and a
+two-stage championship. So no divergence source was reproduced; the remaining
+candidates are paths the probe cannot drive (lane boundaries of long stages,
+network cars, a buffer re-recorded or reloaded under the same stream, native
+timing). Fix, so the replay shows the race's damage whatever the re-run does:
+game/ReplayDamageTimeline.h samples the car's dent grid and eight
+broken/damaged flags once per simulated step while a type 0 stream records
+(Replay_AdvanceLiveRecordingStreams, read only), keeps the changes in memory
+and fingerprints the stream's controls at Replay_StopRecording. The two
+replay-viewing entries (Race_StartPlayerAndOpponentReplays, the final stage's
+closing replay) arm streams whose fingerprint still matches; each replayed
+step then sets the part table to the race's sample of that step
+(StageTiming_ApplyReplayDamageSample: grid + RebuildDamagePartValues, flags +
+submesh visibility, shards/glass sound for breaks the re-run missed), and
+StageTiming_FlagCarPartBreaks may only set flags the race had after the step,
+so an exact re-run is untouched (traces byte-identical before/after in three
+probe scenarios, live and replay). No timeline (replays loaded from files,
+ghosts, CPU runs, overflow): unchanged re-accrual. The file format is
+unchanged; nothing goes to disk. Tests: replay_damage_timeline (unit, incl. a
+synthetic divergence that re-accrual gets wrong and the timeline fixes),
+replay_damage_timeline_wiring.py, and runtime_scenarios
+recorded-replay-damage(-jolt): the jolt fakes a stray re-run dent and
+windshield check at replay tick 700 - red with arming disabled (slot 0 broke,
+grid off), green with it. UNVERIFIED: native look of a full replay, saved
+replays reopened from the menu (fall back by design), multiplayer.
+
 # Windshield: replays re-accrue damage instead of showing the end state (18 November 2026)
 
 Olli's Nov 5 replay: the windshield was already broken at the replay's first
