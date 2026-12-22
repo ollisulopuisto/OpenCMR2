@@ -467,6 +467,9 @@ class CountryIndexTests(unittest.TestCase):
         ('swehit.bfl','individual-tree'):2,('swelot.bfl','individual-tree'):2,
         ('itahit.bfl','individual-bush'):7,('italot.bfl','individual-bush'):7,
         ('itahit.bfl','individual-tree'):14,('italot.bfl','individual-tree'):14,
+        # auslot has no shr_sm1a/shr_sm2a/tre_tl1a member.
+        ('aushit.bfl','individual-bush'):8,('auslot.bfl','individual-bush'):6,
+        ('aushit.bfl','individual-tree'):24,('auslot.bfl','individual-tree'):23,
     }
     def setUp(self):
         self.index=json.loads((HERE/'source-index.json').read_text())
