@@ -66,6 +66,19 @@ bool occluderCounts(float neighborRaw, float segRef)
         return viewZFromDepth(neighborRaw) >= 1.0;
     return neighborRaw >= segRef * 0.30;
 }
+// Occluder evidence taps (pure-maths reference: render/fog_math.h
+// Fog_OccluderTapOffset, kFogOccTaps; coverage pinned in tests/fog_math.cpp).
+// 24 taps on the four screen axes at radii 2, 4, ... 12 px: a 2 px step
+// leaves no 2 px window, so a thin leaf (needles, twigs) within 12 px along
+// an axis always lands on a tap. The previous 4/8/12 px rings missed 2 px
+// leaves 1-2, 5-6 and 9-10 px away (tests/fog_beam_render thin-leaf case).
+const int OCC_TAPS = 24;
+vec2 occluderTapOffset(int k)
+{
+    float r = 2.0 * float(k / 4 + 1);
+    int axis = k - (k / 4) * 4;
+    return axis == 0 ? vec2(r, 0.0) : axis == 1 ? vec2(-r, 0.0) : axis == 2 ? vec2(0.0, r) : vec2(0.0, -r);
+}
 void main()
 {
     vec2 size = vec2(textureSize(scene, 0));
@@ -114,26 +127,17 @@ void main()
         // Alpha-cutout foliage (2026-11-06 replay 2:57 screenshot): cutout
         // texels write no depth, so pixels inside/around a foliage silhouette
         // keep the far background depth and the per-segment gate passes for
-        // beam segments BEHIND the foliage. Raw neighborhood depths (4, 8
-        // and 12 px rings: foliage holes are a few px, the halo around a
-        // silhouette a few more; the 8 px ring catches narrow leaves 5-11 px
-        // from a cutout that slip between the other two) feed the per-beam
+        // beam segments BEHIND the foliage. Raw neighborhood depths
+        // (occluderTapOffset: 2..12 px on the four axes) feed the per-beam
         // occluder test below; raw space is used because the GL path passes
         // no near/far (fog.z == 0), so only raw depths compare meaningfully
-        // against segRef there.
-        vec2 pxA = 4.0 / size, pxB = 12.0 / size, pxC = 8.0 / size;
-        float dA0 = texture(depthTex, uv + vec2( pxA.x, 0.0)).r;
-        float dA1 = texture(depthTex, uv + vec2(-pxA.x, 0.0)).r;
-        float dA2 = texture(depthTex, uv + vec2(0.0,  pxA.y)).r;
-        float dA3 = texture(depthTex, uv + vec2(0.0, -pxA.y)).r;
-        float dC0 = texture(depthTex, uv + vec2( pxC.x, 0.0)).r;
-        float dC1 = texture(depthTex, uv + vec2(-pxC.x, 0.0)).r;
-        float dC2 = texture(depthTex, uv + vec2(0.0,  pxC.y)).r;
-        float dC3 = texture(depthTex, uv + vec2(0.0, -pxC.y)).r;
-        float dB0 = texture(depthTex, uv + vec2( pxB.x, 0.0)).r;
-        float dB1 = texture(depthTex, uv + vec2(-pxB.x, 0.0)).r;
-        float dB2 = texture(depthTex, uv + vec2(0.0,  pxB.y)).r;
-        float dB3 = texture(depthTex, uv + vec2(0.0, -pxB.y)).r;
+        // against segRef there. The taps are fetched lazily, once per pixel,
+        // the first time a lit wedge with a passing gate needs evidence:
+        // pixels outside every beam (most of the frame) fetch none. textureLod
+        // because the fetch sits in non-uniform control flow (no implicit
+        // derivatives there; the depth texture has a single level).
+        float occTap[OCC_TAPS];
+        bool occReady = false;
         for (int i = 0; i < 8; i++) {
             float li = lights[i].z;
             if (li <= 0.0) continue;
@@ -247,7 +251,7 @@ void main()
             // skyline transitions (both depths huge, ratio small) keep the
             // beam. Light ON the occluder is never faded (its viewZ is the
             // neighborhood minimum, so viewZ - occ stays 0).
-            if (lightInfo[i].x > 0.0 && gate > 0.0 && viewZ > 1.0) {
+            if (wedge > 0.0 && lightInfo[i].x > 0.0 && gate > 0.0 && viewZ > 1.0) {
                 // Occluder evidence per beam (occluderCounts): a neighbor in
                 // front of THIS segment shadows its light here; neighbors
                 // behind it must not (a tree at 10 must not darken a road
@@ -255,20 +259,16 @@ void main()
                 // geometry (the car's own interior shell beside a distant
                 // beam) must not either - it blocks the beam only inside its
                 // own silhouette, and open road beside it stays lit
-                // (cockpit_window_render shell case).
+                // (cockpit_window_render shell case). wedge == 0 adds no
+                // light, so its evidence is never needed.
+                if (!occReady) {
+                    for (int k = 0; k < OCC_TAPS; k++)
+                        occTap[k] = textureLod(depthTex, uv + occluderTapOffset(k) / size, 0.0).r;
+                    occReady = true;
+                }
                 float occRaw = depth;
-                if (occluderCounts(dA0, segRef)) occRaw = min(occRaw, dA0);
-                if (occluderCounts(dA1, segRef)) occRaw = min(occRaw, dA1);
-                if (occluderCounts(dA2, segRef)) occRaw = min(occRaw, dA2);
-                if (occluderCounts(dA3, segRef)) occRaw = min(occRaw, dA3);
-                if (occluderCounts(dC0, segRef)) occRaw = min(occRaw, dC0);
-                if (occluderCounts(dC1, segRef)) occRaw = min(occRaw, dC1);
-                if (occluderCounts(dC2, segRef)) occRaw = min(occRaw, dC2);
-                if (occluderCounts(dC3, segRef)) occRaw = min(occRaw, dC3);
-                if (occluderCounts(dB0, segRef)) occRaw = min(occRaw, dB0);
-                if (occluderCounts(dB1, segRef)) occRaw = min(occRaw, dB1);
-                if (occluderCounts(dB2, segRef)) occRaw = min(occRaw, dB2);
-                if (occluderCounts(dB3, segRef)) occRaw = min(occRaw, dB3);
+                for (int k = 0; k < OCC_TAPS; k++)
+                    if (occluderCounts(occTap[k], segRef)) occRaw = min(occRaw, occTap[k]);
                 // Fade magnitude from view depths (relative 25%): distant
                 // skyline transitions keep the beam; a far background
                 // peeking through a near cutout fades fully.
