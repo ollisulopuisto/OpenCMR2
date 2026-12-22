@@ -275,4 +275,5 @@ if(argc<2)return 0;base=argv[1];legacy=argc>2&&!strcmp(argv[2],"legacy");separat
 }
 
 bool France1Textures_IsVerifiedCutout(Texture*){return fixedMode&&verifiedFixed;}
+bool France1Textures_StageAllows(unsigned){return fixedMode;}
 bool France1Textures_CutoutAlpha(Texture*,const unsigned char**a,int*w,int*h){if(!fixedMode)return false;++alphaReads;*a=fixedAlpha;*w=64;*h=32;return true;}

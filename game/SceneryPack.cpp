@@ -16,6 +16,7 @@
 #include "TreeRowFit.h"
 #include <array>
 #include "France1Textures.h"
+#include "StageGates.h"
 #ifndef OPENCMR2_FIXED_STRIP_SOURCE_HEADER
 #define OPENCMR2_FIXED_STRIP_SOURCE_HEADER "FixedStripSources.inc"
 #endif
@@ -714,11 +715,11 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
  if(!France1Textures_IsVerifiedCutout(source))return false;
  // A valid explicitly selected individual-tree row takes priority. The
  // separately opt-in hedge remains fallback only, never layered on a row.
- if(name.compare(0,5,"tresh")==0&&DrawTreeRow(mesh,part,source))return true;
+ if(name.compare(0,5,"tresh")==0&&France1Textures_StageAllows(StageGates::kTreeRows)&&DrawTreeRow(mesh,part,source))return true;
  // Greece1 brush walls (gre01 temp.sht stage-object bsh_sh1* parts): the flat card gets
  // draw-time depth - interior alpha relief plus a taller darkened back layer
  // ("skybreak"). Exact-source only: part hash + verified cutout + live dial.
- if(!name.compare(0,7,"bsh_sh1")){
+ if(!name.compare(0,7,"bsh_sh1")&&France1Textures_StageAllows(StageGates::kBrushWalls)){
   int reliefDial=Sys_GetOption("video.brush_relief",100);
   if(reliefDial>0){
    GfxMatrix wmat;Gfx_GetTransform(GFX_TRANSFORM_WORLD,&wmat);const float*W=&wmat._11;
@@ -820,7 +821,8 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
  }
  GfxMatrix fixedWorld;Gfx_GetTransform(GFX_TRANSFORM_WORLD,&fixedWorld);
  const float*fixedW=&fixedWorld._11;
- const int hedgeOption=Sys_GetOption("video.strip_hedge",0)!=0;
+ // Stage row (StageGates.h) decides which fixed-part features this stage may run.
+ const int hedgeOption=Sys_GetOption("video.strip_hedge",0)!=0&&France1Textures_StageAllows(StageGates::kStripHedge);
  auto found=fixedParts.find(part);
  if(found!=fixedParts.end()&&(found->second.hedgeOption!=hedgeOption||found->second.route!=g_routeNodes||found->second.routeCount!=g_routeNodeCount||memcmp(found->second.world,fixedW,sizeof(float)*16)!=0)){
   fixedParts.erase(found);found=fixedParts.end();
@@ -833,7 +835,8 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
    unsigned j=unsigned(part->pData[i])+part->minIndex;if(j>=unsigned(mesh->field_0x10))return false;
    indices.push_back(j);original.append((const char*)&v[j].x,12);original.append((const char*)v[j].textureCoordinates[0],8);
   }
-  auto hash=SceneryIdentity::SHA256(original.data(),original.size());bool known=false;for(auto h:fixedStripSources)if(hash==h){known=true;break;}
+  auto hash=SceneryIdentity::SHA256(original.data(),original.size());bool known=false;
+  if(France1Textures_StageAllows(StageGates::kFixedStrips))for(auto h:fixedStripSources)if(hash==h){known=true;break;}
   if(known)data.ready=FixedStrip::Build(v,mesh->field_0x10,indices.data(),indices.size(),data.vertices,name.compare(0,5,"tresh")!=0);
   if(data.ready&&name.compare(0,5,"tresh")==0&&hedgeOption){
    // Owner-picked hedge body for the multi-tree strip cards: back card +
