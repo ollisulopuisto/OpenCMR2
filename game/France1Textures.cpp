@@ -1,6 +1,7 @@
 #include "port/types.h"
 #include "port/msvcrt.h"
 #include "France1Textures.h"
+#include "StageGates.h"
 #include "Texture.h"
 #include "Graphics.h"
 #include <map>
@@ -46,13 +47,12 @@ void France1Textures_Begin(GenericFile *archive,const char *stage){
  France1Textures_Clear();
  if(!stage||!Sys_GetTextureDirectory()||!*Sys_GetTextureDirectory())return;
  uprez=Sys_GetOption("video.texture_uprez",0)!=0;
- if(_stricmp(stage,"fra01")&&(!uprez||(_stricmp(stage,"fin01")&&_stricmp(stage,"gre01"))))return;
+ // Per-stage exact-source table (StageGates.h): fra01 in both modes,
+ // uprez-only rows (fin01, gre01) need video.texture_uprez.
+ if(!StageGates::TextureStageKnown(stage,uprez))return;
  DWORD n=0;const void*p=CGenericFileLoader::FindFile(archive,(char*)"temp.c3d",nullptr,&n,0);
  if(!p||n>4*1024*1024)return;
- auto hash=SceneryIdentity::SHA256(p,n);
- active=hash=="a78fbf25efcecb20a0cd7360c2bfc28e24ba040a028f6225a0d1f690f9eed8d0"||hash=="f5331c231abc299df2b2a42c9b0c2bb8e69ac79526a5c21f5550ed7311157c36";
- if(uprez&&!_stricmp(stage,"fin01"))active=hash=="ecfd29aac42deb799d798fa8ce2a5db840147f77a3d49c80276f93d0e8a3157b"||hash=="b613c03d3c3cd7e0e6cf14c99be09e9ace96863af520e350f0cf215176a89c35";
- if(uprez&&!_stricmp(stage,"gre01"))active=hash=="f07641014a56442aae606f6148d5f9575005e1fd460c562ef751f79db42e2aed"||hash=="5d07fa23a2454bbe950233d61b4378144a47dc247c3e6f659f52b91a113e19c5";
+ active=StageGates::TextureSourceAccepted(stage,uprez,SceneryIdentity::SHA256(p,n).c_str());
  Sys_Log("textures: exact-source stage texture test %s; source2x filter, no new detail; native unverified",active?"source verified":"refused");
 }
 bool France1Textures_Apply(Texture *texture,const void*bytes,unsigned size){
