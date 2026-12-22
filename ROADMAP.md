@@ -27,8 +27,8 @@ Next, in order:
    Native Metal appearance and before/after FPS remain unverified.
 2. **Greece1 roadside bushes.** Extrude the razor-thin 2D bushes away from
    the road: the road-facing edge stays fixed so driving room and collision
-   are unchanged. Blocked on the Greece BFL source export from the game
-   install.
+   are unchanged. The Greece data (Game/Tracks/Greece/gre01hi.bfl etc.) is in
+   the local game install, so this is not blocked.
 3. **Remaining stages.** Continue the tree/bush conversion (Sweden is in
    progress), then the rest of the tracks.
 4. **Tree look fixes.** Some converted crowns read too wide and spotted;
