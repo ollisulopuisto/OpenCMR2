@@ -49,9 +49,20 @@ Keep spectators 2D as specified below.
 
 ## Track geometry
 
-- Curved-geometry rounding on all tracks. Finland1 and Greece1 world
-  geometry landed (PR184, PR188 to PR189); the rest of the stages follow the
-  same per-stage pass until all track geometry is covered.
+- Road corner rounding on all tracks: `--roads round` (in `--asset-upgrades`
+  and `--all-mods`) rounds the road outline of every stage's own render
+  model at load, visual only (game/RoadRounding.h). Offline check over the
+  local install: 164 of 166 hi/lo render models rounded and pass every
+  geometry check; the UK challenge stage (cha08, `uki-ch`) has no road
+  texture pattern yet and stays original. Native look and frame time are
+  unverified.
+- Earlier per-stage packs stay available: `--roads finland1` (Finland1,
+  visual only) and `--roads curved` (France1 Ballon, paired contact). PR184
+  and PR188 to PR189 were Finland1/Greece1 texture work, not road geometry;
+  Greece1 had no curved roads before `round`.
+- Next: road surface interior and verge outer edges are still straight
+  between the original cross-section rows (only the road/ground outline is
+  curved), and crests keep their original vertical facets.
 
 ## Spectators
 
