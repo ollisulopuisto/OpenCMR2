@@ -11,6 +11,7 @@ All notable changes to OpenCMR2 are documented here.
   the gaps instead of being painted over the hubcap. `--brake-glow-inset 0..400` (default 100,
   0 = old position), `video.brake_glow_inset`. Native look not measured.
 ### Added
+- Opt-in dynamic chase-camera shake: `--camera-shake-style dynamic` (per launch; INI `video.camera_shake_dynamic`, default 0 = unchanged classic jitter). Near-still on smooth ground, a light mostly vertical tremor that grows with road roughness and speed, and one short damped kick on a hit or hard landing. Camera position only (no roll, FOV, blur or HUD), regular chase camera only, scaled by the existing Camera shake %. Unit-tested; native Finland 1 feel not yet compared.
 - Dirt cone / rooster tail: spinning wheels on dirt and gravel throw extra chips in a
   cone (back, lifted with speed, fanned sideways) so a fast corner shows a plume, not
   just flat scattered clods. `--dirt-cone 0..300` (default 100, 0 off), `video.dirt_cone`,
