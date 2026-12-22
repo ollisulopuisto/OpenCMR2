@@ -462,6 +462,9 @@ class CountryIndexTests(unittest.TestCase):
         ('grehit.bfl','spectator'):5,('grelot.bfl','spectator'):5,
         ('grehit.bfl','individual-bush'):2,('grelot.bfl','individual-bush'):2,
         ('grehit.bfl','individual-tree'):4+13,('grelot.bfl','individual-tree'):4+13,
+        ('swehit.bfl','spectator'):1,('swelot.bfl','spectator'):1,
+        ('swehit.bfl','individual-bush'):3,('swelot.bfl','individual-bush'):3,
+        ('swehit.bfl','individual-tree'):2,('swelot.bfl','individual-tree'):2,
     }
     def setUp(self):
         self.index=json.loads((HERE/'source-index.json').read_text())
