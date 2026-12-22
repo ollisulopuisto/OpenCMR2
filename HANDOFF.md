@@ -1,3 +1,19 @@
+# Stage gates as per-stage tables (22 December 2026)
+
+Curved roads and exact-source ground textures were hard-keyed to fin01/fra01
+(CurvedRoad.cpp) and fra01/fin01/gre01 (France1Textures.cpp) with inline hash
+comparisons. Both now look up game/StageGates.h: one row per stage with the
+original member hashes (temp.c3d per hi/lo variant, HPC, FIN, SRF) and, for
+roads, the reviewed output file and hash each original render model maps to,
+plus whether the row is paired (contact replaced, exact research edges on) or
+visual-only (contact never allocated). No behaviour change: the rows are the
+previous constants. tests/stage_gates.cpp was red (no header) before the table
+and pins fin01 visual-only hi/lo, fra01 paired, gre01/fin01 uprez-only
+textures, and refusal of unknown/empty/near-miss stage ids and cross-stage
+hashes. Log line for Finland1 now names the stage id (fin01) instead of
+"Finland1". 217/217 ctest on macOS arm64 (numpy venv Python). Native run not
+needed for a no-change refactor; no drive-through done.
+
 # Windshield: replays re-accrue damage instead of showing the end state (18 November 2026)
 
 Olli's Nov 5 replay: the windshield was already broken at the replay's first
