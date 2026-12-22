@@ -165,3 +165,10 @@ changes the preparation cache key, so the first prepare rebuilds the pack.
 ## 2026-11-01 - Optimizing 1D Distance Transform inner loop
 **Learning:** `DistanceTransform1D` is called millions of times across vector sprites and outline font generation (for every column and row of inside/outside grids). Inside the inner `q` loop, computing the parabola intersection `s = ((f[q] + q*q) - (f[p] + p*p)) / (2 * (q - p))` with double-precision math and divisions was consuming significant cycles. Precomputing `f[q] + q*q` outside the while loop, multiplying by `0.5f / (q - p)` instead of dividing, and using single-precision float for `z` reduced vector sprite generation time measurably with zero loss of accuracy (all 176 tests bit-matching/passing).
 **Action:** In 1D/2D grid algorithms like distance transforms, eliminate loop-invariant arithmetic and redundant double conversions in the innermost loop.
+
+## 2026-12-22 - Write integer texture interpolation in two phases
+
+Write even and odd interpolation phases into output slices, without two
+expanded input gathers per axis. A synthetic 512px mixed-alpha input used
+111,018 to 98,460 KiB median peak RSS with byte-identical mips and similar
+runtime. Clamp/repeat edges and singleton axes keep their original rounding.
