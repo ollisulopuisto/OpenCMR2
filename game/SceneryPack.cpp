@@ -1,4 +1,5 @@
 #include "SceneryMotion.h"
+#include "SpectatorReact.h"
 #include "SceneryMip.h"
 #include "ParallelFor.h"
 #include "OrderedBatch.h"
@@ -288,6 +289,15 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
         float excitement=0;
         if(Sys_GetOption("video.reactive_spectators",1)!=0)for(const auto &c:reactCars)if(c.valid&&animationTime-c.at<65536ull*50)
             excitement=std::max(excitement,SceneryMotion::Excitement(object->position.x/65536.f-c.x,object->position.z/65536.f-c.z,c.speed));
+        // Heads follow the car, hands up and hops on fast close passes (video.spectator_react, default off).
+        // Reads only the replayed car slots (every ordered car, so split screen reacts to both) and the
+        // stage clock; card right axis = first row of this card's world matrix.
+        SpectatorReact::Card react{0,0,0};
+        if(Sys_GetOption("video.spectator_react",0)!=0){
+            SpectatorReact::Car cars[8];int n=0;
+            for(const auto &c:reactCars)cars[n++]={c.x,c.z,c.speed,c.valid&&animationTime-c.at<65536ull*50};
+            react=SpectatorReact::Evaluate(object->position.x/65536.f,object->position.z/65536.f,billboard[0],billboard[2],cars,n);
+        }
         PackTexture *t=asset->frames[frame];
         bool irregular=Sys_GetOption("video.spectator_irregular",1)!=0;
         float left=v[0].x,right=v[0].x;for(int i=1;i<mesh->field_0x10;i++){left=std::min(left,v[i].x);right=std::max(right,v[i].x);}
@@ -297,7 +307,8 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
         if(!irregular){
             for(int i=0;i<mesh->triangleCount;i++)for(int j=0;j<3;j++){
                 unsigned ix=mesh->pTriangles[i].vertexIndex[j];if(ix>=(unsigned)mesh->field_0x10)return false;
-                auto &p=v[ix];vertices.push_back({p.x+SceneryMotion::ReactiveOffset(p.y,bottom,height,animationTime,phase,excitement),p.y,p.z,p.nx,p.ny,p.nz,p.diffuseColour,p.specularColour,p.textureCoordinates[0][0],p.textureCoordinates[0][1],0,0});}
+                auto &p=v[ix];float rx,ry;SpectatorReact::Offset(p.y,bottom,height,.5f,animationTime,phase,react,&rx,&ry);
+                vertices.push_back({p.x+SceneryMotion::ReactiveOffset(p.y,bottom,height,animationTime,phase,excitement)+rx,p.y+ry,p.z,p.nx,p.ny,p.nz,p.diffuseColour,p.specularColour,p.textureCoordinates[0][0],p.textureCoordinates[0][1],0,0});}
         }else{
             // Each source triangle is cut into 16 once per mesh (silhouette and texture mapping unchanged) so the sway can
             // differ along the card: one card carries several people, one tempo for all looks like unison.
@@ -318,7 +329,8 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
             for(size_t k=0;k<tpl.verts.size();k++){
                 GfxVertex g=tpl.verts[k];
                 float u=span>0?(g.x-left)/span:0;
-                g.x+=SceneryMotion::ReactivePersonOffset(g.y,bottom,height,u,animationTime,phase,excitement);
+                float rx,ry;SpectatorReact::Offset(g.y,bottom,height,u,animationTime,phase,react,&rx,&ry);
+                g.x+=SceneryMotion::ReactivePersonOffset(g.y,bottom,height,u,animationTime,phase,excitement)+rx;g.y+=ry;
                 vertices[k]=g;
             }
         }
