@@ -51,6 +51,11 @@ Keep spectators 2D as specified below.
 
 - More animation for the 2D crowd: heads tracking the car, hands up and
   jumping on fast passes. 2D people stay 2D; volume is for vegetation only.
+- First pass behind `--spectator-react 1` (`video.spectator_react`, default
+  off): in-plane card motion only. Heads lean toward the nearest car, and on
+  fast close passes the upper card reaches up, arms wave and people hop. No
+  new atlas frames, so "hands up" is a reach of the upper body, not drawn
+  raised arms. Native Metal look and FPS unverified.
 
 ## How work lands
 
