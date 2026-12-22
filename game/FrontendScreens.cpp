@@ -3275,7 +3275,10 @@ void FrontendScroller_RecomputeAllAttached(void)
             }
         }
         p++;
-    } while ((INT_PTR)&p->pMenu < (INT_PTR)&g_menuScrollers[12].pMenu); // 0x819754 in the original
+    // The original compares &p->pMenu against the pMenu of element 12 (0x819754).
+    // Forming a member of the one-past-the-end element is undefined: UBSan's array-bounds
+    // check (on by default under zig cc debug) trapped here. Same 12 iterations.
+    } while (p < g_menuScrollers + 12);
 }
 
 // FUNCTION: CMR2 0x004ef480

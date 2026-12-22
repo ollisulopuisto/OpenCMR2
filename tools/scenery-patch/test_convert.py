@@ -454,10 +454,59 @@ class Tests(unittest.TestCase):
 
 
 
+class CountryIndexTests(unittest.TestCase):
+    # Hash-pinned cards added per country: (archive, category) -> count. A card whose
+    # bytes already match an indexed card (e.g. Greece spe_05 == France spe_05) is NOT
+    # re-added: the runtime routes by stem + exact DDS hash, so it is already covered.
+    EXPECTED={
+        ('grehit.bfl','spectator'):5,('grelot.bfl','spectator'):5,
+        ('grehit.bfl','individual-bush'):2,('grelot.bfl','individual-bush'):2,
+        ('grehit.bfl','individual-tree'):4+13,('grelot.bfl','individual-tree'):4+13,
+        ('swehit.bfl','spectator'):1,('swelot.bfl','spectator'):1,
+        ('swehit.bfl','individual-bush'):3,('swelot.bfl','individual-bush'):3,
+        ('swehit.bfl','individual-tree'):2,('swelot.bfl','individual-tree'):2,
+        ('itahit.bfl','individual-bush'):7,('italot.bfl','individual-bush'):7,
+        ('itahit.bfl','individual-tree'):14,('italot.bfl','individual-tree'):14,
+        # auslot has no shr_sm1a/shr_sm2a/tre_tl1a member.
+        ('aushit.bfl','individual-bush'):8,('auslot.bfl','individual-bush'):6,
+        ('aushit.bfl','individual-tree'):24,('auslot.bfl','individual-tree'):23,
+        ('kenhit.bfl','spectator'):4,('kenlot.bfl','spectator'):4,
+        ('kenhit.bfl','individual-bush'):7,('kenlot.bfl','individual-bush'):7,
+        ('kenhit.bfl','individual-tree'):37,('kenlot.bfl','individual-tree'):37,
+        # uklot has no tre_bli member. Japan's single trees are byte-identical to these UK cards.
+        ('ukhit.bfl','individual-bush'):6,('uklot.bfl','individual-bush'):6,
+        ('ukhit.bfl','individual-tree'):40,('uklot.bfl','individual-tree'):39,
+    }
+    def setUp(self):
+        self.index=json.loads((HERE/'source-index.json').read_text())
+
+    def test_country_counts(self):
+        countries={a for a,_ in self.EXPECTED}
+        seen={}
+        for key,rec in self.index.items():
+            archive=key.split('/')[0]
+            if archive in countries and rec['category'] in ('spectator','individual-bush','individual-tree'):
+                seen[(archive,rec['category'])]=seen.get((archive,rec['category']),0)+1
+        self.assertEqual(seen,self.EXPECTED)
+
+    def test_no_duplicate_source_bytes(self):
+        by={}
+        for key,rec in self.index.items():self.assertNotIn(rec['sha256'],by,key+' duplicates '+by.get(rec['sha256'],''));by[rec['sha256']]=key
+
+    def test_new_country_cards_are_pinned_and_opt_in(self):
+        countries={a for a,_ in self.EXPECTED}
+        for key,rec in self.index.items():
+            archive,leaf=key.split('/')
+            if archive not in countries:continue
+            self.assertRegex(rec['sha256'],'^[0-9a-f]{64}$');self.assertTrue(leaf.endswith('.dds'))
+            self.assertEqual(rec['kind'],'spectator' if rec['category']=='spectator' else 'tree')
+            self.assertNotIn((archive,leaf[:-4]),patcher.TREE_CANDIDATES|patcher.CROSSED_CANDIDATES)
+
+
 class GreeceIndexTests(unittest.TestCase):
     def test_greece_tre_sources_are_hash_pinned_and_opt_in(self):
         index=json.loads((HERE/'source-index.json').read_text())
-        gre={k:v for k,v in index.items() if k.startswith(('grehit.bfl/','grelot.bfl/'))}
+        gre={k:v for k,v in index.items() if k.startswith(('grehit.bfl/','grelot.bfl/')) and k.split('/')[1].startswith('tre_')}
         self.assertEqual(len(gre),45)
         for key,rec in gre.items():
             self.assertRegex(rec['sha256'],'^[0-9a-f]{64}$')

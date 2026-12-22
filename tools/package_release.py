@@ -52,6 +52,14 @@ def dll_dependencies(binary, directories):
     return list(files.values())
 
 
+def archive_digest(path):
+    digest = hashlib.sha256()
+    with path.open('rb') as archive:
+        for chunk in iter(lambda: archive.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", required=True, type=Path)
@@ -100,7 +108,7 @@ def main():
         with tarfile.open(args.output, "w:gz", dereference=True) as archive:
             for path, arcname in entries:
                 archive.add(path, arcname)
-    digest = hashlib.sha256(args.output.read_bytes()).hexdigest()
+    digest = archive_digest(args.output)
     Path(f"{args.output}.sha256").write_text(f"{digest}  {name}\n")
     print(f"{args.output}: {', '.join(path.name for path in files)}")
 
