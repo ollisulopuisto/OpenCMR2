@@ -1,7 +1,9 @@
+// RoadRounding.h pulls in <algorithm>/<regex>: include it before port/types.h, whose msvcrt.h
+// defines rand -> Crt_Rand and breaks libstdc++'s std::rand uses (Linux GCC headers).
+#include "RoadRounding.h"
 #include "port/types.h"
 #include "CurvedRoad.h"
 #include "StageGates.h"
-#include "RoadRounding.h"
 #include "ScenerySHA256.h"
 #include "GenericFileLoader.h"
 #include "FileBuffer.h"
