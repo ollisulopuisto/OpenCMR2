@@ -1609,6 +1609,10 @@ void FrontendSession_InitFreshRace(void)
 
     index = g_unk0x0052f3d8;
     g_unk0x0052f3d8 = (g_unk0x0052f3d8 + 1) % 4;
+    int overrideCountry, overrideStage;
+    if (AttractCapture::StageOverride(&overrideCountry, &overrideStage))
+        index = 0; // OpenCMR2 diagnostics (--capture-stage): every capture run uses the plain demo setup
+
     Profile_AssignAvailableCategory(0, -1);
     Profile_ResetCategoryData(0);
     RallyData_SetPlayerProfileInUse(0, 1);
@@ -1638,6 +1642,13 @@ void FrontendSession_InitFreshRace(void)
     RallyData_SetSelectionBits16To19(1);
     RallyData_SetCountrySelectionBits((BYTE)values[index]);
     RallyData_SetStageSelectionAndRefreshFlags((BYTE)values[index + 3]);
+    // OpenCMR2 diagnostics (--capture-stage): the capture demo drives the requested stage.
+    int country, stage;
+    if (AttractCapture::StageOverride(&country, &stage)) {
+        RallyData_SetCountrySelectionBits((BYTE)country);
+        RallyData_SetStageSelectionAndRefreshFlags((BYTE)stage);
+        Sys_Log("capture: demo stage overridden to country %d stage %d", country, stage);
+    }
 }
 
 // Builds every frontend menu and picks the first one: after a network game

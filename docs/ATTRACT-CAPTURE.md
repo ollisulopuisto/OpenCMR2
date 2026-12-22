@@ -6,6 +6,8 @@
 --attract-capture DIR     output folder (must exist)
 --capture-interval SEC    stage-clock seconds between shots, 1..60, default 5
 --capture-count N         number of shots, 1..120, default 7 (= 0, 5 ... 30 s)
+--capture-stage C:S       drive country C (0 Finland .. 7 UK), stage S instead of the first demo setup
+--capture-repeat N        play the demo N times (1..20) in one launch, back through the main menu
 ```
 
 Files: `DIR/demo-t000.png`, `demo-t005.png`, ... and `capture.csv` with one row per shot:
@@ -17,6 +19,10 @@ The state columns (`country`..`drone_view`, raw fixed-point car position, active
 The clock columns are stage-clock centiseconds (hundredths of a second, 100 = 1 s). The first version compared them to milliseconds, so shots after t=0 only fired at ten times the intended time (the 5 s shot at 50 s); this is fixed.
 
 Why stage clock: the shot is requested on the first rendered frame at or after the target clock value, so both runs of an A/B pair line up on the simulation clock, not on wall time. The renderer saves the next presented frame, so the true clock is the logged value and can be a frame or so later than the target.
+
+Capture runs skip the two boot movies. `--capture-stage` only keeps driving on stages that have a replay in `Game/DemoRuns` (France `2:0`, Sweden `3:0`, Kenya `5:2`); elsewhere the demo ends at once. Runs after the first of `--capture-repeat` write `capture-rK.csv` and `demo-rK-tSSS.png`; the stage is unloaded and loaded again between runs, which is what a memory-growth check across restarts needs.
+
+For frame times, set `OPENCMR2_PROFILE=frames.csv` in the environment: the game writes one row per frame (interval, work, tick and present ns) on exit. `opencmr2.log` gains a `memory:` line every 10 s once the memory diagnostics change is in.
 
 ## A/B example
 

@@ -1718,6 +1718,12 @@ extern "C" const char *Sys_GetCaptureDir(int *intervalSeconds,int *count){
  if(count)*count=s_enhancements.captureCount;
  return s_enhancements.captureDir.empty()?NULL:s_enhancements.captureDir.c_str();
 }
+extern "C" int Sys_GetCaptureRepeat(void){return s_enhancements.captureRepeat;}
+extern "C" BOOL Sys_GetCaptureStage(int *country,int *stage){
+ if(country)*country=s_enhancements.captureCountry;
+ if(stage)*stage=s_enhancements.captureStage;
+ return s_enhancements.captureCountry>=0;
+}
 extern "C" const char *Sys_GetReplayExportDir(void){
  return s_enhancements.replayExportDir.empty()?NULL:s_enhancements.replayExportDir.c_str();
 }
