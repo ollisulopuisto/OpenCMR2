@@ -5,7 +5,7 @@
 // executor, around a synthetic interior, in the production order of
 // Game_DrawSortedNodes (hull colour, interior, hull depth). Columns, left to
 // right (orthographic, eye at -z, all quads full height):
-//   A  interior present but BEHIND the hull (the 206/Puma roof case)
+//   A  interior present but BEHIND the hull (roof nearer than the headliner on some cars)
 //   B  interior present in front of the hull
 //   C  no interior: the reported hole, exterior body behind it
 //   D  no interior, exterior glass: the window must stay open

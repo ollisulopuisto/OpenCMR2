@@ -14,7 +14,7 @@ uses), so dents follow.
 - Exterior part nodes except wheels (1-4), the window node (7) and lamps (0x0e).
 - Only faces whose back is towards the eye (the shell seen from inside).
 - No glass: any triangle with a damage swap texture is left out. Offline over
-  all 23 exteriors every such triangle outside the window/lamp/wheel nodes uses
+  the shipped exteriors every such triangle outside the window/lamp/wheel nodes uses
   a window texture, so side and rear quarter glass stay see-through.
 - No node 6 faces without flag 0x8000: the low-poly seats and headliner built
   to be seen through the windows from outside. They would sit right in front of
@@ -25,7 +25,7 @@ uses), so dents follow.
 ## Why two passes
 
 The interior must win wherever it exists, and depth cannot decide that: on
-several cars (206, Puma, offline ray cast) the exterior roof sits nearer the
+some cars (offline ray cast) the exterior roof sits nearer the
 eye than the cockpit headliner. `Game_DrawSortedNodes` therefore wraps the
 cockpit interior root's draw, only in that car's own cockpit view (view 0/1,
 camera type 3, the view's own camera):
@@ -50,7 +50,7 @@ gate.
   fills it, keeps a window open and lets an interior that lies behind the hull
   win; a naive single pass after the interior covers that interior.
 - Offline (private data, not committed): ray casts from an estimated driver eye
-  moved back 0 / 0.3 / 0.6 units, 23 exteriors against their a5 interiors. With
+  moved back 0 / 0.3 / 0.6 units, every exterior against its interior. With
   glass see-through, every ray that misses the interior either crosses a
   window or hits the hull; none reach the world through a hole.
 

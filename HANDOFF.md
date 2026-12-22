@@ -6,8 +6,8 @@ Owner: "the inside model isn't extensive enough for when the camera pulls back"
 the car's own exterior part meshes (CarPartSet, damage-deformed) drawn from the
 inside, back faces only, flat dark tint scaled by scene ambient, no wheels
 (1-4), no window node 7, no lamps 0x0e, no triangle with a damage swap (glass:
-offline all 23 exteriors), no node-6 cabin dressing without 0x8000. Depth
-cannot let the interior win: the 206/Puma exterior roof is nearer the eye than
+offline over the shipped exteriors), no node-6 cabin dressing without 0x8000. Depth
+cannot let the interior win: on some cars the exterior roof is nearer the eye than
 their headliners (offline ray cast), so Game_DrawSortedNodes wraps the cockpit
 interior root (own view 0/1, type 3, own camera): hull colour without depth
 write before it, hull depth only (ZERO/ONE) after it. Pure rules game/CabinHull.h,
@@ -17,7 +17,7 @@ tests/cockpit_cabin_hull_render.py (run on macOS GL 4.1 over Metal, M2: off show
 the hole, fixed fills it, keeps the window, interior behind the hull still wins;
 a naive pass hides that interior). The old cockpit_window_render harness no
 longer links (missing Input_SetTouchPicture stub, -fuse-ld=lld on macOS); not
-fixed here. UNVERIFIED native Metal: Subaru, Peugeot 206 and Ford Puma cockpit,
+fixed here. UNVERIFIED native Metal: Subaru plus the cars whose roof sits in front of the headliner,
 --speed-fov-cockpit 25 with --camera-move-cockpit negative, flag on vs off.
 Tint is a first guess. See docs/cockpit-cabin-hull.md.
 

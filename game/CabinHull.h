@@ -2,7 +2,7 @@
 #define OPENCMR2_CABIN_HULL_H
 // Cockpit cabin hull (video.cockpit_cabin_hull, default 0 = off).
 //
-// The cockpit model (a5.c3d) of most cars stops close behind the driver and
+// The cockpit model of most cars stops close behind the driver and
 // has no roof, rear pillars, rear doors or floor at the edges. When the view
 // widens (speed FOV) or the eye moves back, the world shows through those
 // holes. The hull fills them with the car's OWN exterior body, seen from the
@@ -11,7 +11,7 @@
 // open. Works for every car because it reads the car's exterior mesh.
 //
 // The original interior must always win where it exists. That cannot be a
-// depth comparison: on several cars (206, Puma: offline check) the exterior
+// depth comparison: on some cars (offline check) the exterior
 // roof sits nearer the eye than the cockpit headliner. The runtime therefore
 // draws the hull in two passes around the interior root's draw
 // (game/Game.cpp Game_DrawSortedNodes):
@@ -41,7 +41,7 @@ inline bool SkipNodeType(int type)
 }
 
 // Triangles left out of the hull. A damage swap (textures[3] damaged,
-// textures[5] broken) marks glass: offline over all 23 exteriors every such
+// textures[5] broken) marks glass: offline over the shipped exteriors every such
 // triangle outside the window/lamp/wheel nodes uses a window texture, so
 // skipping them keeps rear quarter and side glass see-through. Node 6
 // triangles without flag 0x8000 are the low-poly cabin dressing (seats,
