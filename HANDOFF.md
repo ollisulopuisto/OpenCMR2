@@ -31,6 +31,60 @@ on mac GL at HEAD too, unrelated). ctest 213/219 on macOS arm64, the 6 failures
 are numpy-missing tool tests. UNVERIFIED: native Metal look in a night/rain/
 dust stage, whether 3x cap and gains read right, FPS (per-particle cost is up
 to 8 cone tests per lit-class particle on the CPU).
+# Fog beam thin-leaf leak: 2 px occluder tap step (22 December 2026)
+
+Follows "Fog beam foliage leak: per-beam occluder-edge fade" (8 November),
+whose remaining limits were "leaves narrower than ~3 px between rings can
+still slip" and "the GPU cost of the 12 depth taps is unmeasured". fog.frag's
+occluder evidence now samples raw depth on the four screen axes at 2, 4, 6,
+8, 10 and 12 px (24 taps, occluderTapOffset; reference Fog_OccluderTapOffset
+in render/fog_math.h) instead of 4/8/12 px. A 2 px step leaves no 2 px
+window, so a 2 px leaf within 12 px along an axis always covers a tap. The
+taps are fetched lazily: once per pixel, the first time a beam with
+wedge > 0 and a passing gate needs evidence (textureLod, because the fetch
+is in non-uniform control flow). Pixels outside every lit beam fetch none;
+before, every pixel fetched all 12 whenever fog lights were on.
+Classification (occluderCounts), reach (12 px) and fade maths are unchanged.
+
+Why not a per-pixel jittered/rotated 12-tap pattern (the first idea): 3 taps
+per half-axis reach at most 6 of the 12 pixel offsets, so any per-pixel
+pattern still misses half of the 2 px leaf positions somewhere. Jitter turns
+the stripes into a fixed screen-space dither that crawls under camera motion.
+textureGather would double coverage per tap, but the GL path is GLSL 330 /
+ES 300, which has no gather. A min-depth downsampled buffer needs a new pass
+in both executors.
+
+Red first: tests/fog_beam_render has a 2 px leaf case (24x1 texture, leaf
+columns found from the control frame and asserted 2 px wide). On the old
+shader 11 of 22 hole pixels within 11 px leaked, exactly at 1-2, 5-6 and 9-10
+px on both sides, worst +58 at 10 px (leaf itself +0). Now 0 leak and worst
++0. fog_math pins the coverage criterion: the new taps cover every 2 px
+window on all four half-axes; the old rings fail at 1-2/5-6/9-10. That test
+was red before the helper existed (no symbol). All other fog_beam_render
+output is byte-identical before/after: foliage hole(27)/hole(32)/strip(29)
++0, forward camera matrix, clipped/backward/short/horizon/stub/transverse
+numbers. cockpit_window_render passes, including the opaque interior shell
+beam occlusion case. It did not link on main on macOS (missing
+Input_SetTouchPicture stub, now added, the same stub as fog_beam_render).
+
+Cost (static, from the build's SPIR-V/MSL): before 14 sample ops (scene,
+centre depth, 12 unconditional taps), 1429 SPIR-V instructions. After 3
+sample ops (scene, centre depth, one in a 24-iteration lazy loop), 1226
+instructions. Per pixel: outside every lit and gated beam wedge 2 fetches
+(was 14); inside one 26 (was 14). Whether that is a net win depends on how
+much of the frame the wedges cover. UNVERIFIED: timed native Metal cost,
+whether the Metal compiler unrolls the 24-float tap array or spills it (the
+local Metal toolchain is not installed, so the MSL was not compiled here),
+and the native look at the replay 2:57 foliage spot. No new flag: this fixes
+the existing video.fog_lights occluder fade (fog_lights 0 still turns the
+whole path off), and output changes only where the old pattern had no
+evidence. Local run: Apple M2, OpenGL 4.1 (Metal-backed GL) harnesses.
+fog_beam_render ok, cockpit_window_render ok. gl_effects_runtime fails "beam
+pixel stays below clipping" identically on main and this branch on this Mac
+(pre-existing, not touched). ctest 211/217; the 6 failures are numpy missing
+from the host Python (cap_loader_integration, enhancement_prepare,
+scenery_converter, scenery_tree_preview, france1_prepare_recipe,
+tree_row_converter).
 # Stage gates as per-stage tables (22 December 2026)
 
 Curved roads and exact-source ground textures were hard-keyed to fin01/fra01

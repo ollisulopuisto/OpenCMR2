@@ -10,6 +10,9 @@ All notable changes to OpenCMR2 are documented here.
   full headlight strength, a red wash behind the car. New `--tail-light-amount 0..200`
   (`video.tail_light_amount`, tuning panel row, default 40; 100 = old strength, 0 = off).
   The original lamp glow sprite is unchanged. Native look not measured.
+- Fog beams no longer shine through the holes beside thin (2 px) foliage: the occluder
+  check behind `video.fog_lights` now samples every 2 px out to 12 px instead of at
+  4/8/12 px, and only for pixels inside a lit beam. Native Metal look and cost not measured.
 - Brake glow: the disc quad now sits inboard of the wheel face (a quarter of the wheel radius
   along the axle), so the depth test lets spokes and hubcap hide it and it glows only through
   the gaps instead of being painted over the hubcap. `--brake-glow-inset 0..400` (default 100,
