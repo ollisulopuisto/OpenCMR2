@@ -686,8 +686,15 @@ Claim: fix/helicopter-camera-framing. Owner screenshot/steering asks stable
 helicopter following, occasional late reframing after a turn and slight
 overshoot, not continuous anticipation or shake. Test bypass of original spring
 only while customized operator mode is on; never overwrite saved lag. Native
-label loses uppercase H/O; inspect font glyph path, use menu-consistent lowercase
-and verify actual pixels once exact owned font pair is available. Native feel,
+label lost its uppercase H/O. RESOLVED (23 Dec 2026, root cause in the original data):
+in-race menus draw with font slot 1, which is general\\hel_20pt from
+Game/Bigfiles/com640/com1024(+C).bfl. In all four archives that font maps no
+uppercase letter (82/84 codes: lowercase, digits, punctuation), and
+Font_DrawText skips unmapped characters, the same as the original. The loader,
+glyph table and distance field are not at fault. Lowercase is the in-race style
+(the label is now "drone: on/off"). Capitals would need glyphs the font does
+not have. tests/inrace_font_glyphs.py (OPENCMR2_DATA, skips without data)
+fails on "Human operator: On" and passes on the current labels. Native feel,
 projection and menu acceptance stay open. Dust59 and cockpit57 remain separate.
 
 Refinement validation:86/86Linux tests. Actual ChaseCamera_Update confirms custom
