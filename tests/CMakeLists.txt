@@ -907,3 +907,7 @@ add_executable(windshield_crack_runtime_test windshield_crack_runtime.cpp
 target_include_directories(windshield_crack_runtime_test PRIVATE ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/game)
 target_link_libraries(windshield_crack_runtime_test PRIVATE SDL3::SDL3)
 add_test(NAME windshield_crack_runtime COMMAND windshield_crack_runtime_test)
+
+add_executable(distance_field_test distance_field.cpp ${PROJECT_SOURCE_DIR}/src/render/distance_field.cpp)
+target_include_directories(distance_field_test PRIVATE ${PROJECT_SOURCE_DIR}/src/render)
+add_test(NAME distance_field COMMAND distance_field_test)
