@@ -81,3 +81,11 @@ fun:*StageDeform_ApplyPlanarDent*
 # a << aShift with aShift 32 for a texture without alpha, where a is 0
 [shift-exponent]
 fun:*LoadTGATexture*
+
+# third_party/enet computes offsetof(ENetProtocolHeader, sentTime) as
+# (size_t) &((ENetProtocolHeader *) 0)->sentTime (protocol.c), which UBSan
+# reports as member access within a null pointer (from the object-size
+# check, not null); no pointer is dereferenced. Upstream code, kept as is
+# (net_session and net_frontend trap without this).
+[object-size]
+src:*/third_party/enet/*

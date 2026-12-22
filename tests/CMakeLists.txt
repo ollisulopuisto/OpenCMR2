@@ -906,6 +906,7 @@ if(Python3_EXECUTABLE)
     add_test(NAME windshield_composition_wiring COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/windshield_composition_wiring.py)
     add_test(NAME cockpit_mesh_wiring COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cockpit_mesh_wiring.py)
     add_test(NAME cockpit_cabin_hull_wiring COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cockpit_cabin_hull_wiring.py)
+    add_test(NAME extern_array_size_lint COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/extern_array_size_lint.py)
     add_test(NAME blender_helper COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/blender_helper.py WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 endif()
 
