@@ -355,6 +355,9 @@ void WindshieldGlass_SetCockpitExtensionProfiles(int car, const CockpitExtension
 void WindshieldGlass_ClearCockpitExtensions(void);
 int WindshieldGlass_DrawCockpitExtension(int car);
 int WindshieldGlass_DrawCockpitMesh(int car);
+// Cockpit cabin hull (video.cockpit_cabin_hull): pass 0 colour before the interior root draws, pass 1
+// depth only after it; eye = camera world position. Returns triangles drawn (game/CabinHull.h).
+int WindshieldGlass_DrawCabinHull(int car, int pass, const FixVector *eye);
 void Windshield_DrawCrackPane(int view);
 int WindshieldGlass_GetInfo(int car, int *window, int *slot, unsigned *group,
                             int *damagedTexture, int *brokenTexture);
