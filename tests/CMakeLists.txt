@@ -907,3 +907,17 @@ add_executable(windshield_crack_runtime_test windshield_crack_runtime.cpp
 target_include_directories(windshield_crack_runtime_test PRIVATE ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/game)
 target_link_libraries(windshield_crack_runtime_test PRIVATE SDL3::SDL3)
 add_test(NAME windshield_crack_runtime COMMAND windshield_crack_runtime_test)
+
+# Actual GL executor pixels (tests/gl_effects_runtime.cpp, also runnable by hand through
+# gl_effects_runtime.py). Linux only: CI runs it on Mesa through SDL's offscreen driver.
+# Apple's OpenGL (4.1 on Metal) currently fails its "beam pixel stays below clipping" fog-light
+# check (mid-beam 255,255,255 where llvmpipe stays below), an open finding not hidden here.
+if(OPENCMR2_RENDERER_GL AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+ add_executable(gl_effects_runtime_test gl_effects_runtime.cpp)
+ add_dependencies(gl_effects_runtime_test opencmr2_platform)
+ target_include_directories(gl_effects_runtime_test PRIVATE $<TARGET_PROPERTY:opencmr2_platform,INCLUDE_DIRECTORIES>)
+ target_compile_definitions(gl_effects_runtime_test PRIVATE $<TARGET_PROPERTY:opencmr2_platform,COMPILE_DEFINITIONS>)
+ target_link_libraries(gl_effects_runtime_test PRIVATE SDL3::SDL3)
+ add_test(NAME gl_effects_runtime COMMAND gl_effects_runtime_test)
+ set_tests_properties(gl_effects_runtime PROPERTIES ENVIRONMENT SDL_VIDEODRIVER=offscreen)
+endif()
