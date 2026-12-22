@@ -24,6 +24,7 @@
 #include "render/dust_volume_math.h"
 #include "render/postprocess_pass.h"
 #include "render/gfx_internal.h"
+#include "render/stream_capacity.h"
 
 #include "shaders_spirv.h"
 
@@ -268,6 +269,7 @@ struct Executor : GfxExecutor {
     uint32_t vertexCapacity = 0, indexCapacity = 0;
     SDL_GPUTransferBuffer *uploadBuffer = nullptr;  // the frame's vertices and indices
     uint32_t uploadCapacity = 0;
+    StreamCapacity::Tracker vertexShrink, indexShrink, uploadShrink;
     SDL_GPUTexture *white2D = nullptr, *whiteCube = nullptr;
     std::unordered_map<uint32_t, SDL_GPUGraphicsPipeline *> pipelines;
     std::unordered_map<uint32_t, SDL_GPUSampler *> samplers;
@@ -2330,17 +2332,32 @@ struct Executor : GfxExecutor {
 
     // ---- frame execution ----
 
+    void GetStreamBufferBytes(unsigned long long *vb, unsigned long long *ib, unsigned long long *upload) override
+    {
+        *vb = vertexCapacity;
+        *ib = indexCapacity;
+        *upload = uploadCapacity;
+    }
+
+    // Capacities follow render/stream_capacity.h: bounded growth, and a shrink once a
+    // window of frames needed far less (these buffers are cycled, so held per frame in flight).
     void EnsureBuffers(uint32_t vertexBytes, uint32_t indexBytes)
     {
-        if (vertexBytes > vertexCapacity) {
+        uint32_t v = StreamCapacity::Grow(vertexCapacity, vertexBytes);
+        if (uint32_t shrink = vertexShrink.Note(vertexCapacity, vertexBytes))
+            v = std::max(shrink, vertexBytes);
+        if (v != vertexCapacity || vertexBuffer == NULL) {
             SDL_ReleaseGPUBuffer(device, vertexBuffer);
-            vertexCapacity = std::max(vertexBytes, vertexCapacity * 2);
+            vertexCapacity = v;
             SDL_GPUBufferCreateInfo info = { SDL_GPU_BUFFERUSAGE_VERTEX, vertexCapacity, 0 };
             vertexBuffer = SDL_CreateGPUBuffer(device, &info);
         }
-        if (indexBytes > indexCapacity) {
+        uint32_t i = StreamCapacity::Grow(indexCapacity, indexBytes);
+        if (uint32_t shrink = indexShrink.Note(indexCapacity, indexBytes))
+            i = std::max(shrink, indexBytes);
+        if (i != indexCapacity || indexBuffer == NULL) {
             SDL_ReleaseGPUBuffer(device, indexBuffer);
-            indexCapacity = std::max(indexBytes, indexCapacity * 2);
+            indexCapacity = i;
             SDL_GPUBufferCreateInfo info = { SDL_GPU_BUFFERUSAGE_INDEX, indexCapacity, 0 };
             indexBuffer = SDL_CreateGPUBuffer(device, &info);
         }
@@ -2353,9 +2370,13 @@ struct Executor : GfxExecutor {
         if (vertexBytes == 0 && indexBytes == 0)
             return;
         EnsureBuffers(std::max(vertexBytes, 4u), std::max(indexBytes, 4u));
-        if (vertexBytes + indexBytes > uploadCapacity) {
+        uint32_t uploadBytes = vertexBytes + indexBytes;
+        uint32_t u = StreamCapacity::Grow(uploadCapacity, uploadBytes);
+        if (uint32_t shrink = uploadShrink.Note(uploadCapacity, uploadBytes))
+            u = std::max(shrink, uploadBytes);
+        if (u != uploadCapacity || uploadBuffer == NULL) {
             SDL_ReleaseGPUTransferBuffer(device, uploadBuffer);
-            uploadCapacity = std::max(vertexBytes + indexBytes, uploadCapacity * 2);
+            uploadCapacity = u;
             SDL_GPUTransferBufferCreateInfo tbi = { SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, uploadCapacity, 0 };
             uploadBuffer = SDL_CreateGPUTransferBuffer(device, &tbi);
         }

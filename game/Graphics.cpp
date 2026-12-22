@@ -2321,6 +2321,24 @@ char g_str0x005207fc[] = "gamegauge";
 // PORT: one present for both window modes; the original waited for the
 // vertical blank unless the command line had the no-wait argument, which
 // now combines with the video.vsync option.
+// OpenCMR2 diagnostics: every 10 s of presenting, one log line splitting process memory into the
+// live textures (retained CPU levels, GPU estimate) and the frame streaming buffers, so a memory
+// report can be attributed from opencmr2.log alone. One texture registry walk per 10 s.
+static void Graphics_LogMemoryPeriodically(void)
+{
+    static DWORD last = 0;
+    DWORD now = Sys_GetTicks();
+    if (last != 0 && (DWORD)(now - last) < 10000)
+        return;
+    last = now;
+    unsigned long long cpu = 0, gpu = 0, vb = 0, ib = 0, up = 0;
+    int count = 0;
+    Gfx_GetTextureMemoryStats(&cpu, &gpu, &count);
+    Gfx_GetStreamBufferBytes(&vb, &ib, &up);
+    Sys_Log("memory: process %lluM | textures %d cpu %lluM gpu~%lluM | stream vb %lluM ib %lluM upload %lluM",
+            Sys_GetProcessMemoryBytes() >> 20, count, cpu >> 20, gpu >> 20, vb >> 20, ib >> 20, up >> 20);
+}
+
 void Graphics_PresentFrameAndResetCounters(void)
 {
     CMain::UpdateFrameTime();
@@ -2330,6 +2348,7 @@ void Graphics_PresentFrameAndResetCounters(void)
     g_sceneStatHidden = 0;
     g_fixMatrixMultiplyCount = 0;
     CGraphics::m_unk0x0065fa24 = 0;
+    Graphics_LogMemoryPeriodically();
     Gfx_Present(Args_Has(g_str0x005207fc) == 0 && Sys_GetOption("video.vsync", 1) != 0);
 }
 

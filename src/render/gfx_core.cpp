@@ -756,6 +756,15 @@ extern "C" void Gfx_GetTextureMemoryStats(unsigned long long *cpuBytes, unsigned
     if (textureCount)
         *textureCount = (int)s_textures.size();
 }
+extern "C" void Gfx_GetStreamBufferBytes(unsigned long long *vb, unsigned long long *ib, unsigned long long *upload)
+{
+    unsigned long long v = 0, i = 0, u = 0;
+    if (s_executor != NULL)
+        s_executor->GetStreamBufferBytes(&v, &i, &u);
+    if (vb) *vb = v;
+    if (ib) *ib = i;
+    if (upload) *upload = u;
+}
 extern "C" uint32_t Gfx_GetFrameVertices(void) { return s_lastVertices; }
 extern "C" uint32_t Gfx_GetFrameIndices(void) { return s_lastIndices; }
 extern "C" uint32_t Gfx_GetFrameTriangles(void) { return s_lastTriangles; }

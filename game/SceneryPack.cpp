@@ -10,6 +10,7 @@
 #include "ScenerySHA256.h"
 #include "SceneryPackFormat.h"
 #include "ScenerySourceFit.h"
+#include "SceneryCull.h"
 #include "FixedStrip.h"
 #include "StripHedge.h"
 #include "TreeRowFit.h"
@@ -31,6 +32,7 @@
 #include "port/gfx.h"
 #include <map>
 #include <unordered_map>
+#include <memory>
 #include <set>
 #ifdef rand
 #undef rand
@@ -67,13 +69,24 @@ unsigned loggedSecond=0,treeReplacementDraws=0,treeWindDraws=0,crowdDraws=0;unsi
 // Stage-scoped cache: stage objects live in one arena (Sector.cpp:144-161, g_stageObjects), so
 // addresses are stable until sector unload, where Sector.cpp:312 calls SceneryPack_Clear and drops it.
 static std::unordered_map<const void*,std::unordered_map<StageObject*,bool>> treeLodNear;
-static int treeLodRadius=250;static unsigned treeLodCardDraws=0;static bool treeLodLogged=false;
+static int treeLodRadius=250;static bool treeViewCull=true;static unsigned treeViewCulled=0;static unsigned treeLodCardDraws=0;static bool treeLodLogged=false;
 std::unordered_map<const Mesh*,CrowdMesh::Template<GfxVertex>> crowdMeshes;
 
-struct Part { int rowTree=-1;std::vector<GfxVertex> vertices; PackTexture *texture=nullptr; std::vector<SceneryMotion::WindVertex> wind; float windBottom=0,windHeight=0; };
+// vb: GPU-resident copy of `vertices` for trees drawn without wind (past video.tree_wind_radius),
+// created on first such draw and destroyed in SceneryPack_Clear. Static trees used to copy every
+// vertex into the frame's streaming buffer each frame (tens of MB per frame on France1, held once
+// per frame in flight by the SDL_GPU cycling).
+struct Part { int rowTree=-1;std::vector<GfxVertex> vertices; PackTexture *texture=nullptr; std::vector<SceneryMotion::WindVertex> wind; float windBottom=0,windHeight=0; GfxVertexBuffer *vb=nullptr; };
 struct PendingTree{GfxMatrix m;std::vector<Part> *parts;SceneryMotion::WindFrame frame;};
 static OrderedBatch<PendingTree,std::vector<std::vector<GfxVertex>>> pendingTrees;
-struct Asset { std::map<const Mesh*,std::vector<Part>> fitted; int sourceWidth=0,sourceHeight=0; SceneryFormat::Entry entry; std::string failure; std::set<std::string> loggedFailures; bool attempted=false,ready=false; std::vector<Part> parts; std::vector<PackTexture*> frames; };
+// fitted: per stage mesh, the parts mapped onto that mesh's card. The fit is a pure function of the
+// card's vertex bytes (Build/Map read positions and UVs; bottom/height come from the same bytes), and
+// stages repeat identical cards in many sector meshes, so meshes with byte-identical cards share one
+// vector (fittedByCard). Before, every mesh held its own copy of the parts plus its own wind cache:
+// ~150 MB of copies after 75 s of France1, growing with every new sector driven into.
+// A fitted tree: its parts in mesh units plus their bounding sphere (for the view cull).
+struct Fitted { std::vector<Part> parts; float centre[3]={0,0,0}; float radius=0; };
+struct Asset { std::map<const Mesh*,std::shared_ptr<Fitted>> fitted; std::map<std::string,std::shared_ptr<Fitted>> fittedByCard; int sourceWidth=0,sourceHeight=0; SceneryFormat::Entry entry; std::string failure; std::set<std::string> loggedFailures; bool attempted=false,ready=false; std::vector<Part> parts; std::vector<PackTexture*> frames; };
 std::vector<Asset> assets;
 struct RowDraw {PackTexture*texture=nullptr;unsigned short ids[4]={};std::vector<GfxVertex>vertices;std::vector<std::array<float,2>>weights;};
 struct RowPart {bool ready=false;Asset*asset=nullptr;const RallyRouteNode*route=nullptr;int routeCount=0;std::string hash;size_t count=0;std::vector<RowDraw>draws;};
@@ -228,7 +241,13 @@ void SceneryPack_RegisterSource(Texture *texture,const void *bytes,unsigned size
 }
 void SceneryPack_RegisterArchive(GenericFile *file,const char *path){if(file&&path)archives[file]=Leaf(path);}
 struct ReactCar{float x=0,z=0,speed=0;bool valid=false;uint64_t at=0;};static ReactCar reactCars[8];
-void SceneryPack_Clear(){rowParts.clear();rowVertexCount=0;rowLogged=false;pendingTrees.Clear();fixedParts.clear();crowdMeshes.clear();assets.clear();windIdentities.clear();windLogged.clear();treeOriginalLogged.clear();archives.clear();sourceIdentities.clear();identities.clear();unmatched.clear();for(auto t:ownedTextures)Gfx_DestroyTexture(t);ownedTextures.clear();textures.clear();loaded=false;identityContract=false;treeLogged=false;spectatorLogged=false;root.clear();animationTime=0;for(auto &c:reactCars)c=ReactCar();diagnosticObject=nullptr;diagnosticArticulated=false;diagnosticFrame=diagnosticChanges=loggedSecond=treeReplacementDraws=treeWindDraws=0;diagnosticTime=0;treeLodNear.clear();treeLodCardDraws=0;treeLodLogged=false;}
+static void DestroyPartBuffers(){
+    for(auto &a:assets){
+        for(auto &p:a.parts)if(p.vb){Gfx_DestroyVertexBuffer(p.vb);p.vb=nullptr;}
+        for(auto &f:a.fittedByCard)if(f.second)for(auto &p:f.second->parts)if(p.vb){Gfx_DestroyVertexBuffer(p.vb);p.vb=nullptr;}
+    }
+}
+void SceneryPack_Clear(){DestroyPartBuffers();rowParts.clear();rowVertexCount=0;rowLogged=false;pendingTrees.Clear();fixedParts.clear();brushParts.clear();crowdMeshes.clear();assets.clear();windIdentities.clear();windLogged.clear();treeOriginalLogged.clear();archives.clear();sourceIdentities.clear();identities.clear();unmatched.clear();for(auto t:ownedTextures)Gfx_DestroyTexture(t);ownedTextures.clear();textures.clear();loaded=false;identityContract=false;treeLogged=false;spectatorLogged=false;root.clear();animationTime=0;for(auto &c:reactCars)c=ReactCar();diagnosticObject=nullptr;diagnosticArticulated=false;diagnosticFrame=diagnosticChanges=loggedSecond=treeReplacementDraws=treeWindDraws=0;diagnosticTime=0;treeLodNear.clear();treeLodCardDraws=0;treeLodLogged=false;treeViewCulled=0;}
 void SceneryPack_Advance(int step){if(step>0)animationTime+=(unsigned)step;}
 void SceneryPack_SetReactionSource(int slot,int x,int z,int speed,bool valid){if(slot<0||slot>=8)return;reactCars[slot]={x/65536.f,z/65536.f,speed/65536.f,valid,animationTime};}
 static bool treeBatch=false;
@@ -375,23 +394,38 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
     }
     auto fitted=asset->fitted.find(mesh);
     if(fitted==asset->fitted.end()){
-        ScenerySourceFit::Fit fit;
-        if(!ScenerySourceFit::Build(v,mesh->field_0x10,fit)){
-            asset->fitted.emplace(mesh,std::vector<Part>{});Reject(*asset,"source card is cropped, nonplanar or invalid for full-canvas fit");LogRejection(*asset);return false;
-        }
-        std::vector<Part> parts=asset->parts;
-        for(auto &part:parts)for(auto &q:part.vertices){float xyz[3];
-            float u=.5f+q.x*asset->sourceHeight/asset->sourceWidth;
-            float sv=1.f-q.y;
-            fit.Map(u,sv,q.z,xyz);
-            if(!std::isfinite(xyz[0])||!std::isfinite(xyz[1])||!std::isfinite(xyz[2])){
-                asset->fitted.emplace(mesh,std::vector<Part>{});Reject(*asset,"source-fit produced nonfinite geometry");LogRejection(*asset);return false;
+        std::string card((const char*)v,sizeof(MeshVertexF)*(size_t)std::max(0,mesh->field_0x10));
+        auto shared=asset->fittedByCard.find(card);
+        if(shared!=asset->fittedByCard.end())fitted=asset->fitted.emplace(mesh,shared->second).first;
+        else{
+            auto empty=std::make_shared<Fitted>();
+            ScenerySourceFit::Fit fit;
+            if(!ScenerySourceFit::Build(v,mesh->field_0x10,fit)){
+                asset->fitted.emplace(mesh,empty);asset->fittedByCard.emplace(card,empty);Reject(*asset,"source card is cropped, nonplanar or invalid for full-canvas fit");LogRejection(*asset);return false;
             }
-            q.x=xyz[0];q.y=xyz[1];q.z=xyz[2];
+            auto parts=std::make_shared<Fitted>();parts->parts=asset->parts;
+            for(auto &part:parts->parts)for(auto &q:part.vertices){float xyz[3];
+                float u=.5f+q.x*asset->sourceHeight/asset->sourceWidth;
+                float sv=1.f-q.y;
+                fit.Map(u,sv,q.z,xyz);
+                if(!std::isfinite(xyz[0])||!std::isfinite(xyz[1])||!std::isfinite(xyz[2])){
+                    asset->fitted.emplace(mesh,empty);asset->fittedByCard.emplace(card,empty);Reject(*asset,"source-fit produced nonfinite geometry");LogRejection(*asset);return false;
+                }
+                q.x=xyz[0];q.y=xyz[1];q.z=xyz[2];
+            }
+            {   // Bounding sphere: box centre, farthest vertex.
+                float lo[3]={INFINITY,INFINITY,INFINITY},hi[3]={-INFINITY,-INFINITY,-INFINITY};
+                for(auto &part:parts->parts)for(auto &q:part.vertices){const float c[3]={q.x,q.y,q.z};for(int k=0;k<3;k++){lo[k]=std::min(lo[k],c[k]);hi[k]=std::max(hi[k],c[k]);}}
+                if(lo[0]<=hi[0]){for(int k=0;k<3;k++)parts->centre[k]=(lo[k]+hi[k])*.5f;
+                    float r2=0;for(auto &part:parts->parts)for(auto &q:part.vertices){float dx=q.x-parts->centre[0],dy=q.y-parts->centre[1],dz=q.z-parts->centre[2];r2=std::max(r2,dx*dx+dy*dy+dz*dz);}
+                    parts->radius=std::sqrt(r2);}
+            }
+            asset->fittedByCard.emplace(card,parts);
+            fitted=asset->fitted.emplace(mesh,std::move(parts)).first;
         }
-        fitted=asset->fitted.emplace(mesh,std::move(parts)).first;
     }
-    if(fitted->second.empty())return false;
+    std::vector<Part> &fittedParts=fitted->second->parts;
+    if(fittedParts.empty())return false;
     ++treeReplacementDraws;
     // Apply placement basis exactly once. Source-fit positions are already in
     // original mesh units, not normalized geometry multiplied by height again.
@@ -400,6 +434,18 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
         f.up.x/65536.f,f.up.y/65536.f,f.up.z/65536.f,0,
         f.forward.x/65536.f,f.forward.y/65536.f,f.forward.z/65536.f,0,
         f.position.x/65536.f,f.position.y/65536.f,f.position.z/65536.f,1};
+    // View cull (video.tree_view_cull, default 1): a shell whose bounding sphere is entirely outside
+    // the current perspective view draws nothing, so skip its wind rebuild, vertex streaming and
+    // draw. Returning true keeps the original card from drawing in its place.
+    if(treeViewCull){
+        const Fitted &ft=*fitted->second;
+        float cx=ft.centre[0]*m._11+ft.centre[1]*m._21+ft.centre[2]*m._31+m._41;
+        float cy=ft.centre[0]*m._12+ft.centre[1]*m._22+ft.centre[2]*m._32+m._42;
+        float cz=ft.centre[0]*m._13+ft.centre[1]*m._23+ft.centre[2]*m._33+m._43;
+        float sc=std::sqrt(std::max({m._11*m._11+m._12*m._12+m._13*m._13,m._21*m._21+m._22*m._22+m._23*m._23,m._31*m._31+m._32*m._32+m._33*m._33}));
+        GfxMatrix view,proj;Gfx_GetTransform(GFX_TRANSFORM_VIEW,&view);Gfx_GetTransform(GFX_TRANSFORM_PROJECTION,&proj);
+        if(SceneryCull::SphereOutside(view,proj,cx,cy,cz,ft.radius*sc)){++treeViewCulled;return true;}
+    }
     if(!treeLogged){Sys_Log("options: tree sidecar active (source-fitted successful override draw)");treeLogged=true;}
     unsigned phase=((unsigned)object->position.x*1664525u)^(unsigned)object->position.z;
     // Distance falloff (video.tree_wind_radius, world units, default 150, 0 =
@@ -425,9 +471,16 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
     if(!windOn){
         FlushTrees(); // keep the recorded order: anything deferred before this tree goes first
         State(m,true);
-        for(auto &p:fitted->second){
+        for(auto &p:fittedParts){
             treeTrianglesTotal+=p.vertices.size()/3;
-            Gfx_SetTexture(0,p.texture->surface);Gfx_DrawPrimitive(GFX_TRIANGLELIST,p.vertices.data(),p.vertices.size());
+            Gfx_SetTexture(0,p.texture->surface);
+            if(!p.vb&&!p.vertices.empty()&&(p.vb=Gfx_CreateVertexBuffer((DWORD)p.vertices.size()))){
+                GfxVertex *dst=Gfx_LockVertexBuffer(p.vb);
+                if(dst){memcpy(dst,p.vertices.data(),p.vertices.size()*sizeof(GfxVertex));Gfx_UnlockVertexBuffer(p.vb);}
+                else{Gfx_DestroyVertexBuffer(p.vb);p.vb=nullptr;}
+            }
+            if(p.vb)Gfx_DrawPrimitiveVB(GFX_TRIANGLELIST,p.vb,0,(DWORD)p.vertices.size());
+            else Gfx_DrawPrimitive(GFX_TRIANGLELIST,p.vertices.data(),p.vertices.size());
         }
         Gfx_PopState();return true;
     }
@@ -435,7 +488,7 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
     // per-vertex terms. Build the caches here, on the render thread, then either run the math now or defer
     // it to FlushTrees so a batch of trees can be computed on several threads. The draws are always recorded
     // on the render thread, in the order the trees were drawn.
-    for(auto &p:fitted->second){
+    for(auto &p:fittedParts){
         treeTrianglesTotal+=p.vertices.size()/3;
         if(p.wind.size()!=p.vertices.size()||p.windBottom!=bottom||p.windHeight!=height){
             FlushTrees(); // no pending job may read a cache that is about to change
@@ -447,7 +500,7 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
         }
         treeRustledVerticesTotal+=p.vertices.size();
     }
-    pendingTrees.Push({m,&fitted->second,windFrame});
+    pendingTrees.Push({m,&fittedParts,windFrame});
     if(!treeBatch)FlushTrees();
     return true;
 }
@@ -480,7 +533,7 @@ void FlushTrees(){
 void SceneryPack_BeginBatch(const float *eye, const void *eyeKey){
     // Read once per viewport batch, not thousands of string lookups per forest frame.
     // Nonpositive radius means unlimited; promote to float before squared thresholds.
-    treeLodRadius=std::max(0,Sys_GetOption("video.tree_3d_radius",250));
+    treeLodRadius=std::max(0,Sys_GetOption("video.tree_3d_radius",250));treeViewCull=Sys_GetOption("video.tree_view_cull",1)!=0;
     batchEyeKey=eyeKey;
     treeBatch=true;
     if(eye){batchEye[0]=eye[0];batchEye[1]=eye[1];batchEye[2]=eye[2];batchEye[3]=1.f;}
@@ -557,6 +610,7 @@ void SceneryPack_GetTreeStatus(unsigned *replacements,unsigned *wind,unsigned *o
  if(originalSources)*originalSources=(unsigned)treeOriginalLogged.size();
  if(farCards)*farCards=treeLodCardDraws;
 }
+unsigned SceneryPack_GetTreeViewCulled(){return treeViewCulled;}
 
 // Called AFTER the original material/state binding. No world transform, material,
 // culling, lighting, alpha mode, collision pointer or source vertex is changed.
