@@ -12,6 +12,7 @@
 #include <string>
 #include <array>
 #include <algorithm>
+#include <regex>
 static const double M_PI_=3.14159265358979323846;
 #define CHECK(x) do{if(!(x)){fprintf(stderr,"line %d: %s\n",__LINE__,#x);return 1;}}while(0)
 using u8=std::uint8_t;
@@ -127,6 +128,15 @@ int main(){
  CHECK(!RoadRounding::Apply(in.data(),40,"fra01",out)&&out.size()==3);
  // Country patterns: road names per country, ground names never.
  CHECK(RoadRounding::RoadPattern("fin01")&&RoadRounding::RoadPattern("ITA-ch")&&!RoadRounding::RoadPattern("cha01")&&!RoadRounding::RoadPattern("fi"));
+ // UK: uk01..uk11 and challenge cha08 ("uki-ch"): tarmac (T_, TL_, TLJ_, TJ_,
+ // T32T, T_M, G2T_, tc_, tsr_), gravel (G_) and mud road (M_<digit>, M_so)
+ // match; the grass verges (Gr_G, Gr_M, tw_), mud-grass fields (M_Gr) and
+ // lakes (Lk_) never do (collision surface ids 0/15/20 vs 19/21-24).
+ for(const char*stage:{"uk01","UK11","uki-ch"}){const char*p=RoadRounding::RoadPattern(stage);CHECK(p);
+  std::regex rx(p,std::regex::icase);
+  for(const char*n:{"T_1a","T_3b","TL_1b","TLJ_1a","TJ_1a","T32T1b","T_M1b","G2T_M1a","g2t_m3a","tc_1c","tsr_1a","TL_slo1a","G_1a","G_1ajcn","G_GM1c","g_gr1c","G_LM1a","M_1a","M_1b","M_so1a"})CHECK(std::regex_search(std::string(n),rx));
+  for(const char*n:{"Gr_G1a","Gr_M1a","Gr_1a","Gr_4a","M_Gr4a","M_GrT4c","Lk_1b","Lk_e1c","tw_gr1a","Stn_1b","Rnd_bt1a","K_1b","Wal_si2t","GL_1a"})CHECK(!std::regex_search(std::string(n),rx));}
+ CHECK(!RoadRounding::RoadPattern("u")&&!RoadRounding::RoadPattern("")&&!RoadRounding::RoadPattern("k01"));
  puts("road rounding: bend rounded, stitched, on original ground, originals kept, refusals untouched");
  return 0;
 }

@@ -1,3 +1,19 @@
+# Round roads: UK pattern (23 December 2026)
+
+`--roads round` skipped the whole UK: the stage ids are `uk01`..`uk11` and
+`uki-ch` (cha08), and RoadPattern keyed on three letters with no "uk" entry.
+The earlier "164/166" count never included uk01-uk11 because the scratch
+extractor only matched three-letter stage stems. RoadPattern now compares a
+key of any length; new key "uk": tarmac T_/TL_/TLJ_/TJ_/T32T/T_M/G2T_/tc_/tsr_
+(collision surface 0), gravel G_ (15) and mud road M_<digit>/M_so (20).
+Verges Gr_G/Gr_M/tw_ (21), mud-grass fields M_Gr (19), grass Gr_ (21-24) and
+lakes Lk_ never match. Surface ids come from pairing render and HPC triangles
+over every UK hi/lo file; widths from area/perimeter (tarmac 8-16 m, gravel
+11 m, mud 10-13 m, 2-6 km long per stage). tests/road_rounding.cpp was red
+(line 135, no pattern for uk01) before the entry. Offline probe over all 188
+local hi/lo render models (166 + 22 UK): 188 OK, no cracks, flips or off-plane
+points; UK mean outline turn 7.7-14.4 -> 2.4-4.2 degrees. UNVERIFIED: native
+look on a UK stage.
 # Cockpit cabin hull: fill the interior model's open edges (23 December 2026)
 
 Owner: "the inside model isn't extensive enough for when the camera pulls back"

@@ -7,6 +7,9 @@ All notable changes to OpenCMR2 are documented here.
 - Cockpit cabin hull: `--cockpit-cabin-hull 1` (`video.cockpit_cabin_hull`, default 0) fills the cockpit model's open roof, pillar, rear door and floor edges, seen when the speed FOV widens or the eye moves back, with the car's own body seen from inside. Dark tinted, windows stay open, every car. Native look unverified. See docs/cockpit-cabin-hull.md.
 - Experimental Finland forest-row replacement: opt-in private five-tree trunk/crown packs for two reviewed strip sources, with exact source/geometry gates, away-from-route fitting and behavioural tests. Hand reconstruction, not automatic segmentation; native appearance, FPS and collision fit are unverified. See docs/FINLAND1-TREE-ROWS.md.
 ### Fixed
+- `--roads round` now covers the UK: the eleven UK stages (uk01-uk11) and the UK challenge
+  stage cha08 had no road texture pattern and stayed angular. Offline check: 188/188 hi/lo
+  stage models rounded and pass the geometry checks. Native look not checked.
 - Rear lamps: they fed the fog glow/beam, air motes, snow glints and particle light at the
   full headlight strength, a red wash behind the car. New `--tail-light-amount 0..200`
   (`video.tail_light_amount`, tuning panel row, default 40; 100 = old strength, 0 = off).

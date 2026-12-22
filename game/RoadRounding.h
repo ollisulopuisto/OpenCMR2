@@ -46,7 +46,8 @@ struct Options{
 };
 
 // Game-wide road texture name patterns, keyed by the stage id's country
-// prefix (the first three letters, also for challenge stages "ita-ch").
+// prefix (the first three letters, also for challenge stages "ita-ch"; the UK
+// stages are "uk01".."uk11" and the UK challenge "uki-ch", so its key is "uk").
 inline const char*RoadPattern(const char*stage){
  static const std::pair<const char*,const char*>patterns[]={
   {"fin","^(gj?_[0-9]|g12g2)|_g[0-9]"},
@@ -57,9 +58,11 @@ inline const char*RoadPattern(const char*stage){
   {"aus","^(rg_([0-9]|jn|j[a-d]$)|rg[0-9]_rg[0-9]|rd_dst|t_([0-9]|jn|dst))"},
   {"ken","^rd_|^rdkn_"},
   {"jap","^(j_tm|jl_tm|t_[0-9]|tj_[0-9]|g_1|g_md)"},
+  // Tarmac (collision surface 0), gravel G_ (15), mud road M_<digit>/M_so (20).
+  {"uk","^(t_[0-9]|tl_|tlj_|tj_|t32t|t_m[0-9]|g2t_|tc_[0-9]|tsr_|g_|m_[0-9]|m_so)"},
  };
  if(!stage)return nullptr;
- for(auto&p:patterns){bool same=true;for(int i=0;i<3;i++)if(!stage[i]||std::tolower((unsigned char)stage[i])!=p.first[i]){same=false;break;}if(same)return p.second;}
+ for(auto&p:patterns){bool same=true;for(int i=0;p.first[i];i++)if(!stage[i]||std::tolower((unsigned char)stage[i])!=p.first[i]){same=false;break;}if(same)return p.second;}
  return nullptr;
 }
 
