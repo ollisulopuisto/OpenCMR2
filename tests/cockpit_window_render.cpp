@@ -34,6 +34,9 @@ bool Gfx_GpuIsAvailable(void) { return false; }
 extern "C" unsigned int Sys_GetTicks() { return 0; }
 extern "C" double Sys_GetTicksPrecise(void) { return 0; }
 extern "C" void Sys_GetDesktopSize(int *w, int *h) { *w = 96; *h = 64; }
+// input_sdl.cpp is not linked into this harness; the present path calls it
+// (same stub as fog_beam_render.cpp).
+extern "C" void Input_SetTouchPicture(int width, int height, BOOL stretch) { (void)width; (void)height; (void)stretch; }
 void TouchOverlay_RecordFrame(int, int, bool) {}   // harness: no touch overlay
 
 Graphics *g_pGraphics;

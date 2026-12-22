@@ -78,6 +78,25 @@ inline bool Fog_OccluderCounts(float neighborRaw, float segRefRaw, float nearZ, 
     }
     return neighborRaw >= segRefRaw * 0.30f;
 }
+// Occluder evidence tap pattern (mirrors occluderTapOffset in
+// shaders/fog.frag): kFogOccTaps raw-depth neighbors on the four screen axes
+// at radii 2, 4, ... 12 px (tap k: radius 2*(k/4+1), axis k%4 = +x, -x, +y,
+// -y). A 2 px step means every 2 px wide leaf within 12 px along an axis
+// covers at least one tap; the old 4/8/12 px rings left 2 px windows at
+// 1-2, 5-6 and 9-10 px where a thin leaf gave no evidence. Fewer taps per
+// half-axis cannot fix that per pixel: 3 taps reach at most 6 of the 12
+// pixel offsets, so any per-pixel jitter of 3 rings still misses half of the
+// thin-leaf positions somewhere (as a fixed screen-space dither instead of
+// stripes). The shader fetches these taps only for pixels inside a lit beam
+// wedge whose gate passes, so pixels outside every beam pay no tap at all.
+inline constexpr int kFogOccTaps = 24;
+inline constexpr float kFogOccRingStepPx = 2.f;
+inline void Fog_OccluderTapOffset(int k, float *dxPx, float *dyPx) {
+    float r = kFogOccRingStepPx * (float)(k / 4 + 1);
+    int axis = k % 4;
+    *dxPx = axis == 0 ? r : axis == 1 ? -r : 0.f;
+    *dyPx = axis == 2 ? r : axis == 3 ? -r : 0.f;
+}
 // Beam depth-gate reference (mirrors the gate line in shaders/fog.frag):
 // the per-pixel segment reference, raised to the biased lamp reference for
 // FORWARD beams (q < 1) so the car's own bodywork in front of the lamp
