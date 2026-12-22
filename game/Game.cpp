@@ -2641,6 +2641,25 @@ extern Mesh **g_sceneShadowMeshes;
 // (farthest first) when depth sorting is enabled, draws every node of the
 // queue with the given view mask bit and empties it.
 // FUNCTION: CMR2 0x0049cd20
+// OpenCMR2 cockpit cabin hull (video.cockpit_cabin_hull, default 0 = off; game/CabinHull.h): the car
+// index whose cockpit interior root this sorted node is, when this draw is that car's own cockpit view
+// (view 0/1, type 3, the view's own camera, interior visible in it); -1 otherwise. Split screen keeps
+// each view to its own car; chase, bonnet and replay free cameras never match.
+static int Game_CabinHullCar(SceneNode *pNode, int bit)
+{
+    if (bit < 0 || bit >= 2 || pNode == NULL || (pNode->viewMask & (1 << bit)) == 0 ||
+        g_unk0x0059be6c != g_viewNodes[bit] || g_unk0x0059be6c == NULL)
+        return -1;
+    for (int car = 0; car < 2; car++) {
+        if (pNode != g_carInteriorRoots[car])
+            continue;
+        int viewType = 0, viewDrone = 0;
+        AttractCapture_ViewSignature(bit, &viewType, &viewDrone);
+        return viewType == 3 && Sys_GetOption("video.cockpit_cabin_hull", 0) != 0 ? car : -1;
+    }
+    return -1;
+}
+
 void Game_DrawSortedNodes(int bit)
 {
     unsigned int i;
@@ -2648,8 +2667,18 @@ void Game_DrawSortedNodes(int bit)
     if ((unsigned int)CGame::m_transparentDrawCount >= 1) {
         if (g_depthSortDrawLists != 0)
             qsort(CGame::m_transparentDrawNodes, CGame::m_transparentDrawCount, sizeof(CGame::m_transparentDrawNodes[0]), Game_CompareTransparentDrawEntries);
-        for (i = 0; i < (unsigned int)CGame::m_transparentDrawCount; i++)
-            Game_DrawViewMaskNode((SceneNode *)CGame::m_transparentDrawNodes[i], bit);
+        for (i = 0; i < (unsigned int)CGame::m_transparentDrawCount; i++) {
+            SceneNode *pNode = (SceneNode *)CGame::m_transparentDrawNodes[i];
+            const int hullCar = Game_CabinHullCar(pNode, bit);
+            FixVector eye;
+            if (hullCar >= 0) {   // colour first: the interior drawn next covers it wherever it exists
+                FixMatrix_GetPosition(&eye, &g_unk0x0059be6c->world);
+                WindshieldGlass_DrawCabinHull(hullCar, 0, &eye);
+            }
+            Game_DrawViewMaskNode(pNode, bit);
+            if (hullCar >= 0)     // then depth only, so later effects treat the hull as opaque
+                WindshieldGlass_DrawCabinHull(hullCar, 1, &eye);
+        }
         CGame::m_transparentDrawCount = 0;
     }
 }
