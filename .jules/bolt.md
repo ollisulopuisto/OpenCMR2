@@ -172,3 +172,11 @@ Write even and odd interpolation phases into output slices, without two
 expanded input gathers per axis. A synthetic 512px mixed-alpha input used
 111,018 to 98,460 KiB median peak RSS with byte-identical mips and similar
 runtime. Clamp/repeat edges and singleton axes keep their original rounding.
+
+## 2026-12-22 - Scan binary distance field columns in two passes
+
+Font and sprite masks start with zero-cost seeds and missing sites. Find the
+nearest seed above and below in two contiguous sweeps, then run the original
+row transform. The synthetic mask batch fell from about 10.8 ms to 6.6 ms
+median; a rendered glyph batch went from 18.3 ms to 12.5 ms. Compared fields
+were bit-identical, and masks taller than 512 keep the original column path.
