@@ -1,5 +1,6 @@
 #include "CockpitExtension.h"
 #include "CockpitMesh.h"
+#include "CabinHull.h"
 // Runtime wiring for the cockpit windshield glass (video.windshield_cracks):
 // resolves, per car, which CIN window quad is the front windshield, its
 // damage break slot and exterior material group, and the exterior mesh's
@@ -1137,6 +1138,69 @@ int WindshieldGlass_DrawCockpitMesh(int car)
     return drawn;
 }
 
+// ---- cockpit cabin hull (video.cockpit_cabin_hull, default 0 = off) ----------------------------------
+// The car's own exterior body seen from inside fills the cockpit model's open edges (no roof, rear
+// pillars, rear doors or floor) when the speed FOV widens the view or the eye moves back. Pure rules
+// and the two-pass contract: game/CabinHull.h. Called by Game_DrawSortedNodes around the interior root's
+// draw: pass 0 (colour, no depth write) BEFORE the interior so the interior covers it wherever it exists,
+// pass 1 (depth only) AFTER it. Pass 0 builds the frame's triangle list; pass 1 reuses it.
+extern DWORD g_sceneAmbientD3D;   // SceneNode.cpp (Scene_SetAmbient)
+static std::vector<CabinHull::Tri> g_wgHullTris;
+static std::vector<GfxVertex> g_wgHullVerts;
+static int g_wgHullCar = -1;
+static int g_wgHullLoggedCount[WG_MAX_CARS] = { -1, -1, -1, -1, -1, -1, -1, -1 };
+
+int WindshieldGlass_DrawCabinHull(int car, int pass, const FixVector *eye)
+{
+    if (car < 0 || car >= WG_MAX_CARS || eye == NULL || Sys_GetOption("video.cockpit_cabin_hull", 0) == 0)
+        return 0;
+    if (pass == 0) {
+        g_wgHullCar = -1;
+        g_wgHullTris.clear();
+        g_wgHullVerts.clear();
+        CarPartSet *pParts = StageTiming_GetCarReplayRecord(car);
+        if (pParts == NULL)
+            return 0;
+        const float e[3] = { eye->x / 65536.0f, eye->y / 65536.0f, eye->z / 65536.0f };
+        int parts = 0;
+        for (int i = 0; i < pParts->count && i < 15; i++) {
+            Mesh *pMesh = pParts->geometry.meshes[i];
+            SceneNode *node = pParts->geometry.nodes[i];
+            if (pMesh == NULL || node == NULL)
+                continue;
+            float world[16];
+            WgWorldFromFixed((const int *)&node->world, world);
+            if (CabinHull::AppendMesh(g_wgHullTris, pMesh, (int)(node->flags & 0xff), world, e, g_sceneAmbientD3D) > 0)
+                parts++;
+        }
+        CabinHull::SortFarToNear(g_wgHullTris);
+        CabinHull::Flatten(g_wgHullTris, g_wgHullVerts);
+        g_wgHullCar = car;
+        // Transitions only: the count changes with the eye, so log when it crosses zero or first appears.
+        const int count = (int)g_wgHullTris.size();
+        if ((g_wgHullLoggedCount[car] <= 0) != (count <= 0) || g_wgHullLoggedCount[car] < 0) {
+            Sys_Log("cabin hull: car %d %s (%d triangles from %d exterior parts)", car,
+                    count > 0 ? "drawing" : "nothing to draw", count, parts);
+            g_wgHullLoggedCount[car] = count;
+        }
+    } else if (g_wgHullCar != car) {
+        return 0;   // no colour pass this frame for this car: never write depth on its own
+    }
+    if (g_wgHullVerts.empty())
+        return 0;
+    GfxMatrix identity = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+    Gfx_PushState();
+    Gfx_SetTransform(GFX_TRANSFORM_WORLD, &identity);
+    CabinHull::SetPassState(pass == 1 ? 1 : 0);
+    Gfx_SetObjectId((unsigned)car + 1);   // same id as the interior it completes (motion blur / car region)
+    Gfx_DrawPrimitive(GFX_TRIANGLELIST, g_wgHullVerts.data(), (DWORD)g_wgHullVerts.size());
+    Gfx_PopState();
+    const int drawn = (int)g_wgHullTris.size();
+    if (pass == 1)
+        g_wgHullCar = -1;
+    return drawn;
+}
+
 // Second attempt for cars whose first setup hit a transient miss (resolved == 0:
 // no glass profile / no damage textures yet). Called once after StageObjects_Init,
 // when CarEffects_Init has filled its tables and the car part sets exist. Cars that
@@ -1157,6 +1221,7 @@ void WindshieldGlass_ResetCache(void)
 {
     for (int i = 0; i < WG_MAX_CARS; i++) { g_wgDumped[i] = 0; g_wgCockpitMesh[i].byTexture.clear(); g_wgCockpitMesh[i].stamp = -1; g_wgCockpitMesh[i].polls = 0; }
     WindshieldGlass_ClearCockpitExtensions();
+    for (int i = 0; i < WG_MAX_CARS; i++) g_wgHullLoggedCount[i] = -1;   // log the cabin hull again on the next stage
     WindshieldGlass_RestoreAll();
     for (int i = 0; i < WG_MAX_CARS; i++) {
         g_wgInfo[i].resolved = 0;
