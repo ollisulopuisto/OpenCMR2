@@ -1990,6 +1990,7 @@ struct Executor : GfxExecutor {
         // sun and brighten inside projected car light beams (weather_glint.h).
         float glintAmt = particleType == 2 ? std::max(0, std::min(200, Sys_GetOption("video.snow_glint", 100))) / 100.0f : 0.0f;
         float glintAspect = backHeight > 0 ? (float)backWidth / (float)backHeight : 1.0f;
+        const bool rainLight = particleType == 1 && fogLightCount > 0 && Sys_GetOption("video.particle_light", 0) != 0;
         uint8_t *write = map;
         for (int i = 0; i < particleCount; i++) {
             const Particle &p = particles[i];
@@ -1999,6 +2000,16 @@ struct Executor : GfxExecutor {
                 float m = WeatherGlint_Twinkle(WeatherGlint_Phase(i, p.life), prox);
                 m = 1.0f + (m - 1.0f) * glintAmt;
                 pr *= m; pg *= m; pb *= m;
+                for (int li = 0; li < fogLightCount; ++li) {
+                    const GfxFogLight *L = &fogLights[li];
+                    WeatherGlint_LightBoost(p.x, p.y, glintAspect, L->x, L->y, L->intensity, L->r, L->g, L->b, &pr, &pg, &pb);
+                }
+                if (pr > 1.0f) pr = 1.0f;
+                if (pg > 1.0f) pg = 1.0f;
+                if (pb > 1.0f) pb = 1.0f;
+            } else if (rainLight) {
+                // Rain streaks in projected car light beams (video.particle_light): the
+                // same tinted beam boost the snow overlay uses (weather_glint.h).
                 for (int li = 0; li < fogLightCount; ++li) {
                     const GfxFogLight *L = &fogLights[li];
                     WeatherGlint_LightBoost(p.x, p.y, glintAspect, L->x, L->y, L->intensity, L->r, L->g, L->b, &pr, &pg, &pb);

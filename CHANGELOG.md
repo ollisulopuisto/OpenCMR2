@@ -15,6 +15,14 @@ All notable changes to OpenCMR2 are documented here.
   the gaps instead of being painted over the hubcap. `--brake-glow-inset 0..400` (default 100,
   0 = old position), `video.brake_glow_inset`. Native look not measured.
 ### Added
+- Particles lit by car lights: rain streaks and splashes (original pool and the
+  precipitation sidecar, plus the port rain overlay), dust plumes (fallback sheets and the
+  GPU volume), wheel spray/splash and tyre chips now brighten inside head and rear light
+  beams, tinted per lamp, from the same light field fog, snow glints and air motes use.
+  Drops and fine dust scatter mostly forward (brightest looking into a beam), chips evenly.
+  `--particle-light 0|1` (default 0; on in `--test-preset atmosphere`),
+  `video.particle_light`, Atmosphere menu and F10 rows. Colour only at draw time: no
+  physics, replay or frame-rate effect. Native Metal look not verified.
 - Opt-in dynamic chase-camera shake: `--camera-shake-style dynamic` (per launch; INI `video.camera_shake_dynamic`, default 0 = unchanged classic jitter). Near-still on smooth ground, a light mostly vertical tremor that grows with road roughness and speed, and one short damped kick on a hit or hard landing. Camera position only (no roll, FOV, blur or HUD), regular chase camera only, scaled by the existing Camera shake %. Unit-tested; native Finland 1 feel not yet compared.
 - Dirt cone / rooster tail: spinning wheels on dirt and gravel throw extra chips in a
   cone (back, lifted with speed, fanned sideways) so a fast corner shows a plume, not

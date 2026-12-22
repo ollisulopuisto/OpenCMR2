@@ -1,3 +1,36 @@
+# Particles lit by car lights (22 December 2026)
+
+Rain, dust plumes, wheel spray/splash and tyre debris now respond to head and
+rear lights like fog, snow glints and air motes already did (coverage matrix
+below). One flag, video.particle_light 0|1 (default 0; CLI --particle-light,
+rebuild.sh passthrough, Atmosphere menu row 15, F10 row, on in
+--test-preset atmosphere). Shared model, no fork: game/ParticleLight.h sums
+SnowGlint_ConeBoost over g_fogLightSources (the light field the glow update
+records) and multiplies each particle's colour per channel by
+1 + cone * gain * HG-phase * lamp tint, capped at 3x. The only per-class
+difference is the Henyey-Greenstein anisotropy (rain 0.6, spray 0.5, dust
+0.4, chips 0 = even) with half an isotropic floor, so the own headlights seen
+from the chase camera still lift particles and looking into a beam lifts them
+most. Hook sites, all draw-time colour only (no particle state, no rand, no
+dt: replay-stable and frame-rate independent): Particle_DrawAll (pool types
+0x04-0x0d clouds, 0x0e/0x0f/0x18 spray, 0x10-0x17 and 0x1d/0x1e chips, the
+dust plume and baseline dry-wheel sheets; GPU dust volume lobe colours before
+Gfx_DrawDustVolume), StageWeather_DrawViewPrecipitation (rain streak quads and
+splash billboards, original pool and sidecar, templates restored before the
+body sparks), and the port rain overlay on both renderers (gfx_gpu
+RenderParticles and GL RenderWeather, the existing WeatherGlint_LightBoost).
+No shader change: colours ride the existing vertex colours on SDL_GPU/Metal
+and GL. Tests: tests/particle_light.cpp (maths, red without the header),
+tests/particle_light_wiring.py (hook sites, flag, statelessness),
+tests/particle_light_render.cpp (+ .py, manual: real gfx_core -> GL executor
+pixels; beam lifts rain/dust/spray/chip, out-of-beam and flag-off
+byte-identical, red rear lamp red-only; passes on native macOS OpenGL 4.1 on
+the M2), tests/gl_effects_runtime.cpp rain-overlay block (passes on mac GL;
+the harness's older "beam pixel stays below clipping" and occluder checks fail
+on mac GL at HEAD too, unrelated). ctest 213/219 on macOS arm64, the 6 failures
+are numpy-missing tool tests. UNVERIFIED: native Metal look in a night/rain/
+dust stage, whether 3x cap and gains read right, FPS (per-particle cost is up
+to 8 cone tests per lit-class particle on the CPU).
 # Stage gates as per-stage tables (22 December 2026)
 
 Curved roads and exact-source ground textures were hard-keyed to fin01/fra01
@@ -1229,10 +1262,10 @@ verified gre01 archives (stage + texture), using the repo's generator
 ## Cross-effect light coverage matrix (todo for the shared principle)
 
 Responds to light today: fog (fog.frag), falling snowflakes, snow-surface
-glints, air motes. NO light response: rain streaks/splashes (flat grey),
-dust plumes, wheel spray, gravel/debris (fixed particle colour+shade). The
-praised reverse-lights-in-dust screenshot shows the fog/light overlay beams;
-the dust particles themselves are unlit.
+glints, air motes; and, behind video.particle_light (default 0, see the
+22 December 2026 entry), rain streaks/splashes, dust plumes (sheets and GPU
+volume), wheel spray/splash and tyre chips. Still unlit: exhaust smoke,
+glass/body debris (0x1c, already scene-lit), sparks (emitters).
 
 ## CI test repairs (branch fix/ci-test-platform-repairs, 1 Nov 2026)
 - tests/fog_uniforms.cpp: guard-page allocation now uses VirtualAlloc/PAGE_NOACCESS
