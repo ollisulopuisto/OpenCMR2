@@ -479,10 +479,12 @@ that country. Each added country makes its two archives required for prepare.
 | --- | --- | --- | --- | --- |
 | Greece | 4 (`bsh_tre4/6/7`, `shr_fr1`) | 2 (`bsh_01`, `bsh_4`) | 5 (`spe_cd01`-`05`) | 6 France `spe_05`-`10` |
 | Sweden | 2 (`tre_sd3a`, `tre_sd6a`, snow-laden spruces) | 3 (`tre_sd13a/14a/15a`) | 1 (`spc_sd1`) | 10 Finland `spc_ma*`/`spc_sd2-4` |
+| Italy | 14 (`fir_03a/1/2c/2d/4a`, `tre_05a/05b/05f/05i/06b/10a/9`, `tree10b`, `tree2b`) | 7 (`bsh_1a/1b/2/3/4a/4b/4c`) | 0 | 11 France `spe_05`-`10`/`spc_mn*` |
 
 Counts are per archive; hi and lo each carry them. Not added in Greece:
 `bsh_02`/`bsh_gr2` (multi-bush atlases) and `bsh_sh1a/b/c/z` (hedge strips).
 Not added in Sweden: `tre_fira/b/c/z` and `tre_hs*` (forest strips), and the two-or-three-tree atlases `tre_sd1a/2a/2c/4a/7a/10a/12a/16a/18a`.
+Not added in Italy: `tre_w01a`-`tre_w09b` (forest strips) and `tre_3ab`/`tre_3cd` (two-tree atlases).
 Reviewed on a software contact sheet only; native appearance is unverified.
 
 ### Reviewed fixed-cutout extension
