@@ -256,7 +256,9 @@ if [ "$ASSETS_ONLY" = 0 ]; then
     rm -rf build/macos
 
     echo "==> Configuring (preset: macos)"
-    cmake --preset macos
+    # Tests that read scenery need numpy/Pillow: point CMake at the scenery venv when it exists.
+    VENV_PY="$PWD/tools/scenery-patch/.venv/bin/python"
+    if [ -x "$VENV_PY" ]; then cmake --preset macos -DPython3_EXECUTABLE="$VENV_PY"; else cmake --preset macos; fi
 
     echo "==> Building"
     cmake --build --preset macos -j"$(sysctl -n hw.ncpu)"
