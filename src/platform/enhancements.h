@@ -18,7 +18,7 @@ struct EnhancementOptions {
         auto equal=key.find('=');
         std::string inlineValue;
         if(equal!=key.npos){inlineValue=key.substr(equal+1);key.resize(equal);}
-        if(equal==key.npos && key=="--asset-upgrades"){trees="shell";treeCoverage="all";spectators="animated";textures="uprez";roads="finland1";return true;}
+        if(equal==key.npos && key=="--asset-upgrades"){trees="shell";treeCoverage="all";spectators="animated";textures="uprez";roads="round";return true;}
         if(equal==key.npos && key=="--prepare-only"){prepareOnly=true;return true;}
         if(equal==key.npos && key=="--install-enhancement-deps"){installDependencies=true;return true;}
         if(key!="--camera-shake-style"&&key!="--strip-hedge"&&key!="--tree-rows"&&key!="--camera-roll"&&key!="--sun-glare"&&key!="--textures"&&key!="--roads"&&key!="--tree-wind"&&key!="--car-names"&&key!="--trees"&&key!="--spectators"&&key!="--driver-names"&&key!="--cars"&&key!="--mods-dir"&&key!="--effect"&&key!="--attract-capture"&&key!="--capture-interval"&&key!="--capture-count"&&key!="--speed-fov"&&key!="--tunnel-vision"&&key!="--tunnel-lines"&&key!="--speed-motes-stretch"&&key!="--speed-motes-amount"&&key!="--speed-motes-size"&&key!="--dof-blur-max-px"&&key!="--speed-streak"&&key!="--speed-hold"&&key!="--tree-coverage"&&key!="--spectator-gain"&&key!="--cockpit-eye-shift"&&key!="--tree-coverage"&&key!="--spectator-gain"&&key!="--camera-move-chase"&&key!="--camera-move-cockpit"&&key!="--camera-move-car"&&key!="--fov-dolly-curve"&&key!="--tire-debris"&&key!="--dirt-cone"&&key!="--tail-light-beam"&&key!="--brake-glow-inset"&&key!="--tree-rustle"&&key!="--spectator-irregular"&&key!="--tire-track-length"&&key!="--tire-track-history"&&key!="--camera-move-type"&&key!="--fov-preview"&&key!="--dof-focus-car"&&key!="--drone-speed-drop"&&key!="--drone-distance"&&key!="--speed-fov-cockpit"&&key!="--cockpit-blur-clear"&&key!="--test-preset"&&key!="--fog-amount"&&key!="--fog-glow"&&key!="--fog-clear"&&key!="--fog-lights"&&key!="--fog-cull"&&key!="--fog-probe"&&key!="--fog-spatial"&&key!="--brush-volume"&&key!="--fog-evolve"&&key!="--air-motes-amount"&&key!="--snow-glint"&&key!="--cockpit-door-extend"&&key!="--cockpit-extend-rear"&&key!="--cockpit-extend-probe"&&key!="--dump-interior"&&key!="--cockpit-mesh"&&key!="--windshield-crack-overlay"&&key!="--windshield-dirt-fade-cracked"&&key!="--tunnel-track"&&key!="--diag-replay-glass"&&key!="--replay-export")return false;
@@ -28,7 +28,7 @@ struct EnhancementOptions {
         if(key=="--camera-roll"){char*end=nullptr;long n=strtol(value.c_str(),&end,10);if(value.empty()||*end||n<0||n>100)error="--camera-roll expects 0..100";else overrides["video.camera_roll"]=(int)n;}
         if(key=="--sun-glare") {char*end=nullptr;long n=strtol(value.c_str(),&end,10);if(value.empty()||*end||n<0||n>100)error="--sun-glare expects0..100";else overrides["video.sun_glare"]=(int)n;}
         if(key=="--textures"){if(value!="original"&&value!="france1"&&value!="uprez")error="--textures expects original, france1 or uprez";else textures=value;}
-        if(key=="--roads"){if(value!="original"&&value!="curved"&&value!="finland1")error="--roads expects original, curved or finland1";else roads=value;}
+        if(key=="--roads"){if(value!="original"&&value!="curved"&&value!="finland1"&&value!="round")error="--roads expects original, curved, finland1 or round";else roads=value;}
         if(key=="--tree-rows"){if(value!="0"&&value!="1")error="--tree-rows expects 0 or 1";else overrides["video.tree_rows"]=value=="1";}
         if(key=="--tree-wind"){if(value!="on"&&value!="off")error="--tree-wind expects on or off";else overrides["video.tree_wind"]=value=="on";}
         if(key=="--car-names"){if(value!="original"&&value!="skin")error="--car-names expects original or skin";else carNames=value;}
@@ -244,6 +244,8 @@ struct EnhancementOptions {
     }
     void Apply(){
         if(!textures.empty())overrides["video.texture_uprez"]=textures=="uprez";
+        // round needs no prepared pack: the game rounds each stage's own render model at load.
+        if(roads=="round")overrides["video.road_round"]=1;
         ApplyTestPreset();
         if(!trees.empty()&&!overrides.count("video.tree_wind"))overrides["video.tree_wind"]=trees!="original";
         if(!carNames.empty())overrides["video.skin_car_names"]=carNames=="skin";
@@ -260,7 +262,7 @@ struct EnhancementOptions {
 inline const char *EnhancementHelp(){return
 "OpenCMR2 options (per launch, no saved selection changes):\n"
 "  Valued enhancement flags accept --name value or --name=value.\n"
-"  --asset-upgrades            Opt-in broader trees/bushes + 2Dcrowds + ground2x + Finland1 roads\n"
+"  --asset-upgrades            Opt-in broader trees/bushes + 2Dcrowds + ground2x + rounded roads\n"
 "  --data PATH                 Owned installed PC game data\n"
 "  --user-dir PATH             Explicit DIFFERENT saves/settings profile\n"
 "  --scenery-dir PATH          Existing read-only sidecar pack\n"
@@ -274,7 +276,8 @@ inline const char *EnhancementHelp(){return
 "  --textures original|france1|uprez  Exact-source opaque ground2x filter (uprez: Finland1 + France1)\n"
 "                              uprez: Finland1/France1 ground + forest/hedge/fence cutout2x; no new detail\n"
 "                              Other stages stay original; native unverified\n"
-"  --roads original|curved|finland1      finland1: visual-only curves, original physics/route retained\n"
+"  --roads original|curved|finland1|round  round: every stage, road corners rounded at load (visual only,\n"
+"                              original contact/physics/route); finland1: Finland1 only, prepared pack\n"
 "                              Exact original source only; others stay original\n"
 "                              curved: legacy Ballon paired research; FIN unchanged; native unverified\n"
 "                              Requires Python3.10+ with numpy; no auto download\n"

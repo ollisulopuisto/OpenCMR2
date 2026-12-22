@@ -23,6 +23,7 @@
 #                               it covers the owned Finland1/France1/Greece1 stages; france1 filters France1 only;
 #                               original opts out (unfiltered originals). Bare build-only runs stay build-only.
 #   --roads curved              Experimental Ballon curved road
+#   --roads round               Every stage: road corners rounded at load (visual only; --all-mods default)
 #   --driver-names real         Real driver names (display only)
 #   --install-enhancement-deps  Allow uv to set up an isolated Python with Pillow/numpy (network); default is no downloads
 #   --assets-only               Skip the rebuild and prepare with the existing binary
@@ -94,7 +95,7 @@ while [ "$#" -gt 0 ]; do
         --trees) need_value "$@"; case "$2" in crossed|shell) ;; *) die "--trees takes crossed or shell, got '$2'" ;; esac; FLAGS+=(--trees "$2"); shift 2 ;;
         --spectators) need_value "$@"; [ "$2" = animated ] || die "--spectators takes animated, got '$2'"; FLAGS+=(--spectators "$2"); shift 2 ;;
         --textures) need_value "$@"; case "$2" in original|france1|uprez) ;; *) die "--textures takes original, france1 or uprez, got '$2'" ;; esac; TEXTURES_VALUE="$2"; shift 2 ;;
-        --roads) need_value "$@"; [ "$2" = curved ] || die "--roads takes curved, got '$2'"; FLAGS+=(--roads "$2"); shift 2 ;;
+        --roads) need_value "$@"; case "$2" in curved|round) ;; *) die "--roads takes curved or round, got '$2'" ;; esac; FLAGS+=(--roads "$2"); shift 2 ;;
         --driver-names) need_value "$@"; [ "$2" = real ] || die "--driver-names takes real, got '$2'"; FLAGS+=(--driver-names "$2"); shift 2 ;;
         --install-enhancement-deps) FLAGS+=(--install-enhancement-deps); shift ;;
         --test-preset) need_value "$@"; TEST_PRESET="$2"; shift 2 ;;
@@ -214,7 +215,7 @@ if [ "$PREPARE" = 1 ]; then
     [ -d "$DATA" ] || die "game data folder not found: $DATA"
     if [ "$ALL_MODS" = 0 ]; then
     case " ${FLAGS[*]} " in
-        *" --roads "*) n=$(find "$DATA" -iname fra01hi.bfl 2>/dev/null | wc -l | tr -d ' ')
+        *" --roads curved "*) n=$(find "$DATA" -iname fra01hi.bfl 2>/dev/null | wc -l | tr -d ' ')
             [ "$n" = 1 ] || die "--roads curved needs exactly one fra01hi.bfl (Ballon) under $DATA, found $n" ;;
     esac
     case " ${FLAGS[*]} " in

@@ -25,9 +25,11 @@ int main(){
  CHECK(run("0")&&e2.empty()&&hedge.overrides["video.strip_hedge"]==0);
  CHECK(run("2")&&!e2.empty());CHECK(run("x")&&!e2.empty());}
 
- {EnhancementOptions pack;char a0[]="test",a1[]="--asset-upgrades";char*av[]={a0,a1};int i=1;CHECK(pack.Consume(i,2,av,error)&&error.empty());pack.Apply();CHECK(pack.trees=="shell"&&pack.treeCoverage=="all"&&pack.spectators=="animated"&&pack.textures=="uprez"&&pack.roads=="finland1"&&pack.overrides["video.texture_uprez"]==1);}
+ {EnhancementOptions pack;char a0[]="test",a1[]="--asset-upgrades";char*av[]={a0,a1};int i=1;CHECK(pack.Consume(i,2,av,error)&&error.empty());pack.Apply();CHECK(pack.trees=="shell"&&pack.treeCoverage=="all"&&pack.spectators=="animated"&&pack.textures=="uprez"&&pack.roads=="round"&&pack.overrides["video.texture_uprez"]==1&&pack.overrides["video.road_round"]==1);}
 
- {EnhancementOptions road;std::string a[]={"test","--roads","curved"};char*av[]={a[0].data(),a[1].data(),a[2].data()};int k=1;CHECK(road.Consume(k,3,av,error)&&error.empty()&&road.roads=="curved"&&!road.NeedsPack());road.Apply();CHECK(road.overrides.empty());a[2]="original";av[2]=a[2].data();k=1;CHECK(road.Consume(k,3,av,error)&&error.empty()&&road.roads=="original");a[2]="bad";av[2]=a[2].data();k=1;CHECK(road.Consume(k,3,av,error)&&!error.empty());error.clear();}
+ {EnhancementOptions road;std::string a[]={"test","--roads","curved"};char*av[]={a[0].data(),a[1].data(),a[2].data()};int k=1;CHECK(road.Consume(k,3,av,error)&&error.empty()&&road.roads=="curved"&&!road.NeedsPack());road.Apply();CHECK(road.overrides.empty());a[2]="original";av[2]=a[2].data();k=1;CHECK(road.Consume(k,3,av,error)&&error.empty()&&road.roads=="original");a[2]="round";av[2]=a[2].data();k=1;{EnhancementOptions r;CHECK(r.Consume(k,3,av,error)&&error.empty()&&r.roads=="round"&&!r.NeedsPack());r.Apply();CHECK(r.overrides["video.road_round"]==1);}
+ a[2]="finland1";av[2]=a[2].data();k=1;{EnhancementOptions r;CHECK(r.Consume(k,3,av,error)&&error.empty()&&r.roads=="finland1");r.Apply();CHECK(!r.overrides.count("video.road_round"));}
+ a[2]="bad";av[2]=a[2].data();k=1;CHECK(road.Consume(k,3,av,error)&&!error.empty());error.clear();}
 
  {EnhancementOptions texture;std::string a[]={"test","--textures","france1"};char*av[]={a[0].data(),a[1].data(),a[2].data()};int k=1;CHECK(texture.Consume(k,3,av,error)&&error.empty()&&texture.textures=="france1"&&!texture.NeedsPack());texture.Apply();CHECK(texture.overrides["video.texture_uprez"]==0);a[2]="wrong";av[2]=a[2].data();k=1;CHECK(texture.Consume(k,3,av,error)&&!error.empty());error.clear();}
  std::string args[]={"test","--trees","crossed","--spectators","original","--driver-names","real"};

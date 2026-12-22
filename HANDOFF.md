@@ -1,3 +1,38 @@
+# Rounded road corners on every stage, at load (23 December 2026)
+
+Owner: "track geometry, corners, is still blocky, angled". Why the old
+curves still looked angled: they were off by default, Finland1/France1
+only (`--roads finland1` in --all-mods, `--roads curved` for Ballon), and the
+recipe added one midpoint per road-edge segment, capped at 0.35 m.
+New `--roads round` (set by --asset-upgrades and tools/all-mods.flags):
+CurvedRoad_Begin runs game/RoadRounding.h on the stage's own temp.c3d before
+the loader. It needs no per-stage data. Road triangles are matched by texture
+name (one pattern per country prefix). The outline is the set of welded edges
+between a road triangle and a ground triangle. Each outline edge gets up to 6
+points on a centripetal Catmull-Rom curve, one point per 3 degrees of turn.
+Both triangles of the edge are re-fanned to the same points, so there are no
+cracks. A point stays inside the edge's two original triangles, takes its
+height from that plane and never sits on steep (bank or wall) triangles.
+Folded pairs with opposite winding, and faces that already have a split edge,
+keep their straight edges. Per-mesh vertex limit (<2000) respected. Original
+vertex/light prefixes are byte-identical. Contact/FIN/route/physics untouched
+(no contact buffer, exact edges off).
+tests/road_rounding.cpp was red (no header) before RoadRounding.h. It now
+pins a synthetic bend: rounded (max turn more than halved), stitched (open
+edge count unchanged), on the original sloped ground, originals kept,
+deterministic, and refusals leave the output untouched.
+tests/enhancements.cpp was red before `round` existed.
+Offline: tests/road_rounding_probe over every owned hi/lo temp.c3d (extracted
+to scratch, never committed). 164/166 pass all checks: re-parse, plan area
+conserved (no flips/overlaps), no new open edges, added vertices on an original
+plane, outline turn reduced (mean about 8-15 to 3 degrees per vertex). cha08
+(uki-ch) has no pattern and stays original. Load cost is under 0.1 s per stage.
+220/220 ctest on macOS arm64.
+UNVERIFIED: native Metal look, frame time, z-fighting with road decals. Known
+limits: road interior and verge outer edges stay straight between rows.
+Kenya/Italy/Australia/Japan road patterns come from texture/surface
+inspection only.
+
 # Stage gates as per-stage tables (22 December 2026)
 
 Curved roads and exact-source ground textures were hard-keyed to fin01/fra01
