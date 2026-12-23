@@ -1,3 +1,7 @@
+# Rounded road corners on by default on macOS and Windows (23 December 2026)
+
+`video.road_round` joined kDesktopDefaults (tuned_defaults.h); it needs no prepared pack. Any other named `--roads`
+value now sets it to 0, so `--roads original` still gives the original corners and the prepared road sets stay alone.
 # Fog light of a car far to the side (23 December 2026)
 
 A stage tour of Italy 4 showed a white wedge in the sky: the fog light of the parked car, 784 units away and 89 degrees
