@@ -307,7 +307,11 @@ static void LogGenericSummary(){
  Sys_Log("scenery: generic strip volume stage summary: %zu of %zu strip parts drawn with volume, %zu quads extruded, %u quad draws; %zu textures",parts,genericParts.size(),quads,genericQuadsDrawn,stripTemplates.size());
  genericQuadsDrawn=0;
 }
-void SceneryPack_Clear(){LogGenericSummary();DestroyPartBuffers();genericParts.clear();stripTemplates.clear();std::vector<GfxVertex>().swap(stripScratch);std::vector<GfxVertex>().swap(windScratch);std::vector<WORD>().swap(stripIndices);genericLogged=false;rowParts.clear();rowVertexCount=0;rowLogged=false;pendingTrees.Clear();fixedParts.clear();brushParts.clear();crowdMeshes.clear();assets.clear();windIdentities.clear();windLogged.clear();treeOriginalLogged.clear();archives.clear();sourceIdentities.clear();identities.clear();unmatched.clear();for(auto t:ownedTextures)Gfx_DestroyTexture(t);ownedTextures.clear();textures.clear();loaded=false;identityContract=false;treeLogged=false;spectatorLogged=false;root.clear();animationTime=0;for(auto &c:reactCars)c=ReactCar();diagnosticObject=nullptr;diagnosticArticulated=false;diagnosticFrame=diagnosticChanges=loggedSecond=treeReplacementDraws=treeWindDraws=0;diagnosticTime=0;treeLodNear.clear();treeLodCardDraws=0;treeLodLogged=false;treeViewCulled=0;stackedMeshes.clear();}
+static void LogStackedSummary(){
+    if(stackedMeshes.empty())return;unsigned n=0;for(auto &m:stackedMeshes)n+=m.second;
+    Sys_Log("scenery: stacked tree billboards this stage: %u of %zu two-card meshes stand as one tree",n,stackedMeshes.size());
+}
+void SceneryPack_Clear(){LogGenericSummary();LogStackedSummary();DestroyPartBuffers();genericParts.clear();stripTemplates.clear();std::vector<GfxVertex>().swap(stripScratch);std::vector<GfxVertex>().swap(windScratch);std::vector<WORD>().swap(stripIndices);genericLogged=false;rowParts.clear();rowVertexCount=0;rowLogged=false;pendingTrees.Clear();fixedParts.clear();brushParts.clear();crowdMeshes.clear();assets.clear();windIdentities.clear();windLogged.clear();treeOriginalLogged.clear();archives.clear();sourceIdentities.clear();identities.clear();unmatched.clear();for(auto t:ownedTextures)Gfx_DestroyTexture(t);ownedTextures.clear();textures.clear();loaded=false;identityContract=false;treeLogged=false;spectatorLogged=false;root.clear();animationTime=0;for(auto &c:reactCars)c=ReactCar();diagnosticObject=nullptr;diagnosticArticulated=false;diagnosticFrame=diagnosticChanges=loggedSecond=treeReplacementDraws=treeWindDraws=0;diagnosticTime=0;treeLodNear.clear();treeLodCardDraws=0;treeLodLogged=false;treeViewCulled=0;stackedMeshes.clear();}
 void SceneryPack_Advance(int step){if(step>0)animationTime+=(unsigned)step;}
 void SceneryPack_SetReactionSource(int slot,int x,int z,int speed,bool valid){if(slot<0||slot>=8)return;reactCars[slot]={x/65536.f,z/65536.f,speed/65536.f,valid,animationTime};}
 static bool treeBatch=false;
@@ -423,7 +427,12 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
         if(mesh->field_0x10>64||!GroupCard(mesh,texture,groups[0])||!GroupCard(mesh,second,groups[1]))return false;
         groupCount=2;
         auto verdict=stackedMeshes.find(mesh);
-        if(verdict==stackedMeshes.end())verdict=stackedMeshes.emplace(mesh,Stacked(groups[0],groups[1],height)).first;
+        if(verdict==stackedMeshes.end()){
+            verdict=stackedMeshes.emplace(mesh,Stacked(groups[0],groups[1],height)).first;
+            unsigned n=0;for(auto &m:stackedMeshes)n+=m.second;
+            if(n==1&&verdict->second)Sys_Log("options: stacked tree billboard %s+%s: one plane, edge on edge; drawn as one converted tree when both cards resolve",asset->entry.source.c_str(),secondAsset->entry.source.c_str());
+            if(n==1&&!verdict->second)Sys_Log("options: two-card billboard %s+%s: cards not stacked; keeping original mesh",asset->entry.source.c_str(),secondAsset->entry.source.c_str());
+        }
         if(!verdict->second)return false;
     }
     groups[0].asset=asset;if(groupCount>1)groups[1].asset=secondAsset;
