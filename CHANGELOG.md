@@ -4,6 +4,7 @@ All notable changes to OpenCMR2 are documented here.
 
 ## [Unreleased]
 
+- **Look change on macOS and Windows:** rounded road crests, the complete cockpit, 3D hedges and strips in every country (with prepared textures), reacting spectators and particles lit by car lights are on by default. Each option with `0` turns one off. Other platforms are unchanged.
 - **Look change:** cockpit windscreen dirt is now small splashes over a thin film, left where the car's own wipers do not reach (`--windshield-dirt-fine 0` = old blobs).
 - Windscreen dirt and cracks are drawn on the cockpit's own windscreen: nothing above the upper rim, no diagonal edge.
 - `--cockpit-full-interior`: side window glass continues rearward and is mirrored to the passenger side.
