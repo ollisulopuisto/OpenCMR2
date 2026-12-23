@@ -7,6 +7,12 @@ All notable changes to OpenCMR2 are documented here.
 - Cockpit cabin hull: `--cockpit-cabin-hull 1` (`video.cockpit_cabin_hull`, default 0) fills the cockpit model's open roof, pillar, rear door and floor edges, seen when the speed FOV widens or the eye moves back, with the car's own body seen from inside. Dark tinted, windows stay open, every car. Native look unverified. See docs/cockpit-cabin-hull.md.
 - Experimental Finland forest-row replacement: opt-in private five-tree trunk/crown packs for two reviewed strip sources, with exact source/geometry gates, away-from-route fitting and behavioural tests. Hand reconstruction, not automatic segmentation; native appearance, FPS and collision fit are unverified. See docs/FINLAND1-TREE-ROWS.md.
 ### Changed
+- `video.gpu_pass_log = 1` now names every Metal encoder of a frame (copy/blit passes, render
+  passes, SDL blits, MetalFX) per command buffer with Metal System Trace's shared ordinals
+  (B0, R1, ...), and logs after 600 and 3000 *race* frames (uncapped, the old frame count passed
+  6000 before the race started, so only menu frames were ever logged). Every encoder and command
+  buffer also gets a Metal label for xctrace. Diagnostics only; no rendering change. Race-frame
+  log and labels in xctrace not checked natively.
 - `--roads round`: the road surface's own longitudinal rows (centre/rut lines inside one road
   texture) now bend with the rounded edges, and the wobble only runs along the road, not across
   verge or road tile seams. Native look not checked.
