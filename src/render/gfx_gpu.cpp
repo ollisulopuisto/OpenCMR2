@@ -238,6 +238,7 @@ struct Executor : GfxExecutor {
     SDL_GPUShader *fsDustVolume = nullptr, *fsDustComposite = nullptr;
     SDL_GPUGraphicsPipeline *dustVolumePipeline = nullptr, *dustCompositePipeline = nullptr;
     SDL_GPUTexture *dustVolumeTarget = nullptr, *dustCompositeTarget = nullptr;
+    int dustVolumeDivisor = 2;   // backbuffer / volume target size (video.dust_volume_quality)
     bool dustVolumeLogged=false;
     bool SupportsDustVolume() override {
         if(!sampledDepth || !backDepth || !backColor || !vsMotionBlur)return false;
@@ -1419,7 +1420,7 @@ struct Executor : GfxExecutor {
     bool PrepareDustResources(){
         if (!fsDustVolume) fsDustVolume=Shader(SHADER_CODE(dust_volume_frag),SDL_GPU_SHADERSTAGE_FRAGMENT,1,1);
         if (!dustVolumePipeline && fsDustVolume) dustVolumePipeline=PostProcessPipeline(vsMotionBlur,fsDustVolume);
-        int volumeWidth=std::max(1,backWidth/2),volumeHeight=std::max(1,backHeight/2);
+        int volumeWidth=std::max(1,backWidth/dustVolumeDivisor),volumeHeight=std::max(1,backHeight/dustVolumeDivisor);
         if (!dustVolumeTarget && dustVolumePipeline) dustVolumeTarget=CreateTexture(SDL_GPU_TEXTURETYPE_2D,colorFormat,
             volumeWidth,volumeHeight,1,1,SDL_GPU_TEXTUREUSAGE_COLOR_TARGET|SDL_GPU_TEXTUREUSAGE_SAMPLER);
         if (!fsDustComposite) fsDustComposite=Shader(SHADER_CODE(dust_composite_frag),SDL_GPU_SHADERSTAGE_FRAGMENT,3,1);
@@ -1431,14 +1432,20 @@ struct Executor : GfxExecutor {
 
     void RenderDustVolume(SDL_GPUCommandBuffer *cmd,const GfxCommand &command,const GfxDrawState &state,const GfxFrame &frame)
     {
+        // video.dust_volume_quality: 2 (default) half resolution, 32 steps = the original look;
+        // 1 half resolution, 16 jittered steps; 0 quarter resolution, 16 jittered steps.
+        const int quality=std::max(0,std::min(2,Sys_GetOption("video.dust_volume_quality",2)));
+        const int divisor=quality==0?4:2;
+        if(divisor!=dustVolumeDivisor){SDL_ReleaseGPUTexture(device,dustVolumeTarget);dustVolumeTarget=nullptr;dustVolumeDivisor=divisor;}
         if (!SupportsDustVolume() || command.dustCount<=0) return;
         // First prototype supports one full-screen perspective viewport only.
         // Split-screen/cubemap/orthographic paths keep ordinary wheel effects.
         GfxViewport dustViewport=ToTarget(state.viewport,state.screenW,state.screenH,true,backWidth,backHeight);
         if (dustViewport.x || dustViewport.y || dustViewport.width!=(DWORD)backWidth ||
             dustViewport.height!=(DWORD)backHeight || state.projection._34==0) return;
-        int volumeWidth=std::max(1,backWidth/2),volumeHeight=std::max(1,backHeight/2);
-        struct Uniforms {float inverse[16],camera[4],target[4],centres[32][4],colours[32][4];} u={};
+        int volumeWidth=std::max(1,backWidth/dustVolumeDivisor),volumeHeight=std::max(1,backHeight/dustVolumeDivisor);
+        struct Uniforms {float inverse[16],camera[4],target[4],centres[32][4],colours[32][4],quality[4];} u={};
+        u.quality[0]=quality==2?32.f:16.f;u.quality[1]=quality==2?0.f:1.f;
         GfxMatrix vp;Multiply(state.view,state.projection,&vp._11);
         float inverseView[16];
         if (!DustVolume_Inverse(vp,u.inverse) || !DustVolume_Inverse(state.view,inverseView)) return;
