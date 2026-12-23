@@ -489,7 +489,7 @@ that country. Each added country makes its two archives required for prepare.
 
 Counts are per archive; hi and lo each carry them. Not added in Greece:
 `bsh_02`/`bsh_gr2` (multi-bush atlases) and `bsh_sh1a/b/c/z` (hedge strips).
-Not added in Sweden: `tre_fira/b/c/z` and `tre_hs*` (forest strips), and the two-or-three-tree atlases `tre_sd1a/2a/2c/4a/7a/10a/12a/16a/18a`.
+Not added in Sweden: `tre_fira/b/c/z` and `tre_hs*` (forest strips), and the two-or-three-tree atlases `tre_sd1a/2a/2c/4a/7a/10a/12a/16a/18a` (pinned in `atlas-index.json` instead; `tre_sd2a` crowns stand on `tre_sd2c` trunks in one stage mesh, see docs/SCENERY-PACK.md).
 Not added in Italy: `tre_w01a`-`tre_w09b` (forest strips) and `tre_3ab`/`tre_3cd` (two-tree atlases).
 Not added in Australia: `tre_sh1a`-`tre_sh6b` (forest strips), `bsh_sh1a/b/c/z` (hedge strips) and `shr_lf4a` (two-bush atlas). `auslot.bfl` has no `shr_sm1a`, `shr_sm2a` or `tre_tl1a`.
 Not added in Kenya: `tre_kn1a/b/c/z` (forest strips), `bsh_sha/b/c/z` (hedge strips), `bsh_405/406` (multi-bush atlases), and `tre_fala/falb/stp` (log, rock and stump cards).

@@ -54,14 +54,35 @@ exclusive). `W,H` is the card size, `c*` the tree's canvas (the crop its OBJ
 was built on; the OBJ header size must equal it) and `b*` the tree's alpha box.
 A `tree` row's canvas is the whole card.
 
-At draw time the loader takes the billboard's UV rectangle and picks the one
+At draw time the loader takes the billboard's UV rectangle and picks every
 placed row of that card whose alpha box lies at least 80% inside it, provided
-no other tree has more than 20% of its box inside (game/SceneryAtlas.h). The
-tree is then fitted through the card's own UV-to-position mapping, so it stands
-where the card drew it, also when the billboard's rectangle is a little off.
-A rectangle that shows two trees, too little of one, or none keeps the
+no other tree has more than 20% of its box inside (game/SceneryAtlas.h,
+`SelectAll`). Usually that is one tree; a billboard that shows the whole card
+(Challenge `bsh_02`) gets all of them, at most four. Each tree is fitted
+through the card's own UV-to-position mapping, so it stands where the card drew
+it, also when the billboard's rectangle is a little off. A rectangle that cuts
+a tree (more than 20% but less than 80% of it inside) or shows none keeps the
 original card. The choice is cached per stage mesh and cleared at stage unload;
 fitted copies are shared between byte-identical cards as for `tree` rows.
+
+The converter's atlas categories (`atlas-index.json`) are `multi-tree-atlas`,
+`multi-bush-atlas` and `multi-trunk-atlas`; the last converts each tree as
+crossed planes of its crop with no crown/stem split (bare trunks). A card can be
+an atlas at one detail level only (Greece `grelot.bfl/shr_fr1.dds`: the lo card
+holds two trees, the hi card one).
+
+### Stacked billboards (crown card on a trunk card)
+
+Sweden `tre_sd2a`/`tre_sd2c` billboards are one stage mesh with two cards: a
+crown quad (one pine of `tre_sd2a`) standing on a narrower trunk quad (one trunk
+of `tre_sd2c`). A mesh with exactly two textures is replaced when both cards are
+converted trees with verified bytes, each card's quad resolves on its own as
+above, and the quads stand as one billboard: one plane, one quad's bottom edge
+on the other's top edge (1% of the mesh height), overlapping side to side. Each
+card's trees are fitted to that card's quad and take that card's colour; both
+sway with the whole billboard's height, so the crown's base moves with the
+trunk's top. Anything else (a third texture, an unverified card, a card that
+does not resolve, quads apart) keeps the whole original mesh.
 
 ## Time and lifetime
 

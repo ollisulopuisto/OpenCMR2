@@ -65,6 +65,8 @@ extern "C" void Sys_GetDesktopSize(int *w,int *h){*w=640;*h=480;}
 int Platform_GetSettingInt(const char*,int x){return x;}
 const char *Platform_GetSetting(const char*,const char *x){return x;}
 static unsigned treeSamples=0,atlasSamples=0;
+#include <functional>
+static std::function<void(const std::vector<GfxVertex>&)> GfxDrawHook; // sees every draw's vertices, in order
 static bool samplingValid=true;
 struct Capture: GfxExecutor {
  bool SetVideoMode(int,int,bool)override{return true;} void SetFullscreen(bool)override{}
@@ -78,7 +80,7 @@ struct Capture: GfxExecutor {
    expected=SceneryMip::Down(expected,w,h,coverage);samplingValid &= expected==bound->levels[0][level];w=std::max(1u,w/2);h=std::max(1u,h/2);
   }
  }else{++atlasSamples;samplingValid &= s.stages[0].minFilter==GFX_FILTER_POINT&&s.stages[0].magFilter==GFX_FILTER_POINT&&s.stages[0].mipFilter==GFX_MIPFILTER_NONE;}
- const GfxVertex *v=(const GfxVertex*)(frame.vertices.data()+c.firstVertexByte);captured.assign(v,v+c.vertexCount);}}
+ const GfxVertex *v=(const GfxVertex*)(frame.vertices.data()+c.firstVertexByte);captured.assign(v,v+c.vertexCount);if(GfxDrawHook)GfxDrawHook(captured);}}
  void DestroyTexture(GfxTexture*)override{} void ReadTexture(GfxTexture*)override{}
 };
 GfxExecutor *Gfx_CreateGpuExecutor(){return new Capture;}
@@ -227,16 +229,20 @@ static int AtlasIntegration(const char*fixture){
  // Near miss: shifted by 2% of the card, still tree 0, placed by card UV (card u .3 at x (.3-.02)/.5*6-3 = .36).
  Mesh shifted=mesh;MeshVertexF shiftedVerts[4];quad(shiftedVerts,.02f,.52f);shifted.pVertexData=(DWORD*)shiftedVerts;
  CHECK(draw(shifted));CHECK(captured.size()==3);CHECK(near(captured[0].x,.36f));
- // Full card (both trees) and the middle (half of each): original card, logged once.
+ // Full card (Challenge bsh_02): both trees, each where the card draws it (tree 0's base at card u .3 is x -1.2 on
+ // this quad, tree 1's at card u .8 is x 1.8). The middle (half of each) keeps the original card, logged once.
  Mesh full=mesh;MeshVertexF fullVerts[4];quad(fullVerts,0,1);full.pVertexData=(DWORD*)fullVerts;
  Mesh middle=mesh;MeshVertexF middleVerts[4];quad(middleVerts,.25f,.75f);middle.pVertexData=(DWORD*)middleVerts;
- CHECK(!draw(full));CHECK(!draw(middle));CHECK(!draw(full));
+ {unsigned before=draws;CHECK(draw(full));CHECK(draws-before==2);CHECK(captured.size()==6&&near(captured[0].x,1.8f));}
+ {std::vector<GfxVertex> first;GfxDrawHook=[&](const std::vector<GfxVertex>&v){if(first.empty())first=v;};
+  CHECK(draw(full));GfxDrawHook=nullptr;CHECK(first.size()==3&&near(first[0].x,-1.2f));}
+ CHECK(!draw(middle));CHECK(!draw(middle));
  CHECK(logs.find("tree atlas tre_3ab")!=std::string::npos);
- {unsigned routed=0,declined=0;SceneryPack_GetAtlasStatus(&routed,&declined);CHECK(routed==3&&declined==2);} // per mesh, not per draw
+ {unsigned routed=0,declined=0;SceneryPack_GetAtlasStatus(&routed,&declined);CHECK(routed==4&&declined==1);} // per mesh, not per draw
  // Another stage mesh with the same card bytes reuses the route and the fitted copy.
  Mesh twin=mesh;MeshVertexF twinVerts[4];memcpy(twinVerts,verts,sizeof verts);twin.pVertexData=(DWORD*)twinVerts;
  CHECK(draw(twin));CHECK(captured.size()==3&&near(captured[0].x,.6f));
- {unsigned routed=0;SceneryPack_GetAtlasStatus(&routed,nullptr);CHECK(routed==4);}
+ {unsigned routed=0;SceneryPack_GetAtlasStatus(&routed,nullptr);CHECK(routed==5);}
  // Card dimensions must match the placement; modified bytes keep the original.
  source.width=128;CHECK(!draw(mesh));source.width=256;CHECK(draw(mesh));
  SceneryPack_RegisterSource(&source,"bad",3);CHECK(!draw(mesh));CHECK(!draw(right));
@@ -252,7 +258,7 @@ static int AtlasIntegration(const char*fixture){
  {unsigned routed=0,declined=1;SceneryPack_GetAtlasStatus(&routed,&declined);CHECK(routed==1&&declined==0);}
  CHECK(mesh.flags==2&&verts[0].textureCoordinates[0][0]==.5f); // sources untouched
  SceneryPack_Clear();Gfx_Shutdown();std::filesystem::remove_all(temp);
- puts("atlas runtime: per-tree UV-rect routing, near miss, ambiguous/too-little fallback, shared cards, dimensions, identity, cropped single tree, stage reload: pass");return 0;
+ puts("atlas runtime: per-tree UV-rect routing, near miss, whole card, half/too-little fallback, shared cards, dimensions, identity, cropped single tree, stage reload: pass");return 0;
 }
 
 // video.tree_match_lighting: the converted tree takes the card's colour (the lighting the original game baked
@@ -306,12 +312,81 @@ static int ShadeIntegration(const char*fixture){
  CHECK(captured.size()==3&&!capturedLit&&capturedStage1==GFX_TOP_DISABLE);for(auto &q:captured)CHECK(q.diffuse==0xffffffff&&q.specular==0);
  SceneryPack_Clear();Gfx_Shutdown();puts("converted trees take the card's colour, crown shading and lighting state: pass");return 0;
 }
+// Stacked billboards (Sweden tre_sd2a/tre_sd2c): one stage mesh, a crown card quad standing on a trunk card quad,
+// each showing one tree of its two-tree card. Both quads resolve, so the pair draws as one converted tree: the
+// crown tree fitted to the crown quad, the trunk to the trunk quad, both originals hidden. Anything that does not
+// resolve as a whole (one card unverified, quads apart, a third card) keeps the original mesh.
+static int StackedIntegration(const char*fixture){
+ CHECK(Gfx_SetVideoMode(640,480,FALSE));windEnabled=false;
+ auto temp=std::filesystem::temp_directory_path()/("cmr-stacked-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+ std::filesystem::copy(fixture,temp,std::filesystem::copy_options::recursive);base=temp.string();
+ // Every converted tree: one triangle from its canvas bottom centre (0,0) to its top (y 1); the trunk's has two.
+ {std::ofstream o(temp/"crown.obj");o<<"# opencmr2-source-canvas-1 128 256\nmtllib tree.mtl\nv 0 0 0\nv .1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt .5 1\nvn 0 0 1\nusemtl crown\nf 1/1/1 2/2/1 3/3/1\n";}
+ {std::ofstream o(temp/"trunk.obj");o<<"# opencmr2-source-canvas-1 64 128\nmtllib tree.mtl\nv 0 0 0\nv .1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt .5 1\nvn 0 0 1\nusemtl trunk\nf 1/1/1 2/2/1 3/3/1\nf 1/1/1 3/3/1 2/2/1\n";}
+ {std::ofstream o(temp/"manifest.tsv");
+  o<<"tree-atlas\tswehit.bfl\ttre_sd2a.dds\tcrown.obj\t256,256,0,0,128,256,16,0,109,256\t1\n";
+  o<<"tree-atlas\tswehit.bfl\ttre_sd2a.dds\tcrown.obj\t256,256,128,0,256,256,146,0,237,256\t1\n";
+  o<<"tree-atlas\tswehit.bfl\ttre_sd2c.dds\ttrunk.obj\t128,128,0,0,64,128,15,0,48,128\t1\n";
+  o<<"tree-atlas\tswehit.bfl\ttre_sd2c.dds\ttrunk.obj\t128,128,64,0,128,128,79,0,112,128\t1\n";}
+ {std::ofstream o(temp/"source-identities.tsv");o<<"swehit.bfl/tre_sd2a.dds\t3\t"<<SceneryIdentity::SHA256("abc",3)<<"\nswehit.bfl/tre_sd2c.dds\t3\t"<<SceneryIdentity::SHA256("def",3)<<"\n";}
+ D3DTextureManager manager={};SceneryPackTestAccess::Set(&manager,3);
+ Texture crown={},trunk={},other={};crown.width=crown.height=256;trunk.width=trunk.height=128;other.width=other.height=64;
+ strcpy(crown.name,"tre_sd2a.dds");strcpy(trunk.name,"tre_sd2c.dds");strcpy(other.name,"tre_xx.dds");
+ manager.textureBuffer[0]=&crown;manager.textureBuffer[1]=&trunk;manager.textureBuffer[2]=&other;
+ SceneryPack_RegisterSource(&crown,"abc",3);SceneryPack_RegisterSource(&trunk,"def",3);
+ // As on Swe02: crown quad 2.72 wide over y 2.72..8.17, trunk quad 1.36 wide over y 0..2.72, both on the left tree.
+ MeshVertexF verts[8]={};float xy[8][2]={{-1.36f,2.72f},{1.36f,2.72f},{1.36f,8.17f},{-1.36f,8.17f},{-.68f,0},{.68f,0},{.68f,2.72f},{-.68f,2.72f}};
+ auto build=[&](MeshVertexF *q,float u0,float u1){float uv[4][2]={{u0,1},{u1,1},{u1,0},{u0,0}};
+  for(int i=0;i<8;i++){q[i]=MeshVertexF();q[i].x=xy[i][0];q[i].y=xy[i][1];q[i].textureCoordinates[0][0]=uv[i%4][0];q[i].textureCoordinates[0][1]=uv[i%4][1];
+   q[i].diffuseColour=i<4?0xff8090a0:0xff403020;}};
+ build(verts,0,.5f);
+ MeshTriangle tris[4]={};int ix[4][3]={{0,1,2},{0,2,3},{4,5,6},{4,6,7}};
+ for(int t=0;t<4;t++){for(int j=0;j<3;j++)tris[t].vertexIndex[j]=(unsigned short)ix[t][j];tris[t].textures[0]=t<2?0:1;}
+ Mesh mesh={};mesh.flags=2;mesh.pTriangles=tris;mesh.triangleCount=4;mesh.pVertexData=(DWORD*)verts;mesh.field_0x10=8;mesh.vertexBufferIndex=-1;
+ StageObject object={};object.pMesh=&mesh;object.matrix.right.x=object.matrix.up.y=object.matrix.forward.z=65536;
+ GfxMatrix billboard={};billboard._11=billboard._22=billboard._33=billboard._44=1;
+ std::vector<std::vector<GfxVertex>> drawn;std::vector<GfxTexture*> textures;std::vector<DWORD> factors;
+ GfxDrawHook=[&](const std::vector<GfxVertex>&v){drawn.push_back(v);textures.push_back(bound);factors.push_back(capturedFactor);};
+ auto draw=[&](Mesh &m){object.pMesh=&m;drawn.clear();textures.clear();bool ok=SceneryPack_Draw(&object,(float*)&billboard);Gfx_Present(FALSE);return ok;};
+ auto near=[](float a,float b){return a>b-2e-3f&&a<b+2e-3f;};
+ CHECK(draw(mesh));CHECK(drawn.size()==2);
+ // The crown tree stands on the crown quad: its canvas bottom centre (card u .25, the quad's middle) at x 0, y 2.72,
+ // its top at 8.17. The trunk (two triangles) stands on the trunk quad, 0..2.72.
+ const std::vector<GfxVertex> &c=drawn[0].size()==3?drawn[0]:drawn[1],&t=drawn[0].size()==3?drawn[1]:drawn[0];
+ CHECK(c.size()==3&&t.size()==6);
+ CHECK(near(c[0].x,0)&&near(c[0].y,2.72f)&&near(c[2].y,8.17f));
+ CHECK(near(t[0].x,0)&&near(t[0].y,0)&&near(t[2].y,2.72f));
+ CHECK(textures[0]!=textures[1]);
+ // Each card keeps its own colour: the crown greyish blue, the trunk brown (both / the trees' mean crown shade).
+ CHECK(factors[0]!=factors[1]&&(factors[drawn[0].size()==3?0:1]&0xff)>(factors[drawn[0].size()==3?1:0]&0xff));
+ {unsigned routed=0;SceneryPack_GetAtlasStatus(&routed,nullptr);CHECK(routed==2);} // one route per card quad
+ // The right-hand tree of both cards: same layout, card u .5..1.
+ Mesh right=mesh;MeshVertexF rightVerts[8];build(rightVerts,.5f,1);right.pVertexData=(DWORD*)rightVerts;
+ CHECK(draw(right));CHECK(drawn.size()==2);
+ // Quads apart (the trunk dropped below the crown): two cards, not one tree; original mesh.
+ Mesh apart=mesh;MeshVertexF apartVerts[8];build(apartVerts,0,.5f);for(int i=4;i<8;i++)apartVerts[i].y-=1;apart.pVertexData=(DWORD*)apartVerts;
+ CHECK(!draw(apart));CHECK(drawn.empty());
+ // The trunk quad half a card off its tree: it does not resolve, so neither part replaces.
+ Mesh cut=mesh;MeshVertexF cutVerts[8];build(cutVerts,0,.5f);for(int i=4;i<8;i++)cutVerts[i].textureCoordinates[0][0]+=.25f;cut.pVertexData=(DWORD*)cutVerts;
+ CHECK(!draw(cut));CHECK(drawn.empty());
+ // A third card in the mesh, or an unverified trunk card: original mesh.
+ MeshTriangle three[5];memcpy(three,tris,sizeof tris);three[4]=tris[3];three[4].textures[0]=2;
+ Mesh triple=mesh;triple.pTriangles=three;triple.triangleCount=5;CHECK(!draw(triple));
+ SceneryPack_RegisterSource(&trunk,"bad",3);CHECK(!draw(mesh));CHECK(drawn.empty());
+ SceneryPack_RegisterSource(&trunk,"def",3);CHECK(draw(mesh));CHECK(drawn.size()==2);
+ // Wind: both parts sway with the whole billboard's height, so the crown's base moves with the trunk's top.
+ windEnabled=true;CHECK(draw(mesh));CHECK(drawn.size()==2);windEnabled=false;
+ CHECK(verts[0].textureCoordinates[0][0]==0&&mesh.triangleCount==4); // sources untouched
+ GfxDrawHook=nullptr;SceneryPack_Clear();Gfx_Shutdown();std::filesystem::remove_all(temp);
+ puts("stacked crown+trunk billboards: one converted tree from both cards, fitted per quad; apart/cut/third card/unverified keep the original: pass");return 0;
+}
 int main(int argc,char **argv){
  if(argc>2&&!strcmp(argv[2],"fixed"))return FixedIntegration();
  if(argc>2&&!strcmp(argv[2],"generic"))return GenericIntegration();
  if(argc>2&&!strcmp(argv[2],"rows"))return RowIntegration(argv[1]);
  if(argc>2&&!strcmp(argv[2],"atlas"))return AtlasIntegration(argv[1]);
  if(argc>2&&!strcmp(argv[2],"shade"))return ShadeIntegration(argv[1]);
+ if(argc>2&&!strcmp(argv[2],"stacked"))return StackedIntegration(argv[1]);
  unsigned selected=0;for(int x=-1000;x<1000;x++){
   auto a=CrowdSelection::Articulate(x*65536,1234567);
   CHECK(a==CrowdSelection::Articulate(x*65536,1234567));selected+=a;

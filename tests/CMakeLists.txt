@@ -576,6 +576,7 @@ add_test(NAME scenery_strip_integration COMMAND scenery_pack_runtime_test ${CMAK
 add_test(NAME scenery_generic_strip_integration COMMAND scenery_pack_runtime_test ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scenery-pack generic)
 add_test(NAME scenery_pack_runtime COMMAND scenery_pack_runtime_test ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scenery-pack)
 add_test(NAME scenery_pack_atlas COMMAND scenery_pack_runtime_test ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scenery-pack atlas)
+add_test(NAME scenery_pack_stacked COMMAND scenery_pack_runtime_test ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scenery-pack stacked)
 add_test(NAME scenery_pack_tree_shade COMMAND scenery_pack_runtime_test ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scenery-pack shade)
 add_test(NAME cap_loader_integration COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cap_loader_integration.py $<TARGET_FILE:scenery_pack_format_test> WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 add_executable(driver_names_test driver_names.cpp)

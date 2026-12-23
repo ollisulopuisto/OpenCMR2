@@ -94,10 +94,13 @@ static OrderedBatch<PendingTree,std::vector<std::vector<GfxVertex>>> pendingTree
 // A fitted tree: its parts in mesh units plus their bounding sphere (for the view cull).
 struct Fitted { std::vector<Part> parts; float centre[3]={0,0,0}; float radius=0; };
 struct Asset { std::map<const Mesh*,std::shared_ptr<Fitted>> fitted; std::map<std::string,std::shared_ptr<Fitted>> fittedByCard; int sourceWidth=0,sourceHeight=0; SceneryFormat::Entry entry; std::string failure; std::set<std::string> loggedFailures; bool attempted=false,ready=false; bool shade=false; float shadeMean=1; std::vector<Part> parts; std::vector<PackTexture*> frames;
- // Placed trees (SceneryAtlas.h), kept on the card's first placed row: the row each stage mesh's billboard selects,
- // nullptr when it selects none (the original card draws). Dropped with the assets at stage unload.
- std::unordered_map<const Mesh*,Asset*> routes; bool routeLogged=false; };
+ // Placed trees (SceneryAtlas.h), kept on the card's first placed row: the rows each stage mesh's billboard selects
+ // (usually one; every tree of a card shown whole), none when it selects none (the original card draws). Dropped
+ // with the assets at stage unload.
+ struct Route{Asset *trees[4]={};int count=0;};
+ std::unordered_map<const Mesh*,Route> routes; bool routeLogged=false; };
 std::vector<Asset> assets;
+std::unordered_map<const Mesh*,bool> stackedMeshes; // per stage mesh: do its two cards stand as one tree (Stacked)
 unsigned atlasRouted=0,atlasDeclined=0; // placed-tree routes since the pack was loaded (SceneryPack_GetAtlasStatus)
 struct RowDraw {PackTexture*texture=nullptr;unsigned short ids[4]={};std::vector<GfxVertex>vertices;std::vector<std::array<float,2>>weights;};
 struct RowPart {bool ready=false;Asset*asset=nullptr;const RallyRouteNode*route=nullptr;int routeCount=0;std::string hash;size_t count=0;std::vector<RowDraw>draws;};
@@ -187,18 +190,20 @@ void Init(){
     Sys_Log("scenery pack: %u mappings, %u verified-byte identity routes",(unsigned)assets.size(),(unsigned)identities.size());
 }
 bool Reject(Asset &a,const char *reason){a.failure=reason;return false;}
-// The placed tree this mesh's billboard shows: every placed row of the same card competes on its alpha box.
-Asset *RouteAtlas(Asset &first,const Mesh *mesh){
-    ScenerySourceFit::Fit fit;
-    if(!ScenerySourceFit::Build((const MeshVertexF*)mesh->pVertexData,mesh->field_0x10,fit,false))return nullptr;
-    Asset *candidates[16];SceneryAtlas::Rect boxes[16];int count=0;
-    for(auto &a:assets)if(a.entry.placed&&a.entry.archive==first.entry.archive&&a.entry.source==first.entry.source&&count<16){candidates[count]=&a;boxes[count++]=a.entry.placement.box;}
+// The placed trees this card shows: every placed row of the same card competes on its alpha box. verts/count: the
+// card's vertices (the whole mesh, or one card of a stacked billboard).
+Asset::Route RouteAtlas(Asset &first,const MeshVertexF *verts,int count){
+    Asset::Route route;ScenerySourceFit::Fit fit;
+    if(!ScenerySourceFit::Build(verts,count,fit,false))return route;
+    Asset *candidates[16];SceneryAtlas::Rect boxes[16];int n=0;
+    for(auto &a:assets)if(a.entry.placed&&a.entry.archive==first.entry.archive&&a.entry.source==first.entry.source&&n<16){candidates[n]=&a;boxes[n++]=a.entry.placement.box;}
     SceneryAtlas::Rect card{fit.u0,fit.v0,fit.u1,fit.v1};
-    int pick=SceneryAtlas::Select(card,boxes,count);
-    if(pick<0){++atlasDeclined;
-        if(!first.routeLogged){first.routeLogged=true;Sys_Log("options: tree atlas %s: billboard UV %.3f,%.3f-%.3f,%.3f shows no single converted tree; keeping original card",first.entry.source.c_str(),card.u0,card.v0,card.u1,card.v1);}
-        return nullptr;}
-    ++atlasRouted;return candidates[pick];
+    int picked[4];int count2=SceneryAtlas::SelectAll(card,boxes,n,picked,4);
+    if(!count2){++atlasDeclined;
+        if(!first.routeLogged){first.routeLogged=true;Sys_Log("options: tree atlas %s: billboard UV %.3f,%.3f-%.3f,%.3f shows no whole converted tree; keeping original card",first.entry.source.c_str(),card.u0,card.v0,card.u1,card.v1);}
+        return route;}
+    ++atlasRouted;for(int k=0;k<count2;k++)route.trees[route.count++]=candidates[picked[k]];
+    return route;
 }
 void LogRejection(Asset &a){
     if(!a.loggedFailures.insert(a.failure).second)return;
@@ -302,7 +307,7 @@ static void LogGenericSummary(){
  Sys_Log("scenery: generic strip volume stage summary: %zu of %zu strip parts drawn with volume, %zu quads extruded, %u quad draws; %zu textures",parts,genericParts.size(),quads,genericQuadsDrawn,stripTemplates.size());
  genericQuadsDrawn=0;
 }
-void SceneryPack_Clear(){LogGenericSummary();DestroyPartBuffers();genericParts.clear();stripTemplates.clear();std::vector<GfxVertex>().swap(stripScratch);std::vector<GfxVertex>().swap(windScratch);std::vector<WORD>().swap(stripIndices);genericLogged=false;rowParts.clear();rowVertexCount=0;rowLogged=false;pendingTrees.Clear();fixedParts.clear();brushParts.clear();crowdMeshes.clear();assets.clear();windIdentities.clear();windLogged.clear();treeOriginalLogged.clear();archives.clear();sourceIdentities.clear();identities.clear();unmatched.clear();for(auto t:ownedTextures)Gfx_DestroyTexture(t);ownedTextures.clear();textures.clear();loaded=false;identityContract=false;treeLogged=false;spectatorLogged=false;root.clear();animationTime=0;for(auto &c:reactCars)c=ReactCar();diagnosticObject=nullptr;diagnosticArticulated=false;diagnosticFrame=diagnosticChanges=loggedSecond=treeReplacementDraws=treeWindDraws=0;diagnosticTime=0;treeLodNear.clear();treeLodCardDraws=0;treeLodLogged=false;treeViewCulled=0;}
+void SceneryPack_Clear(){LogGenericSummary();DestroyPartBuffers();genericParts.clear();stripTemplates.clear();std::vector<GfxVertex>().swap(stripScratch);std::vector<GfxVertex>().swap(windScratch);std::vector<WORD>().swap(stripIndices);genericLogged=false;rowParts.clear();rowVertexCount=0;rowLogged=false;pendingTrees.Clear();fixedParts.clear();brushParts.clear();crowdMeshes.clear();assets.clear();windIdentities.clear();windLogged.clear();treeOriginalLogged.clear();archives.clear();sourceIdentities.clear();identities.clear();unmatched.clear();for(auto t:ownedTextures)Gfx_DestroyTexture(t);ownedTextures.clear();textures.clear();loaded=false;identityContract=false;treeLogged=false;spectatorLogged=false;root.clear();animationTime=0;for(auto &c:reactCars)c=ReactCar();diagnosticObject=nullptr;diagnosticArticulated=false;diagnosticFrame=diagnosticChanges=loggedSecond=treeReplacementDraws=treeWindDraws=0;diagnosticTime=0;treeLodNear.clear();treeLodCardDraws=0;treeLodLogged=false;treeViewCulled=0;stackedMeshes.clear();}
 void SceneryPack_Advance(int step){if(step>0)animationTime+=(unsigned)step;}
 void SceneryPack_SetReactionSource(int slot,int x,int z,int speed,bool valid){if(slot<0||slot>=8)return;reactCars[slot]={x/65536.f,z/65536.f,speed/65536.f,valid,animationTime};}
 static bool treeBatch=false;
@@ -321,17 +326,11 @@ static const GfxVertex *DrawnVertices(GfxVertexBuffer *const *vertexBuffers,cons
     if(!vertexBuffers||!mesh||mesh->vertexBufferIndex<0||mesh->vertexBufferIndex>=100||mesh->vertexOffset<0||count<1)return nullptr;
     return Gfx_PeekVertexBuffer(vertexBuffers[mesh->vertexBufferIndex],(DWORD)mesh->vertexOffset,(DWORD)count);
 }
-// vertexBuffers: the stage meshes' shared vertex buffers (D3DTextureManager::pVertexBuffers, 100), or nullptr.
-static bool DrawReplacement(StageObject *object,const float *billboard,unsigned textureCount,Texture **textureBuffer,GfxVertexBuffer *const *vertexBuffers){
-    if(!object||!object->pMesh||!billboard||Sys_GetOption("video.scenery_overrides",1)==0)return false;
-    Mesh *mesh=object->pMesh;
-    // Only replace single-source cutouts, never a composite stage mesh.
-    if(!(mesh->flags&2)||!mesh->pTriangles||mesh->triangleCount<1||!mesh->pVertexData||mesh->field_0x10<1)return false;
-    int texture=mesh->pTriangles[0].textures[0];if(texture<0||(unsigned)texture>=textureCount)return false;
-    for(int i=1;i<mesh->triangleCount;i++)if(mesh->pTriangles[i].textures[0]!=texture)return false;
-    Texture *source=textureBuffer[texture];if(!source)return false;
+// The asset a stage texture routes to: exact original DDS bytes (source identities), or, in legacy packs without
+// identity records, the runtime archive and stem. nullptr (logged once per stem) keeps the original.
+static Asset *FindAsset(Texture *source){
     auto archive=archives.find((GenericFile*)source->pArchive);
-    Init();Asset *asset=nullptr;std::string stem=Stem(source->name);
+    Asset *asset=nullptr;std::string stem=Stem(source->name);
     auto identity=sourceIdentities.find(source);
     // Source-index archives are preparation containers, not necessarily the
     // runtime stage archive. Loose textures have no pArchive at all. Route
@@ -342,30 +341,111 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
     // with identity records never bypass a failing byte check.
     if(!identityContract&&archive!=archives.end())
         for(auto &a:assets)if(a.entry.archive==archive->second&&a.entry.source==stem){asset=&a;break;}
-    if(!asset){
+    if(!asset)
         for(auto &a:assets)if(a.entry.source==stem&&unmatched.insert(stem).second)
             Sys_Log("options: scenery source unmatched %s runtime archive=%s; source bytes unverified or pack lacks matching identity; keeping original",stem.c_str(),archive==archives.end()?"loose/unregistered":archive->second.c_str());
-        return false;
+    return asset;
+}
+// One card of a billboard mesh: the triangles that use one texture and the vertices they use. A single-card mesh
+// is the whole mesh, unchanged (its vertex bytes are the shared-copy key, as before). A stacked billboard (Sweden
+// tre_sd2a crown quad on a tre_sd2c trunk quad) has two, each with its own vertices and triangles renumbered.
+struct CardGroup{int texture=-1;Asset *asset=nullptr;const MeshVertexF *verts=nullptr;int count=0;
+    unsigned short meshIndex[64];MeshVertexF own[64];unsigned short triangles[64*3];int triangleCount=0;};
+static bool GroupCard(const Mesh *mesh,int texture,CardGroup &g){
+    const auto *v=(const MeshVertexF*)mesh->pVertexData;signed char local[64];memset(local,-1,sizeof local);
+    g.texture=texture;g.count=0;g.triangleCount=0;
+    for(int i=0;i<mesh->triangleCount;i++){if(mesh->pTriangles[i].textures[0]!=texture)continue;
+        if(g.triangleCount>=64)return false;
+        for(int j=0;j<3;j++){unsigned ix=mesh->pTriangles[i].vertexIndex[j];if(ix>=(unsigned)mesh->field_0x10||ix>=64)return false;
+            if(local[ix]<0){local[ix]=(signed char)g.count;g.meshIndex[g.count]=(unsigned short)ix;g.own[g.count++]=v[ix];}
+            g.triangles[g.triangleCount*3+j]=(unsigned short)local[ix];}
+        ++g.triangleCount;}
+    g.verts=g.own;return g.count>=3;
+}
+// Stacked cards make one tree only when the quads stand in one plane and touch along the card's up axis: the crown
+// quad's bottom edge lies on the trunk quad's top edge (Swe02: crown 2.72 wide over y 2.72..8.17, trunk 1.36 wide
+// over 0..2.72), and the two overlap side to side. Otherwise they are two cards that share a mesh: original mesh.
+static bool Stacked(const CardGroup &a,const CardGroup &b,float height){
+    ScenerySourceFit::Fit fa,fb;
+    if(!ScenerySourceFit::Build(a.verts,a.count,fa,false)||!ScenerySourceFit::Build(b.verts,b.count,fb,false))return false;
+    float dot=fa.normal[0]*fb.normal[0]+fa.normal[1]*fb.normal[1]+fa.normal[2]*fb.normal[2];if(!(std::fabs(dot)>.99f))return false;
+    // a's card axes, unit length: right (du) and up (-dv: v grows downwards on the card).
+    float right[3],up[3],lr=0,lu=0;
+    for(int k=0;k<3;k++){right[k]=fa.du[k];up[k]=-fa.dv[k];lr+=right[k]*right[k];lu+=up[k]*up[k];}
+    lr=std::sqrt(lr);lu=std::sqrt(lu);if(!(lr>1e-6f)||!(lu>1e-6f))return false;
+    for(int k=0;k<3;k++){right[k]/=lr;up[k]/=lu;}
+    // Extents along right, up and the normal, relative to a's origin.
+    auto extent=[&](const CardGroup &g,float lo[3],float hi[3]){
+        for(int k=0;k<3;k++){lo[k]=INFINITY;hi[k]=-INFINITY;}
+        for(int i=0;i<g.count;i++){float d[3]={g.verts[i].x-fa.origin[0],g.verts[i].y-fa.origin[1],g.verts[i].z-fa.origin[2]};
+            float c[3]={d[0]*right[0]+d[1]*right[1]+d[2]*right[2],d[0]*up[0]+d[1]*up[1]+d[2]*up[2],d[0]*fa.normal[0]+d[1]*fa.normal[1]+d[2]*fa.normal[2]};
+            for(int k=0;k<3;k++){lo[k]=std::min(lo[k],c[k]);hi[k]=std::max(hi[k],c[k]);}}
+    };
+    float alo[3],ahi[3],blo[3],bhi[3];extent(a,alo,ahi);extent(b,blo,bhi);
+    const float eps=height*.01f;
+    if(!(std::fabs(blo[2])<=eps&&std::fabs(bhi[2])<=eps))return false;                       // one plane
+    if(!(std::fabs(alo[1]-bhi[1])<=eps||std::fabs(blo[1]-ahi[1])<=eps))return false;        // edge on edge
+    float overlap=std::min(ahi[0],bhi[0])-std::max(alo[0],blo[0]);
+    return overlap>.5f*std::min(ahi[0]-alo[0],bhi[0]-blo[0]);                               // side by side: no
+}
+// vertexBuffers: the stage meshes' shared vertex buffers (D3DTextureManager::pVertexBuffers, 100), or nullptr.
+static bool DrawReplacement(StageObject *object,const float *billboard,unsigned textureCount,Texture **textureBuffer,GfxVertexBuffer *const *vertexBuffers){
+    if(!object||!object->pMesh||!billboard||Sys_GetOption("video.scenery_overrides",1)==0)return false;
+    Mesh *mesh=object->pMesh;
+    // Only replace single-source cutouts, or a crown card stacked on a trunk card (two cards), never a composite
+    // stage mesh.
+    if(!(mesh->flags&2)||!mesh->pTriangles||mesh->triangleCount<1||!mesh->pVertexData||mesh->field_0x10<1)return false;
+    int texture=mesh->pTriangles[0].textures[0];if(texture<0||(unsigned)texture>=textureCount)return false;
+    int second=-1;
+    for(int i=1;i<mesh->triangleCount;i++){int t=mesh->pTriangles[i].textures[0];if(t==texture||t==second)continue;
+        if(second>=0||t<0||(unsigned)t>=textureCount)return false;second=t;}
+    Texture *source=textureBuffer[texture];if(!source)return false;
+    Texture *secondSource=second>=0?textureBuffer[second]:nullptr;if(second>=0&&!secondSource)return false;
+    Init();Asset *asset=FindAsset(source);
+    if(!asset)return false;
+    Asset *secondAsset=nullptr;
+    if(second>=0){
+        // Stacked: both cards must be converted trees (verified bytes) and stand as one billboard.
+        if(!(secondAsset=FindAsset(secondSource))||secondAsset==asset)return false;
+        for(Asset *a:{asset,secondAsset})if(a->entry.kind!="tree"&&a->entry.kind!="tree-atlas")return false;
     }
     if(asset->entry.kind=="tree-row")return false;
     if((asset->entry.kind=="tree"||asset->entry.kind=="tree-atlas")&&Sys_GetOption("video.tree_overrides",1)==0)return false;
     if(asset->entry.kind=="spectator"&&Sys_GetOption("video.spectator_overrides",1)==0)return false;
-    // Placed trees: pick, once per stage mesh, the tree whose alpha box this billboard's UV rectangle shows
-    // (one of several on a multi-tree card, or a single tree on a cropped card). Nothing matches: original card.
-    if(asset->entry.placed){
-        auto route=asset->routes.find(mesh);
-        if(route==asset->routes.end())route=asset->routes.emplace(mesh,RouteAtlas(*asset,mesh)).first;
-        if(!route->second)return false;
-        asset=route->second;
-    }
-    if(!Prepare(*asset)){
-        LogRejection(*asset);
-        return false;
-    }
     auto v=(MeshVertexF*)mesh->pVertexData;
     float bottom=v[0].y,top=v[0].y;
     for(int i=1;i<mesh->field_0x10;i++){bottom=std::min(bottom,v[i].y);top=std::max(top,v[i].y);}
     float height=top-bottom;if(!std::isfinite(height)||height<=0)return false;
+    // Cards: the whole mesh for a single card; one group per card for a stacked pair.
+    static CardGroup groups[2];int groupCount=1;
+    if(second<0){groups[0].texture=texture;groups[0].verts=v;groups[0].count=mesh->field_0x10;groups[0].triangleCount=0;}
+    else{
+        if(mesh->field_0x10>64||!GroupCard(mesh,texture,groups[0])||!GroupCard(mesh,second,groups[1]))return false;
+        groupCount=2;
+        auto verdict=stackedMeshes.find(mesh);
+        if(verdict==stackedMeshes.end())verdict=stackedMeshes.emplace(mesh,Stacked(groups[0],groups[1],height)).first;
+        if(!verdict->second)return false;
+    }
+    groups[0].asset=asset;if(groupCount>1)groups[1].asset=secondAsset;
+    groups[0].texture=texture;if(groupCount>1)groups[1].texture=second;
+    // Placed trees: pick, once per stage mesh and card, the trees whose alpha boxes this card's UV rectangle shows
+    // (one of several on a multi-tree card, a single tree on a cropped card, or every tree of a card shown whole).
+    // Nothing matches: original card. For a stacked pair, either card not matching keeps the whole original mesh.
+    struct Item{Asset *asset;int group;};Item items[8];int itemCount=0;
+    for(int g=0;g<groupCount;g++){
+        Asset *a=groups[g].asset;
+        if(a->entry.placed){
+            auto route=a->routes.find(mesh);
+            if(route==a->routes.end())route=a->routes.emplace(mesh,RouteAtlas(*a,groups[g].verts,groups[g].count)).first;
+            if(!route->second.count)return false;
+            for(int k=0;k<route->second.count&&itemCount<8;k++)items[itemCount++]={route->second.trees[k],g};
+        }else items[itemCount++]={a,g};
+    }
+    for(int k=0;k<itemCount;k++)if(!Prepare(*items[k].asset)){
+        LogRejection(*items[k].asset);
+        return false;
+    }
+    asset=items[0].asset;
     if(asset->entry.kind=="spectator"){
         // The stage-effects update owns time. Drawing and reflection passes never
         // advance it. Stable placement phase does not consume physics RNG.
@@ -461,71 +541,78 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
             }
         }
     }
-    const bool placed=asset->entry.placed;const SceneryAtlas::Placement &place=asset->entry.placement;
-    // A placed tree's OBJ canvas is its crop of the card: the card has the placement size, the crop the OBJ size.
-    if(placed?(source->width!=place.width||source->height!=place.height||
-               std::lround((place.canvas.u1-place.canvas.u0)*place.width)!=asset->sourceWidth||std::lround((place.canvas.v1-place.canvas.v0)*place.height)!=asset->sourceHeight)
-             :(source->width!=asset->sourceWidth||source->height!=asset->sourceHeight)){
-        Reject(*asset,"source texture dimensions differ from tree header");LogRejection(*asset);return false;
-    }
-    auto fitted=asset->fitted.find(mesh);
-    if(fitted==asset->fitted.end()){
-        std::string card((const char*)v,sizeof(MeshVertexF)*(size_t)std::max(0,mesh->field_0x10));
-        auto shared=asset->fittedByCard.find(card);
-        if(shared!=asset->fittedByCard.end())fitted=asset->fitted.emplace(mesh,shared->second).first;
-        else{
-            auto empty=std::make_shared<Fitted>();
-            ScenerySourceFit::Fit fit;
-            if(!ScenerySourceFit::Build(v,mesh->field_0x10,fit,!placed)){
-                asset->fitted.emplace(mesh,empty);asset->fittedByCard.emplace(card,empty);Reject(*asset,"source card is cropped, nonplanar or invalid for full-canvas fit");LogRejection(*asset);return false;
-            }
-            auto parts=std::make_shared<Fitted>();parts->parts=asset->parts;
-            // Card lighting (SceneryTreeShade.h): the card's specular (its fog factor) and normal, sampled where each
-            // tree vertex sits on the card. Both are part of the key (the card bytes). The diffuse colour is not baked:
-            // it is applied per draw.
-            std::vector<float> cardUv;std::vector<uint32_t> cardSpecular;std::vector<unsigned short> cardTriangles;
-            if(asset->shade){
-                for(int i=0;i<mesh->field_0x10;i++){cardUv.push_back(v[i].textureCoordinates[0][0]);cardUv.push_back(v[i].textureCoordinates[0][1]);
-                    cardSpecular.push_back(v[i].specularColour);}
-                for(int i=0;i<mesh->triangleCount;i++)for(int j=0;j<3;j++)cardTriangles.push_back(mesh->pTriangles[i].vertexIndex[j]);
-            }
-            for(auto &part:parts->parts)for(auto &q:part.vertices){float xyz[3];
-                float u=.5f+q.x*asset->sourceHeight/asset->sourceWidth;
-                float sv=1.f-q.y,depth=q.z;
-                // Placed: canvas to card UVs; depth is in canvas heights, the fit's in card heights.
-                if(placed){SceneryAtlas::Canvas(place,u,sv,u,sv);depth*=place.canvas.v1-place.canvas.v0;}
-                fit.Map(u,sv,depth,xyz);
-                if(!std::isfinite(xyz[0])||!std::isfinite(xyz[1])||!std::isfinite(xyz[2])){
-                    asset->fitted.emplace(mesh,empty);asset->fittedByCard.emplace(card,empty);Reject(*asset,"source-fit produced nonfinite geometry");LogRejection(*asset);return false;
-                }
-                if(asset->shade){
-                    SceneryTreeShade::Sample at;uint32_t specular;float n[3]={0,0,0};
-                    if(SceneryTreeShade::Locate((const float(*)[2])cardUv.data(),mesh->field_0x10,cardTriangles.data(),mesh->triangleCount,u,sv,at)){
-                        specular=SceneryTreeShade::Blend(cardSpecular.data(),at);
-                        for(int k=0;k<3;k++){const auto &c=v[at.index[k]];n[0]+=c.nx*at.weight[k];n[1]+=c.ny*at.weight[k];n[2]+=c.nz*at.weight[k];}
-                    }else{
-                        specular=SceneryTreeShade::Average(cardSpecular.data(),mesh->field_0x10);
-                        for(int i=0;i<mesh->field_0x10;i++){n[0]+=v[i].nx;n[1]+=v[i].ny;n[2]+=v[i].nz;}
-                    }
-                    q.specular=specular; // diffuse keeps the crown shading baked in Prepare
-                    float length=std::sqrt(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);
-                    if(std::isfinite(length)&&length>1e-6f){q.nx=n[0]/length;q.ny=n[1]/length;q.nz=n[2]/length;}
-                }
-                q.x=xyz[0];q.y=xyz[1];q.z=xyz[2];
-            }
-            {   // Bounding sphere: box centre, farthest vertex.
-                float lo[3]={INFINITY,INFINITY,INFINITY},hi[3]={-INFINITY,-INFINITY,-INFINITY};
-                for(auto &part:parts->parts)for(auto &q:part.vertices){const float c[3]={q.x,q.y,q.z};for(int k=0;k<3;k++){lo[k]=std::min(lo[k],c[k]);hi[k]=std::max(hi[k],c[k]);}}
-                if(lo[0]<=hi[0]){for(int k=0;k<3;k++)parts->centre[k]=(lo[k]+hi[k])*.5f;
-                    float r2=0;for(auto &part:parts->parts)for(auto &q:part.vertices){float dx=q.x-parts->centre[0],dy=q.y-parts->centre[1],dz=q.z-parts->centre[2];r2=std::max(r2,dx*dx+dy*dy+dz*dz);}
-                    parts->radius=std::sqrt(r2);}
-            }
-            asset->fittedByCard.emplace(card,parts);
-            fitted=asset->fitted.emplace(mesh,std::move(parts)).first;
+    // Fit every tree to its card (phase one): nothing draws unless all of them fit.
+    std::shared_ptr<Fitted> fittedTrees[8];
+    for(int k=0;k<itemCount;k++){
+        Asset *tree=items[k].asset;const CardGroup &group=groups[items[k].group];Texture *card=textureBuffer[group.texture];
+        const bool placed=tree->entry.placed;const SceneryAtlas::Placement &place=tree->entry.placement;
+        // A placed tree's OBJ canvas is its crop of the card: the card has the placement size, the crop the OBJ size.
+        if(placed?(card->width!=place.width||card->height!=place.height||
+                   std::lround((place.canvas.u1-place.canvas.u0)*place.width)!=tree->sourceWidth||std::lround((place.canvas.v1-place.canvas.v0)*place.height)!=tree->sourceHeight)
+                 :(card->width!=tree->sourceWidth||card->height!=tree->sourceHeight)){
+            Reject(*tree,"source texture dimensions differ from tree header");LogRejection(*tree);return false;
         }
+        auto fitted=tree->fitted.find(mesh);
+        if(fitted==tree->fitted.end()){
+            const MeshVertexF *cv=group.verts;const int cn=group.count;
+            std::string key((const char*)cv,sizeof(MeshVertexF)*(size_t)std::max(0,cn));
+            auto shared=tree->fittedByCard.find(key);
+            if(shared!=tree->fittedByCard.end())fitted=tree->fitted.emplace(mesh,shared->second).first;
+            else{
+                auto empty=std::make_shared<Fitted>();
+                ScenerySourceFit::Fit fit;
+                if(!ScenerySourceFit::Build(cv,cn,fit,!placed)){
+                    tree->fitted.emplace(mesh,empty);tree->fittedByCard.emplace(key,empty);Reject(*tree,"source card is cropped, nonplanar or invalid for full-canvas fit");LogRejection(*tree);return false;
+                }
+                auto parts=std::make_shared<Fitted>();parts->parts=tree->parts;
+                // Card lighting (SceneryTreeShade.h): the card's specular (its fog factor) and normal, sampled where each
+                // tree vertex sits on the card. Both are part of the key (the card bytes). The diffuse colour is not baked:
+                // it is applied per draw.
+                std::vector<float> cardUv;std::vector<uint32_t> cardSpecular;std::vector<unsigned short> cardTriangles;int cardTriangleCount=0;
+                if(tree->shade){
+                    for(int i=0;i<cn;i++){cardUv.push_back(cv[i].textureCoordinates[0][0]);cardUv.push_back(cv[i].textureCoordinates[0][1]);
+                        cardSpecular.push_back(cv[i].specularColour);}
+                    if(group.triangleCount){cardTriangles.assign(group.triangles,group.triangles+group.triangleCount*3);cardTriangleCount=group.triangleCount;}
+                    else{for(int i=0;i<mesh->triangleCount;i++)for(int j=0;j<3;j++)cardTriangles.push_back(mesh->pTriangles[i].vertexIndex[j]);cardTriangleCount=mesh->triangleCount;}
+                }
+                for(auto &part:parts->parts)for(auto &q:part.vertices){float xyz[3];
+                    float u=.5f+q.x*tree->sourceHeight/tree->sourceWidth;
+                    float sv=1.f-q.y,depth=q.z;
+                    // Placed: canvas to card UVs; depth is in canvas heights, the fit's in card heights.
+                    if(placed){SceneryAtlas::Canvas(place,u,sv,u,sv);depth*=place.canvas.v1-place.canvas.v0;}
+                    fit.Map(u,sv,depth,xyz);
+                    if(!std::isfinite(xyz[0])||!std::isfinite(xyz[1])||!std::isfinite(xyz[2])){
+                        tree->fitted.emplace(mesh,empty);tree->fittedByCard.emplace(key,empty);Reject(*tree,"source-fit produced nonfinite geometry");LogRejection(*tree);return false;
+                    }
+                    if(tree->shade){
+                        SceneryTreeShade::Sample at;uint32_t specular;float n[3]={0,0,0};
+                        if(SceneryTreeShade::Locate((const float(*)[2])cardUv.data(),cn,cardTriangles.data(),cardTriangleCount,u,sv,at)){
+                            specular=SceneryTreeShade::Blend(cardSpecular.data(),at);
+                            for(int k2=0;k2<3;k2++){const auto &c=cv[at.index[k2]];n[0]+=c.nx*at.weight[k2];n[1]+=c.ny*at.weight[k2];n[2]+=c.nz*at.weight[k2];}
+                        }else{
+                            specular=SceneryTreeShade::Average(cardSpecular.data(),cn);
+                            for(int i=0;i<cn;i++){n[0]+=cv[i].nx;n[1]+=cv[i].ny;n[2]+=cv[i].nz;}
+                        }
+                        q.specular=specular; // diffuse keeps the crown shading baked in Prepare
+                        float length=std::sqrt(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);
+                        if(std::isfinite(length)&&length>1e-6f){q.nx=n[0]/length;q.ny=n[1]/length;q.nz=n[2]/length;}
+                    }
+                    q.x=xyz[0];q.y=xyz[1];q.z=xyz[2];
+                }
+                {   // Bounding sphere: box centre, farthest vertex.
+                    float lo[3]={INFINITY,INFINITY,INFINITY},hi[3]={-INFINITY,-INFINITY,-INFINITY};
+                    for(auto &part:parts->parts)for(auto &q:part.vertices){const float c[3]={q.x,q.y,q.z};for(int k2=0;k2<3;k2++){lo[k2]=std::min(lo[k2],c[k2]);hi[k2]=std::max(hi[k2],c[k2]);}}
+                    if(lo[0]<=hi[0]){for(int k2=0;k2<3;k2++)parts->centre[k2]=(lo[k2]+hi[k2])*.5f;
+                        float r2=0;for(auto &part:parts->parts)for(auto &q:part.vertices){float dx=q.x-parts->centre[0],dy=q.y-parts->centre[1],dz=q.z-parts->centre[2];r2=std::max(r2,dx*dx+dy*dy+dz*dz);}
+                        parts->radius=std::sqrt(r2);}
+                }
+                tree->fittedByCard.emplace(key,parts);
+                fitted=tree->fitted.emplace(mesh,std::move(parts)).first;
+            }
+        }
+        if(fitted->second->parts.empty())return false;
+        fittedTrees[k]=fitted->second;
     }
-    std::vector<Part> &fittedParts=fitted->second->parts;
-    if(fittedParts.empty())return false;
     ++treeReplacementDraws;
     // Apply placement basis exactly once. Source-fit positions are already in
     // original mesh units, not normalized geometry multiplied by height again.
@@ -537,14 +624,19 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
     // View cull (video.tree_view_cull, default 1): a shell whose bounding sphere is entirely outside
     // the current perspective view draws nothing, so skip its wind rebuild, vertex streaming and
     // draw. Returning true keeps the original card from drawing in its place.
+    bool visible[8];int visibleCount=itemCount;for(int k=0;k<itemCount;k++)visible[k]=true;
     if(treeViewCull){
-        const Fitted &ft=*fitted->second;
-        float cx=ft.centre[0]*m._11+ft.centre[1]*m._21+ft.centre[2]*m._31+m._41;
-        float cy=ft.centre[0]*m._12+ft.centre[1]*m._22+ft.centre[2]*m._32+m._42;
-        float cz=ft.centre[0]*m._13+ft.centre[1]*m._23+ft.centre[2]*m._33+m._43;
-        float sc=std::sqrt(std::max({m._11*m._11+m._12*m._12+m._13*m._13,m._21*m._21+m._22*m._22+m._23*m._23,m._31*m._31+m._32*m._32+m._33*m._33}));
         GfxMatrix view,proj;Gfx_GetTransform(GFX_TRANSFORM_VIEW,&view);Gfx_GetTransform(GFX_TRANSFORM_PROJECTION,&proj);
-        if(SceneryCull::SphereOutside(view,proj,cx,cy,cz,ft.radius*sc)){++treeViewCulled;return true;}
+        float sc=std::sqrt(std::max({m._11*m._11+m._12*m._12+m._13*m._13,m._21*m._21+m._22*m._22+m._23*m._23,m._31*m._31+m._32*m._32+m._33*m._33}));
+        visibleCount=0;
+        for(int k=0;k<itemCount;k++){
+            const Fitted &ft=*fittedTrees[k];
+            float cx=ft.centre[0]*m._11+ft.centre[1]*m._21+ft.centre[2]*m._31+m._41;
+            float cy=ft.centre[0]*m._12+ft.centre[1]*m._22+ft.centre[2]*m._32+m._42;
+            float cz=ft.centre[0]*m._13+ft.centre[1]*m._23+ft.centre[2]*m._33+m._43;
+            visible[k]=!SceneryCull::SphereOutside(view,proj,cx,cy,cz,ft.radius*sc);visibleCount+=visible[k];
+        }
+        if(!visibleCount){++treeViewCulled;return true;}
     }
     if(!treeLogged){Sys_Log("options: tree sidecar active (source-fitted successful override draw)");treeLogged=true;}
     unsigned phase=((unsigned)object->position.x*1664525u)^(unsigned)object->position.z;
@@ -566,54 +658,71 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
         }
     }
     const bool windOn=Sys_GetOption("video.tree_wind",0)!=0&&windScale>0.005f;
+    // One frame for the whole billboard: a stacked crown and trunk sway as one tree (the wind terms below use the
+    // whole mesh's bottom and height, so the crown's base moves with the trunk's top).
     SceneryMotion::WindFrame windFrame={};
     if(windOn){double t0=Sys_GetTicksPrecise();windFrame=SceneryMotion::MakeWindFrame(height,animationTime,phase,Sys_GetOption("video.tree_rustle",100)/100.f);windFrame.ampScale=windScale;timeWindMathNs+=(unsigned long long)((Sys_GetTicksPrecise()-t0)*1e6);}
     // The card keeps the pass's lighting state when its mesh says so (flag 0x20, every stage billboard seen);
     // otherwise it would switch to a stage lighting mode, which the tree does not reproduce: drawn unlit.
-    CardLight light;
-    if(asset->shade){
-        light.shade=true;light.litCard=(mesh->flags&0x20)!=0;
+    // Each card has its own colour (a stacked crown and trunk card are relit separately).
+    CardLight lights[8];
+    bool anyShade=false;for(int k=0;k<itemCount;k++)anyShade|=items[k].asset->shade;
+    if(anyShade){
         // Card average: the relight writes one colour per object mesh (per vertex only for flag 0x80 meshes).
         // Read from the mesh's slot of the vertex buffer, which is what the card draws (DrawnVertices).
-        uint32_t colours[64];int n=std::min(mesh->field_0x10,64);
+        int n=std::min(mesh->field_0x10,64);
         const GfxVertex *drawn=DrawnVertices(vertexBuffers,mesh,n);
-        for(int i=0;i<n;i++)colours[i]=drawn?drawn[i].diffuse:v[i].diffuseColour;
-        // Divided by the tree's mean crown shade: on average the tree is as bright as the card.
-        light.cardColour=SceneryTreeShade::Scale(SceneryTreeShade::Average(colours,n),1.f/asset->shadeMean);
+        uint32_t cardColour[2];
+        for(int g=0;g<groupCount;g++){uint32_t colours[64];int c=0;
+            if(groupCount==1)for(int i=0;i<n;i++)colours[c++]=drawn?drawn[i].diffuse:v[i].diffuseColour;
+            else for(int i=0;i<groups[g].count;i++){int ix=groups[g].meshIndex[i];if(ix<n)colours[c++]=drawn?drawn[ix].diffuse:v[ix].diffuseColour;}
+            cardColour[g]=SceneryTreeShade::Average(colours,c);
+        }
+        for(int k=0;k<itemCount;k++){Asset *tree=items[k].asset;if(!tree->shade)continue;
+            lights[k].shade=true;lights[k].litCard=(mesh->flags&0x20)!=0;
+            // Divided by the tree's mean crown shade: on average the tree is as bright as the card.
+            lights[k].cardColour=SceneryTreeShade::Scale(cardColour[items[k].group],1.f/tree->shadeMean);
+        }
     }
     if(!windOn){
         FlushTrees(); // keep the recorded order: anything deferred before this tree goes first
-        State(m,true,light);
-        for(auto &p:fittedParts){
-            treeTrianglesTotal+=p.vertices.size()/3;
-            Gfx_SetTexture(0,p.texture->surface);
-            if(!p.vb&&!p.vertices.empty()&&(p.vb=Gfx_CreateVertexBuffer((DWORD)p.vertices.size()))){
-                GfxVertex *dst=Gfx_LockVertexBuffer(p.vb);
-                if(dst){memcpy(dst,p.vertices.data(),p.vertices.size()*sizeof(GfxVertex));Gfx_UnlockVertexBuffer(p.vb);}
-                else{Gfx_DestroyVertexBuffer(p.vb);p.vb=nullptr;}
+        for(int k=0;k<itemCount;k++){if(!visible[k])continue;
+            State(m,true,lights[k]);
+            for(auto &p:fittedTrees[k]->parts){
+                treeTrianglesTotal+=p.vertices.size()/3;
+                Gfx_SetTexture(0,p.texture->surface);
+                if(!p.vb&&!p.vertices.empty()&&(p.vb=Gfx_CreateVertexBuffer((DWORD)p.vertices.size()))){
+                    GfxVertex *dst=Gfx_LockVertexBuffer(p.vb);
+                    if(dst){memcpy(dst,p.vertices.data(),p.vertices.size()*sizeof(GfxVertex));Gfx_UnlockVertexBuffer(p.vb);}
+                    else{Gfx_DestroyVertexBuffer(p.vb);p.vb=nullptr;}
+                }
+                if(p.vb)Gfx_DrawPrimitiveVB(GFX_TRIANGLELIST,p.vb,0,(DWORD)p.vertices.size());
+                else Gfx_DrawPrimitive(GFX_TRIANGLELIST,p.vertices.data(),p.vertices.size());
             }
-            if(p.vb)Gfx_DrawPrimitiveVB(GFX_TRIANGLELIST,p.vb,0,(DWORD)p.vertices.size());
-            else Gfx_DrawPrimitive(GFX_TRIANGLELIST,p.vertices.data(),p.vertices.size());
+            Gfx_PopState();
         }
-        Gfx_PopState();return true;
+        return true;
     }
     // Wind: the vertex math of every part is a pure function of the part, the per-tree frame and the cached
     // per-vertex terms. Build the caches here, on the render thread, then either run the math now or defer
     // it to FlushTrees so a batch of trees can be computed on several threads. The draws are always recorded
     // on the render thread, in the order the trees were drawn.
-    for(auto &p:fittedParts){
-        treeTrianglesTotal+=p.vertices.size()/3;
-        if(p.wind.size()!=p.vertices.size()||p.windBottom!=bottom||p.windHeight!=height){
-            FlushTrees(); // no pending job may read a cache that is about to change
-            double t0=Sys_GetTicksPrecise();
-            p.wind.resize(p.vertices.size());
-            for(size_t k=0;k<p.vertices.size();k++)p.wind[k]=SceneryMotion::MakeWindVertex(p.vertices[k].u0,p.vertices[k].v0,p.vertices[k].y,bottom,height);
-            p.windBottom=bottom;p.windHeight=height;
-            timeWindMathNs+=(unsigned long long)((Sys_GetTicksPrecise()-t0)*1e6);
+    for(int k=0;k<itemCount;k++){if(!visible[k])continue;
+        std::vector<Part> &fittedParts=fittedTrees[k]->parts;
+        for(auto &p:fittedParts){
+            treeTrianglesTotal+=p.vertices.size()/3;
+            if(p.wind.size()!=p.vertices.size()||p.windBottom!=bottom||p.windHeight!=height){
+                FlushTrees(); // no pending job may read a cache that is about to change
+                double t0=Sys_GetTicksPrecise();
+                p.wind.resize(p.vertices.size());
+                for(size_t q=0;q<p.vertices.size();q++)p.wind[q]=SceneryMotion::MakeWindVertex(p.vertices[q].u0,p.vertices[q].v0,p.vertices[q].y,bottom,height);
+                p.windBottom=bottom;p.windHeight=height;
+                timeWindMathNs+=(unsigned long long)((Sys_GetTicksPrecise()-t0)*1e6);
+            }
+            treeRustledVerticesTotal+=p.vertices.size();
         }
-        treeRustledVerticesTotal+=p.vertices.size();
+        pendingTrees.Push({m,&fittedParts,windFrame,lights[k]});
     }
-    pendingTrees.Push({m,&fittedParts,windFrame,light});
     if(!treeBatch)FlushTrees();
     return true;
 }
