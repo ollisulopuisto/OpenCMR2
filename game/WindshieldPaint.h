@@ -92,16 +92,42 @@ inline std::vector<unsigned char> WindshieldPaint_Ridge(const std::vector<unsign
     const int W = WINDSHIELD_PAINT_W, H = WINDSHIELD_PAINT_H, R = 7;
     std::vector<unsigned char> ridge(W * H, 0);
     if (swept.empty()) return ridge;
-    for (int y = 0; y < H; y++)
-        for (int x = 0; x < W; x++) {
-            if (swept[y * W + x] >= 128) continue;
-            int best = R * R + 1;
-            for (int j = -R; j <= R; j++)
-                for (int i = -R; i <= R; i++)
-                    if (x + i >= 0 && y + j >= 0 && x + i < W && y + j < H && i * i + j * j < best && swept[(y + j) * W + x + i] >= 128)
-                        best = i * i + j * j;
-            if (best <= R * R) ridge[y * W + x] = (unsigned char)(255.0f * (1.0f - sqrtf((float)best) / (R + 1)));
+    const int limit = R * R + 1;
+    // Within a row only the nearest swept texel matters. Two scans find
+    // its squared horizontal distance; anything beyond R stays capped.
+    std::vector<unsigned char> rowDistance2(W * H);
+    for (int y = 0; y < H; ++y) {
+        auto *row = rowDistance2.data() + y * W;
+        const auto *mask = swept.data() + y * W;
+        int distance = R + 1;
+        for (int x = 0; x < W; ++x) {
+            distance = mask[x] >= 128 ? 0 : distance + 1;
+            row[x] = (unsigned char)(distance <= R ? distance * distance : limit);
         }
+        distance = R + 1;
+        for (int x = W - 1; x >= 0; --x) {
+            distance = mask[x] >= 128 ? 0 : distance + 1;
+            if (distance <= R && distance * distance < row[x])
+                row[x] = (unsigned char)(distance * distance);
+        }
+    }
+    unsigned char opacity[limit];
+    for (int d2 = 0; d2 < limit; ++d2)
+        opacity[d2] = (unsigned char)(255.0f * (1.0f - sqrtf((float)d2) / (R + 1)));
+    for (int y = 0; y < H; ++y) {
+        const int first = y < R ? -y : -R;
+        const int last = H - 1 - y < R ? H - 1 - y : R;
+        const auto *row = rowDistance2.data() + y * W;
+        for (int x = 0; x < W; ++x) {
+            if (row[x] == 0) continue;   // draw only outside the swept area
+            int best = limit;
+            for (int j = first; j <= last; ++j) {
+                const int d2 = j * j + row[j * W + x];
+                if (d2 < best) best = d2;
+            }
+            if (best < limit) ridge[y * W + x] = opacity[best];
+        }
+    }
     return ridge;
 }
 
