@@ -580,6 +580,14 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
         if(fitted==tree->fitted.end()){
             const MeshVertexF *cv=group.verts;const int cn=group.count;
             std::string key((const char*)cv,sizeof(MeshVertexF)*(size_t)std::max(0,cn));
+            // Lit fits sample specular and normals through the card's triangles. Equal vertex bytes
+            // alone do not imply equal interpolation (a quad can use either diagonal), so the key
+            // includes the triangles for lit trees (#465).
+            if(tree->shade){
+                key.insert(0,reinterpret_cast<const char*>(&cn),sizeof(cn));
+                if(group.triangleCount)key.append(reinterpret_cast<const char*>(group.triangles),sizeof(*group.triangles)*(size_t)group.triangleCount*3);
+                else for(int i=0;i<mesh->triangleCount;i++){const auto &indices=mesh->pTriangles[i].vertexIndex;key.append(reinterpret_cast<const char*>(indices),sizeof(indices));}
+            }
             auto shared=tree->fittedByCard.find(key);
             if(shared!=tree->fittedByCard.end())fitted=tree->fitted.emplace(mesh,shared->second).first;
             else{
