@@ -36,7 +36,7 @@ Next, in order:
    `--tree-coverage all`. Spectators stay 2D with the existing sway.
    Multi-tree atlases are split per billboard (#460, #466). Forest strips
    and hedge rows get a body behind the card with `--generic-strips 1`
-   (#454, default off). Offline, 94-100% of every country's strip and
+   (#454, default off). Offline, 92-100% of every country's strip and
    hedge quads now get one (README, "Forest strips and hedge rows on every
    other stage", `strip_inventory.py`), including the UK stages uk01-uk11,
    trapezoid and low hedge cards, and far or side-on cards. Still flat:

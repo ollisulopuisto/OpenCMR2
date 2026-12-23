@@ -12,8 +12,9 @@ cards flat. Fixes: regex `[a-z]{2,3}\d\d`, tresbg/tresfg in EXISTING_STRIP, 'fin
 in REVIEWED (215 generic rows, 91 stage rows); FitQuad takes both vertical edges, min height 0.9,
 bottom corners within 0.25 x width of the top edge's vertical plane; new
 BrushRelief::AwayFromRoadClear (strict, wide, then any side whose middle and ends never come
-nearer a road point or stay >= 25 units from all of them; a road close on both sides declines).
-Offline, hi archives: per country 94-100% of strip quads get a body (before 22-65%, UK 0%).
+nearer a road point or stay >= 25 units from all of them; a road close on both sides, or the
+route in the card's own plane (equal gain both ways), declines).
+Offline, hi archives: per country 92-100% of strip quads get a body (before 22-65%, UK 0%).
 Tests red first: strip_volume (far, side-on, trapezoid, bent, 1-unit hedge accepted; folded,
 leaning, roads on both sides refused; no body vertex nearer the road than the card),
 brush_relief (AwayFromRoadClear), stage_gates (uk01/uk11/UK07 rows), test_uprez_prepare,

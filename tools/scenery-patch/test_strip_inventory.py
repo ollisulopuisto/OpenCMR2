@@ -31,6 +31,7 @@ class StripInventory(unittest.TestCase):
         self.assertEqual(side(PLAIN, [(-50, -500), (50, -500)])[0], 'clear')
         self.assertEqual(side(PLAIN, [(20, -60), (20, 60)])[0], 'clear')   # side-on: along the road
         self.assertEqual(side(PLAIN, [(-50, -6), (50, -6), (50, 7), (-50, 7)]), 'flat: roads close on both sides')
+        self.assertEqual(side(PLAIN, [(-50, 0), (50, 0)]), 'flat: route in the card plane')
 
     def test_shapes(self):
         self.assertEqual(side(card((0, 4, 0), (8, 4, 0), (0, 0, 0), (8, -1.5, 0)), ROAD)[0], 'strict')     # trapezoid

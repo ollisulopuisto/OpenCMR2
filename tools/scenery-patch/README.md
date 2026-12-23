@@ -561,7 +561,8 @@ corners shifted away from the road) follows them. The side comes from
 `BrushRelief::AwayFromRoadClear`: the strict test (facing the road within 60
 units), then the wide one (a clear gain within 150), then any side along which
 the card's middle and both ends never come nearer a road point, or stay at least
-25 units from all of them. Cards with a road close by on both sides stay flat.
+25 units from all of them. Cards with a road close by on both sides, or with
+the route running in their own plane (on the centreline, in line with the road), stay flat.
 
 `strip_inventory.py --input-dir <owned data> [--stage swe] [--detail lo]`
 mirrors these rules offline over every stage's temp.sht/temp.c3d/temp.obj and
@@ -573,16 +574,17 @@ Hi archives, generic stages (lo gives the same counts):
 | --- | --- | --- | --- |
 | Australia | 16,188 | 5,671 (35%) | 16,074 (99%) |
 | Finland fin02-10 | 17,400 | 7,951 (46%) | 17,396 (100%) |
-| France fra02-10 | 24,478 | 5,283 (22%) | 22,892 (94%) |
+| France fra02-10 | 24,478 | 5,283 (22%) | 22,608 (92%) |
 | Greece gre02-11 | 16,916 | 7,693 (45%) | 16,750 (99%) |
 | Italy | 10,777 | 6,975 (65%) | 10,726 (100%) |
 | Kenya | 15,142 | 6,910 (46%) | 15,114 (100%) |
 | Sweden | 9,015 | 5,369 (60%) | 9,012 (100%) |
 | UK uk01-11 | 12,005 | 0 (no stage rows) | 11,488 (96%) |
 | Japan | 224 | 20 (9%) | 159 (71%) |
-| Challenge | 8,518 | not measured | 8,306 (98%) |
+| Challenge | 8,518 | not measured | 8,287 (97%) |
 
-Still flat: France 1,324 quads with a road close on both sides (hairpins), a
+Still flat: France 1,324 quads with a road close on both sides (hairpins) and
+284 in line with the road, a
 few hundred folded or leaning cards, the UK hedge tops `hdg_md1t/mr2t` (opaque,
 horizontal: the UK hedges are already boxes) and the `pal_*` palace and gate
 cards (rejected, drawn through cropped UVs). Layers keep the card's corner

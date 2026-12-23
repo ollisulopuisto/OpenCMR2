@@ -77,6 +77,9 @@ int main() {
     // Roads close on both sides: each side approaches one of them, so it stays flat.
     const float both[] = {-50, -6, 50, -6, 50, 7, -50, 7};
     CHECK(!StripVolume::FitQuad(c, ids, both, 4, q2));
+    // The route in the card's own plane (the card stands on the centreline): no away side.
+    const float inPlane[] = {-50, 0, 50, 0};
+    CHECK(!StripVolume::FitQuad(c, ids, inPlane, 2, q2));
     // Trapezoid (the bottom edge follows a slope; the four corners are on one
     // vertical plane but not an affine parallelogram): accepted, away side as the plain card.
     MeshVertexF trap[4] = {corner(0, 4, 0, 0, 0), corner(8, 4, 0, 1, 0), corner(0, 0, 0, 0, 1), corner(8, -1.5f, 0, 1, 1)};

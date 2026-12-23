@@ -11,7 +11,7 @@ All notable changes to OpenCMR2 are documented here.
   forest strip and hedge row, not about half: the UK stages uk01-uk11 (missed before), Finland
   fin02-10 `tresbg/tresfg` forest strips and `bsht1` brush rows, trapezoid cards whose bottom
   follows the ground, hedges about 1 unit tall, and cards far from the road or side-on to it
-  (the body never comes nearer any road point). Offline 94-100% of the strip quads per country
+  (the body never comes nearer any road point). Offline 92-100% of the strip quads per country
   (was 22-65%, UK 0%). Visual only; native look and FPS not checked.
 - `video.gpu_pass_log = 1` now names every Metal encoder of a frame (copy/blit passes, render
   passes, SDL blits, MetalFX) per command buffer with Metal System Trace's shared ordinals

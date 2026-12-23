@@ -125,14 +125,16 @@ def away_clear(qa, qb, n, route):
     if nl < 0.3: return None, 'not vertical'
     nx, nz = nx / nl, nz / nl
     px = [(qa[0] + qb[0]) * .5, qa[0], qb[0]]; pz = [(qa[2] + qb[2]) * .5, qa[2], qb[2]]
-    best, side = -1e30, 0
-    for s in (1.0, -1.0):
-        ok, gain = True, 1e30
+    oks, gains = [True, True], [0.0, 0.0]
+    for i, s in enumerate((1.0, -1.0)):
+        gain = 1e30
         for k in range(3):
             base = route.dist(px[k], pz[k]); moved = route.dist(px[k] + nx * s * DEPTH, pz[k] + nz * s * DEPTH)
-            if moved < base - 1e-3 and moved < CLEAR_DIST: ok = False; break
+            if moved < base - 1e-3 and moved < CLEAR_DIST: oks[i] = False; break
             gain = min(gain, moved - base)
-        if ok and gain > best + 1e-4: best, side = gain, s
+        gains[i] = gain
+    if all(oks) and abs(gains[0] - gains[1]) < WIDE_GAIN and min(gains) > WIDE_GAIN: return None, 'route in the card plane'
+    side = 1.0 if oks[0] and (not oks[1] or gains[0] >= gains[1] - 1e-4) else (-1.0 if oks[1] else 0)
     if not side: return None, 'roads close on both sides'
     return (nx * side, 0.0, nz * side), 'clear'
 

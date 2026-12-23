@@ -114,6 +114,8 @@ int main() {
         for (const float *p : {qa, qb})   // the chosen side never brings an end nearer the road
             CHECK(BrushRelief::RouteDistance(endRoad,2,p[0],p[2]+away[2]*4.1f) >= BrushRelief::RouteDistance(endRoad,2,p[0],p[2]) - 1e-3f);
         CHECK(!BrushRelief::AwayFromRoadClear(qa,qb,nn,bendRoute,4,away));   // roads close on both sides
+        float onLine[]={-20,0, 20,0};   // the route runs in the wall's own plane (wall on the centreline)
+        CHECK(!BrushRelief::AwayFromRoadClear(qa,qb,nn,onLine,2,away));
         CHECK(!BrushRelief::AwayFromRoadClear(qa,qb,up,farRoad,2,away));
         float awayN[3]={0,0,-1};
         std::vector<BrushRelief::Vertex> vv;
