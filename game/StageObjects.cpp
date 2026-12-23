@@ -233,6 +233,7 @@ int Replay_ResetBufferIfActive(ReplayStream *p);
 BYTE *Replay_LoadValidatedBuffer(char *path);
 int Replay_Save(BYTE *pBuffer, char *pName);
 void Replay_SetupPointers(ReplayStream *p, int unused);
+void ReplayControls_ResetPacketClock();
 BYTE *Replay_GetStreamFrameState(void);
 void Replay_RecordPeriodicCarSamples(void);
 void Replay_RecordAllStreamFrames(void);
@@ -12227,6 +12228,7 @@ int Replay_SelectAndInitializeLane(ReplayStream *p, short lane, short start, BYT
     else
         p->frame = -start;
     p->field_0x21 = 0;
+    if (car == 0) ReplayControls_ResetPacketClock();
     ReplayDamage_OnLaneInit(p, lane, start);   // OpenCMR2: before the car state is restored
     if (p->type == 0)
         Replay_InitObjectListCarState(p->pInputs + lane, car);
