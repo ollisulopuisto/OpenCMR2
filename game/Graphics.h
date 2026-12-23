@@ -1105,6 +1105,7 @@ class CGraphics {
     friend struct France1TexturesTestAccess;
     friend bool SceneryPack_Draw(StageObject *, const float *);
     friend bool SceneryPack_DrawFixedPart(Mesh *, struct MeshPart *);
+    friend void SceneryPack_DrawBehindPart(Mesh *, struct MeshPart *);
 public:
     static bool InitializeDirectX(void);
     static void SetDefaults(void);

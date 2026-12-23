@@ -5,6 +5,8 @@ struct GenericFile;
 struct Texture;
 struct Mesh;struct MeshPart;
 bool SceneryPack_DrawFixedPart(Mesh*,MeshPart*);
+// The generic strip body behind a card the game has just drawn itself (DrawFixedPart returned false).
+void SceneryPack_DrawBehindPart(Mesh*,MeshPart*);
 void SceneryPack_RegisterSource(Texture *texture, const void *bytes, unsigned size);
 // Visual-only overrides. Original meshes/collision records remain untouched.
 void SceneryPack_RegisterArchive(GenericFile *archive, const char *path);
@@ -20,6 +22,10 @@ void SceneryPack_BeginBatch(void);
 void SceneryPack_FlushBatch(void);
 void SceneryPack_EndBatch(void);
 void SceneryPack_Clear();
+// The stage's own files, before the first draw: temp.c3d as it will be drawn (rounded or not) and temp.sht.
+// Only read, and only while a 3D strip option is on: where strips end and where the ground is behind them
+// (StripSite.h). Without it the bodies stay plain boxes.
+void SceneryPack_SetStripStage(const void *scene, size_t sceneSize, const void *scenery, size_t scenerySize);
 // OpenCMR2: the six faces of one car reflection cube render (Graphics_RenderNodeCubeMapFaces) draw in
 // one frame, and nothing between Begin and End changes the stage's vertex colours, the pack clock or
 // the options. A fixed part's relief vertices (FixedStrip, the Greece1 brush walls) are then computed

@@ -47,9 +47,12 @@ Next, in order:
    other stage", `strip_inventory.py`), including the UK stages uk01-uk11,
    trapezoid and low hedge cards, and far or side-on cards. Still flat:
    cards with a road close on both sides (mostly French hairpins), folded
-   cards, UK hedge tops and the palace cards. Native look and FPS of the
-   wider coverage are unchecked; the flag stays out of `--all-mods` until
-   the FPS cost is measured on a quiet machine.
+   cards, UK hedge tops and the palace cards. Native look of the
+   wider coverage is checked on Sweden 3:0 and Kenya 5:2 only. Free row
+   ends are closed with foliage and every body stands on the ground behind
+   its card (game/StripSite.h; also `--strip-hedge` and `--brush-volume`).
+   The FPS cost after that change is not measured yet; the flag stays
+   out of `--all-mods` until it is, on a quiet machine.
 4. **Tree look fixes.** With `--tree-coverage all`, dense crowns are now
    silhouette volumes, not smoothed shells
    (tools/scenery-patch/README.md, "Silhouette volume trees"). A front card

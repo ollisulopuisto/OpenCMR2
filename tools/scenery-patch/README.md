@@ -553,7 +553,22 @@ a card with sky between its trees is split into trees by alpha column runs, and
 each tree gets a blade perpendicular to the card. Everything sits behind the
 card on the side away from the route (at most 4 units); the original card is
 still drawn by the game. Beyond `video.tree_3d_radius` (default 250) the body
-is not drawn.
+is not drawn. Car reflections show the card alone, and past about 45 body
+depths the layers in between are left out.
+
+Ends and feet (game/StripSite.h): when a stage loads, the game's own temp.sht
+and the temp.c3d that will be drawn are read once to find where each card
+stands. Ends within 0.35 units in plan whose cards go on in another direction
+share a post: both bodies turn along one line there and nothing is closed. An
+end no other strip continues from is free: the layers draw in (a quarter round
+in plan) and the card's own foliage, mirrored at the post, is carried round to
+the back layer. A row whose road side changes at a post also ends there.
+Separate-tree cards need no closing, their blades do it. Every layer's foot
+goes down to the ground behind the card (sampled along the card too, at most 5
+units and at most the card's height); more than a quarter of the height of
+stretch moves the top down as well, and at a cliff the body gets thinner. The
+Finland1 hedge body (`--strip-hedge`) and the Greece1 brush walls
+(`--brush-volume`) use the same places.
 
 Which cards get a body (`FitQuad`): full-canvas UVs, both vertical edges
 pointing down, at least 0.9 units tall, and the bottom corners within a quarter

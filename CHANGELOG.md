@@ -38,6 +38,13 @@ All notable changes to OpenCMR2 are documented here.
   hedge body (was 2,209); gre01: 17 of the 38 hashed walls (was 13). `--generic-strips 1`
   (default off) now also covers gre01: its 21 multi-quad brush walls and ~700 unhashed
   `bsh_sh1`/`tre_s1` strip parts, which no path touched. Native look and FPS not checked.
+- **All-mods look change on fin01 and gre01, and with `--generic-strips 1`:** 3D hedges and forest strips
+  no longer end in open slices or black slabs, and no longer hang in the air. Where a row really ends, its
+  own foliage is carried round to the back; cards that share a post turn together there; every layer goes
+  down to the ground behind the card. Offline over all 94 stages: 23,919 open ends of solid rows closed,
+  cards floating more than 10 cm 22,583 -> 110. The side towards the road, collision and physics are
+  unchanged. The body is also drawn after its card, from a kept vertex buffer, and not in car reflections,
+  to cost less (FPS not measured yet). Checked natively on Sweden and Kenya only.
 - `--generic-strips 1` (default off, not in `--all-mods`) now gives a body to almost every
   forest strip and hedge row, not about half: the UK stages uk01-uk11 (missed before), Finland
   fin02-10 `tresbg/tresfg` forest strips and `bsht1` brush rows, trapezoid cards whose bottom

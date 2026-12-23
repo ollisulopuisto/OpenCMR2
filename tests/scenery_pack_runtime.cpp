@@ -42,13 +42,14 @@ static bool separate=false,legacy=false,windEnabled=true;static int reactEnabled
 // SceneryPack.cpp reads the stage route (brush extrusion); this test has no route, so define empty globals.
 RallyRouteNode *g_routeNodes=nullptr;int g_routeNodeCount=0;
 // Rounded crests (RoadCrestDraw.h): the offsets of a strip's cards, set by the tests below.
-struct Mesh;static const float *crestOffsets=nullptr;const float *RoadCrest_MeshOffsets(const Mesh *){return crestOffsets;}
+struct Mesh;static const float *crestOffsets=nullptr;const float *RoadCrest_MeshOffsets(const Mesh *){return crestOffsets;}float RoadCrest_SceneryOffset(float,float,float){return 0;}
 static const float kCrest[4]={.05f,.02f,.05f,.02f}; // card corners x=0, x=8 (top, bottom)
 // Same body as `flat`, moved with the 8 wide card at every vertex.
 static bool FollowsCrest(const std::vector<GfxVertex>&flat,const std::vector<GfxVertex>&now){if(flat.empty()||flat.size()!=now.size())return false;
  for(size_t i=0;i<flat.size();i++)if(std::fabs(now[i].x-flat[i].x)>1e-5f||std::fabs(now[i].z-flat[i].z)>1e-5f||std::fabs(now[i].y-flat[i].y-(.05f-.03f*flat[i].x/8))>2e-3f)return false;return true;}
 D3DTextureManager* CGraphics::m_pTextureManager=nullptr;
 unsigned int CGraphics::m_textureCount=0;
+int CGraphics::m_cullMode=GFX_CULL_CCW;
 struct SceneryPackTestAccess {
  static void Set(D3DTextureManager *manager,unsigned count){CGraphics::m_pTextureManager=manager;CGraphics::m_textureCount=count;}
 };
@@ -86,7 +87,7 @@ struct Capture: GfxExecutor {
    expected=SceneryMip::Down(expected,w,h,coverage);samplingValid &= expected==bound->levels[0][level];w=std::max(1u,w/2);h=std::max(1u,h/2);
   }
  }else{++atlasSamples;samplingValid &= s.stages[0].minFilter==GFX_FILTER_POINT&&s.stages[0].magFilter==GFX_FILTER_POINT&&s.stages[0].mipFilter==GFX_MIPFILTER_NONE;}
- const GfxVertex *v=(const GfxVertex*)(frame.vertices.data()+c.firstVertexByte);captured.assign(v,v+c.vertexCount);if(GfxDrawHook)GfxDrawHook(captured);}}
+ const GfxVertex *v=c.buffer?c.buffer->vertices.data()+c.firstVertexByte/sizeof(GfxVertex):(const GfxVertex*)(frame.vertices.data()+c.firstVertexByte);captured.assign(v,v+c.vertexCount);if(GfxDrawHook)GfxDrawHook(captured);}}
  void DestroyTexture(GfxTexture*)override{} void ReadTexture(GfxTexture*)override{}
 };
 GfxExecutor *Gfx_CreateGpuExecutor(){return new Capture;}
@@ -147,11 +148,11 @@ static int GenericIntegration(){
  unsigned short ix[]={0,1,3,0,3,2};MeshPart part={};part.texture=0;part.indexCount=6;part.pData=ix;
  Mesh mesh={};mesh.flags=0x801;mesh.pVertexData=(DWORD*)v;mesh.field_0x10=4;
  RallyRouteNode route[2]={};route[0].position.x=-20*65536;route[1].position.x=20*65536;g_routeNodes=route;g_routeNodeCount=2;
- auto draw=[&](){captured.clear();bool ok=SceneryPack_DrawFixedPart(&mesh,&part);Gfx_Present(FALSE);return ok;};
+ auto draw=[&](){captured.clear();bool ok=SceneryPack_DrawFixedPart(&mesh,&part);if(!ok)SceneryPack_DrawBehindPart(&mesh,&part);Gfx_Present(FALSE);return ok;};
  CHECK(!draw()&&captured.empty());                 // default off
  genericMode=1;CHECK(!draw()&&!captured.empty());  // volume added, original card still drawn by the game
  auto grown=captured.size();for(auto&x:captured)CHECK(x.z>=10-1e-5f&&x.z<=14+1e-4f&&x.x>=-1e-4f&&x.x<=8+1e-4f);
- {auto flat=captured;crestOffsets=kCrest;CHECK(!draw()&&FollowsCrest(flat,captured));crestOffsets=nullptr;} // rounded crest: the body moves with its card
+ {auto flat=captured;crestOffsets=kCrest;SceneryPack_Clear();CHECK(!draw()&&FollowsCrest(flat,captured));crestOffsets=nullptr;SceneryPack_Clear();} // rounded crest: the body moves with its card
  genericMode=0;CHECK(!draw()&&captured.empty());genericMode=1;
  stageMask=StageGates::kTextures|StageGates::kFixedStrips;CHECK(!draw()&&captured.empty());stageMask=StageGates::kGenericStrips;
  stripCutout=false;CHECK(!draw()&&captured.empty());stripCutout=true;
@@ -160,6 +161,25 @@ static int GenericIntegration(){
  g_routeNodes=nullptr;g_routeNodeCount=0;CHECK(!draw()&&captured.empty());g_routeNodes=route;g_routeNodeCount=2;
  CHECK(!draw()&&captured.size()==grown);
  for(auto&q:v)q.diffuseColour=0xff202020;CHECK(!draw());for(auto&x:captured)CHECK((x.diffuse&0xff)<=0x20);memcpy(v,saved,sizeof v);
+ // A relit card shows at once, and still right after its colours settled into the buffer again.
+ for(auto&q:v)q.diffuseColour=0xff101010;for(int i=0;i<12;i++){CHECK(!draw()&&captured.size()==grown);for(auto&x:captured)CHECK((x.diffuse&0xff)<=0x10);}memcpy(v,saved,sizeof v);
+ // Car reflections show the card alone; the next normal draw has the body again.
+ SceneryPack_BeginReflectionFaces(false);CHECK(!draw()&&captured.empty());SceneryPack_EndReflectionFaces();CHECK(!draw()&&captured.size()==grown);
+ // Placed in its stage (StripSite.h): ground 1 unit lower behind the card, both ends free. The feet go down, the
+ // layers draw in at the ends, the card's side stays; a new stage without the files is the plain box again.
+ {auto flat=captured;SceneryPack_Clear();
+  auto pp=[](const std::vector<MeshVertexF>&vs,const std::vector<unsigned short>&is,const char*name){
+   std::vector<unsigned char> b(48+288,0);memcpy(&b[0],"PP_F",4);auto w16=[&](size_t at,unsigned x){memcpy(&b[at],&x,2);};auto w32=[&](size_t at,unsigned x){memcpy(&b[at],&x,4);};
+   const unsigned nt=(unsigned)is.size()/3,nv=(unsigned)vs.size();w16(26,1);w32(32,nt);w32(64,nv);w32(88,nt);w32(96,0x9f4);size_t ts=b.size();b.resize(ts+nt*76+nv*48,0);
+   for(unsigned t=0;t<nt;t++)memcpy(&b[ts+t*76+64],&is[t*3],6);for(unsigned i=0;i<nv;i++)memcpy(&b[ts+nt*76+i*48],&vs[i],48);w32(12,(unsigned)b.size());b.resize(b.size()+261,0);strcpy((char*)&b[b.size()-261],name);return b;};
+  std::vector<MeshVertexF> card(v,v+4),land(8);const float lp[8][3]={{-30,0,-9},{30,0,-9},{-30,0,10.1f},{30,0,10.1f},{-30,-1,10.2f},{30,-1,10.2f},{-30,-1,40},{30,-1,40}};for(int i=0;i<8;i++){land[i]={};land[i].x=lp[i][0];land[i].y=lp[i][1];land[i].z=lp[i][2];}
+  auto sht=pp(card,{0,1,3,0,3,2},"tre_sh6a.dds"),road=pp(land,{0,1,2,1,3,2,2,3,4,3,5,4,4,5,6,5,7,6},"grass.dds");
+  genericMode=0;SceneryPack_SetStripStage(road.data(),road.size(),sht.data(),sht.size());genericMode=1;CHECK(!draw()&&captured.size()==flat.size());for(size_t i=0;i<flat.size();i++)CHECK(captured[i].y==flat[i].y&&captured[i].x==flat[i].x); // options off while loading: plain boxes
+  SceneryPack_Clear();SceneryPack_SetStripStage(road.data(),road.size(),sht.data(),sht.size());CHECK(!draw()&&captured.size()==flat.size());
+  float low=9,left=9,wide=0;for(size_t i=0;i<captured.size();i++){auto&x=captured[i];CHECK(x.z>=10-1e-5f&&x.z<=14+1e-4f&&x.x>=-1e-4f&&x.x<=8+1e-4f&&x.y<=4+1e-4f);low=std::min(low,x.y);if(x.z>10.7f){left=std::min(left,x.x);wide=std::max(wide,x.x);}}
+  CHECK(low<-1&&low>-1.1f&&left>.3f&&wide<7.7f);
+  auto placed=captured;crestOffsets=kCrest;SceneryPack_Clear();SceneryPack_SetStripStage(road.data(),road.size(),sht.data(),sht.size());CHECK(!draw()&&captured.size()==placed.size());for(size_t i=0;i<placed.size();i++)CHECK(std::fabs(captured[i].y-placed[i].y-(.05f-.03f*placed[i].x/8))<2e-3f);crestOffsets=nullptr;
+  SceneryPack_Clear();CHECK(!draw()&&captured.size()==flat.size());for(size_t i=0;i<flat.size();i++)CHECK(captured[i].y==flat[i].y&&captured[i].x==flat[i].x);}
  // Cropped UVs refuse the quad; the original card is untouched either way.
  SceneryPack_Clear();v[1].textureCoordinates[0][0]=.5f;CHECK(!draw()&&captured.empty());memcpy(v,saved,sizeof v);
  // Same addresses after a stage clear, road now on the other side: the body flips away from it.
@@ -184,7 +204,7 @@ static int GreeceIntegration(){
  unsigned short ix[]={0,1,3,0,3,2};MeshPart part={};part.texture=0;part.indexCount=6;part.pData=ix;
  Mesh mesh={};mesh.flags=0x801;mesh.pVertexData=(DWORD*)v;mesh.field_0x10=4;
  RallyRouteNode route[2]={};route[0].position.x=-20*65536;route[1].position.x=20*65536;g_routeNodes=route;g_routeNodeCount=2;
- auto draw=[&](){captured.clear();bool ok=SceneryPack_DrawFixedPart(&mesh,&part);Gfx_Present(FALSE);return ok;};
+ auto draw=[&](){captured.clear();bool ok=SceneryPack_DrawFixedPart(&mesh,&part);if(!ok)SceneryPack_DrawBehindPart(&mesh,&part);Gfx_Present(FALSE);return ok;};
  // A hashed fixed strip keeps its reviewed relief (drawn here, returns true), generic on or off.
  genericMode=1;CHECK(draw()&&captured.size()==54);genericMode=0;SceneryPack_Clear();CHECK(draw()&&captured.size()==54);
  // An unhashed brush strip: the generic body behind the card, the game draws the card.
