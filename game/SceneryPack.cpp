@@ -852,7 +852,7 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
         if(volumeOn&&rigid&&g_routeNodes&&g_routeNodeCount>0){
          // Wall quads are object-local: take them to world space (the route's space) first.
          BrushRelief::PointToWorld(W,qaL,qa);BrushRelief::PointToWorld(W,qbL,qb);BrushRelief::DirToWorld(W,n,nW);
-         routeOk=BrushRelief::AwayFromRoad(qa,qb,nW,routeXZ.data(),g_routeNodeCount,60.f,awayW);
+         routeOk=BrushRelief::AwayFromRoadWide(qa,qb,nW,routeXZ.data(),g_routeNodeCount,awayW);   // far / side-on walls too, never toward any road
          if(routeOk)BrushRelief::DirToLocal(W,awayW,away);   // back to local so Build() offsets are along away-from-road
         }
         static unsigned extruded=0,declined=0;

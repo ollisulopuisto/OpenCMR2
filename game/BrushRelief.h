@@ -110,6 +110,50 @@ inline bool AwayFromRoad(const float *qa /*quad point A xyz*/, const float *qb /
     return true;
 }
 
+// Nearest route distance (XZ) from a point; segments, not just nodes.
+inline float RouteDistance(const float *routeXZ, int nodes, float qx, float qz) {
+    float b = 1e30f;
+    for (int i = 0; i < nodes; i++) {
+        float ax = routeXZ[i * 2], az = routeXZ[i * 2 + 1], px = ax, pz = az;
+        if (i + 1 < nodes) {
+            float dx = routeXZ[i * 2 + 2] - ax, dz = routeXZ[i * 2 + 3] - az, l2 = dx * dx + dz * dz;
+            if (l2 > 1e-6f) { float t = ((qx - ax) * dx + (qz - az) * dz) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t; px = ax + dx * t; pz = az + dz * t; }
+        }
+        float d = (px - qx) * (px - qx) + (pz - qz) * (pz - qz);
+        if (d < b) b = d;
+    }
+    return std::sqrt(b);
+}
+// Greece1 brush walls: the strict test above leaves far walls (beyond 60 units) and
+// side-on walls (at bends, wall ends) flat. Where it gives no answer, take the normal
+// side along which the wall's middle AND both ends move away from every road point
+// at the full extrusion depth, by a clear margin over the other side. Never a side
+// that approaches any road section; walls past 150 units or with no clear gain stay flat.
+constexpr float kWideMaxDist = 150.f, kWideMinGain = 0.25f;
+inline bool AwayFromRoadWide(const float *qa, const float *qb, const float *normal, const float *routeXZ, int nodes, float away[3]) {
+    if (AwayFromRoad(qa, qb, normal, routeXZ, nodes, 60.f, away)) return true;
+    if (!routeXZ || nodes < 1 || !qa || !qb || !normal) return false;
+    float nx = normal[0], nz = normal[2], nl = std::sqrt(nx * nx + nz * nz);
+    if (!std::isfinite(nl) || nl < 0.3f) return false;
+    nx /= nl; nz /= nl;
+    const float depth = kVolumeStep * kVolumeSlices + kReliefDepth;
+    float px[3] = {(qa[0] + qb[0]) * 0.5f, qa[0], qb[0]}, pz[3] = {(qa[2] + qb[2]) * 0.5f, qa[2], qb[2]};
+    float base[3], plus[3], minus[3];
+    for (int k = 0; k < 3; k++) {
+        base[k] = RouteDistance(routeXZ, nodes, px[k], pz[k]);
+        plus[k] = RouteDistance(routeXZ, nodes, px[k] + nx * depth, pz[k] + nz * depth);
+        minus[k] = RouteDistance(routeXZ, nodes, px[k] - nx * depth, pz[k] - nz * depth);
+        if (!std::isfinite(base[k]) || !std::isfinite(plus[k]) || !std::isfinite(minus[k])) return false;
+    }
+    if (base[0] > kWideMaxDist) return false;
+    float s = minus[0] > plus[0] ? -1.f : 1.f;
+    const float *chosen = s > 0 ? plus : minus, *other = s > 0 ? minus : plus;
+    if (chosen[0] - base[0] < kWideMinGain || chosen[0] - other[0] < kWideMinGain) return false;
+    for (int k = 1; k < 3; k++) if (chosen[k] < base[k] - 1e-3f) return false;
+    away[0] = nx * s; away[1] = 0; away[2] = nz * s;
+    return true;
+}
+
 struct Vertex {
     float x, y, z;          // displaced position
     float u, v;             // sheet UV
