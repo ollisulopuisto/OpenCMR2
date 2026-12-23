@@ -5,7 +5,7 @@
 #include "CameraRecord.h"
 #include "Car.h"
 #include "Input.h"
-#include "Main.h"
+#include "main.h"
 #include <cstring>
 #include <initializer_list>
 #include <cstdio>
