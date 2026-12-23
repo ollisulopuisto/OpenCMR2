@@ -1,19 +1,9 @@
-"""Source contract: Finland visual upgrade must never swap contact or physics."""
+"""What the visual upgrade packs contain. That the game keeps the original contact is run by road_pack_contact.cpp."""
 from pathlib import Path
 import unittest
 ROOT=Path(__file__).resolve().parents[1]
 class Tests(unittest.TestCase):
- def test_finland_never_allocates_contact_or_enables_exact_edges(self):
-  text=(ROOT/'game/CurvedRoad.cpp').read_text()
-  # Contact is allocated and exact edges enabled only for paired table rows.
-  self.assertIn('auto*hp=paired?CFileBuffer::AllocateLockedBuffer(h.size()):nullptr;',text)
-  self.assertIn('Track_ResearchExactEdges(paired);',text)
-  self.assertIn('Original(a,(id+".hpc").c_str(),row->hpc)',text)
-  self.assertIn('Original(a,(id+"fin.dat").c_str(),row->fin)',text)
-  gates=(ROOT/'game/StageGates.h').read_text()
-  fin=gates[gates.index('{"fin01",'):gates.index('{"fra01",')]
-  self.assertIn('{"fin01",false,',fin)
-  self.assertIn('nullptr,nullptr,2,{',fin)
+ def test_finland_pack_is_built_without_contact(self):
   helper=(ROOT/'tools/scenery-patch/finland1_roads.py').read_text()
   self.assertIn("payloads[variant+'-curved.c3d']=r",helper)
   self.assertNotIn("payloads[variant+'-curved.hpc']",helper)

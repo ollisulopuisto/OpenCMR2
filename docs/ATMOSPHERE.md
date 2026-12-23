@@ -161,7 +161,7 @@ covered by tests/fog_math.cpp.
 - tests/particle_light.cpp: pool material map, HG phase (isotropic at 0,
   forward > side > back, floor, cap), beam gain inside/outside/behind/past
   reach, lamp tint, stacked cap, determinism, draw hook no-op when off or out
-  of beam. tests/particle_light_wiring.py pins every hook site and the flag.
+  of beam. tests/particle_draw.cpp runs every place the game draws them.
   tests/particle_light_render.cpp (`python3 tests/particle_light_render.py
   --build build/macos --output out`): real GL executor pixels - beam lifts
   rain/dust/spray/chip quads, out-of-beam and flag-off frames byte-identical,

@@ -1,3 +1,30 @@
+# Tests that run the game's code, second round (24 December 2026)
+
+Made-up scenes, no game data; each check was seen failing with the game code broken on purpose.
+- race_light_render (ctest race_light_sdl_gpu, race_light_opengl): pixels of the real renderers. Shadows where the sun geometry says
+  (slab, stage vertex buffer, leaves with holes, none from glass; SDL_GPU only), god rays, sun glare, bloom, vapour trails (SDL_GPU only),
+  the grade recorded with its frame, the contrast curve, and bloom + dark corners + streak + grade together. race_frame_harness.h is the
+  shared window and readback: use it for further pixel tests.
+- particle_draw: lamps on dust, spray, chips, dust volume, rain and snow up to the drawn vertices; wheel specks along their motion.
+- car_dirt_draw: the wipers' own blades clean what they cross and nothing else (both layouts, slow and fast), dirt film on whole, cracked
+  and broken glass, road dirt on the paint only and only on its own car.
+- overlay_draw: F10 panel, camera readout and replay line after the world and after the pause menu (Game_DrawSceneViewport).
+- road_pack_contact: with a road pack the game loads its own contact for Finland 1, the pair's for France 1. CurvedRoad.cpp is compiled
+  with a stand-in checksum, so no original files are needed.
+- race_grade: day, evening, rain and snow reach the race's world; the menus get theirs back after each view.
+- snow_material_scene, replay_export_hooks (real mixer on SDL's dummy device, race clock, frame and menu hooks, exit codes).
+- capture_executor.h also keeps 2D vertices, what was drawn after the world, world markers and dust lobes. test_mesh.h: made-up meshes.
+FOUND, NOT CHANGED:
+- OpenGL draws no shadows at all: gfx_gl.cpp BuildLightMatrices negates the light's forward axis (SDL_GPU's copy does not), so every depth
+  is negative and fixed.frag takes the point as unshadowed. The look of the OpenGL renderer would change, so this is for the owner.
+- SDL_GPU: flat lit ground shadows itself in faint grains (up to a third of a full shadow) with the bias (5) and softness (25) the game sets.
+- With video.windshield_crack_overlay 0, a cockpit without interior glass (the Subaru) loses windscreen dirt and wiping too, not only the
+  cracks: WindshieldGlass_SetupCar marks the car unresolved.
+STILL TEXT ONLY: rain lit by lamps in the renderers' own overlay, the SDL_GPU pass/attachment audit (renderpass_wiring), the draw order of
+Game_DrawSceneViewport beyond the overlays, the stage loader's hand-over of the snow scene, speed FOV applied once, the cockpit streak's
+uniform offsets, SceneryPack_Clear's caches, F10 while paused, capture tour, and options off by default (blur mode, motion blur, focus on
+the car, FOV preview, object mask, door extension, cockpit mesh). Replay damage timeline: runs only with game data (runtime_scenarios).
+
 # Tests that run the game's code instead of reading it (24 December 2026)
 
 What a player would notice first is now run, not searched for as text. No window or game data unless said; each was seen failing
