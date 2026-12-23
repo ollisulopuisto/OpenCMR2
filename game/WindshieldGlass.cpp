@@ -1333,7 +1333,8 @@ static void WgGatherInterior(SceneNode *pNode, const float *rootInv, WgInteriorG
                 for (int q = 0; q + 2 < pPart->indexCount; q += 3) {
                     CabinInterior::Tri t = {};
                     t.texture = pPart->texture;
-                    t.vertexLit = (pMesh->flags & 0x40000) != 0;
+                    // Flag 0x20 (every shipped interior): drawn in the lighting mode already set, see Graphics_DrawMeshLOD.
+                    t.vertexLit = (pMesh->flags & 0x20) != 0 ? 2 : (pMesh->flags & 0x40000) != 0 ? 1 : 0;
                     bool use = true;
                     for (int k = 0; k < 3 && use; k++) {
                         const int vi = pPart->minIndex + pPart->pData[q + k];
@@ -1437,7 +1438,7 @@ int WindshieldGlass_DrawFullInterior(int car)
             Gfx_SetAlphaTest(FALSE);
             Gfx_SetDepthWrite(FALSE);
         }
-        Graphics_SetLightingMode(b.first.second ? 3 : 2);   // as Graphics_DrawMeshLOD lights the interior
+        Graphics_SetLightingMode(b.first.second == 2 ? lighting : b.first.second ? 3 : 2);   // as Graphics_DrawMeshLOD does
         Gfx_SetTexture(0, tx->pSurface);
         Gfx_DrawPrimitive(GFX_TRIANGLELIST, b.second.data(), (DWORD)b.second.size());
         drawn += (int)b.second.size() / 3;

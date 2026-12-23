@@ -31,7 +31,7 @@ struct Vertex {
 struct Tri {
     Vertex v[3];
     int texture;
-    int vertexLit;      // mesh flag 0x40000: lit from the vertex colour
+    int vertexLit;      // lighting the source mesh asks for (kept with the triangle, see WindshieldGlass.cpp)
 };
 
 const float kOutboard = 0.6f;       // share of the half width that counts as side trim
