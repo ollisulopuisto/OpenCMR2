@@ -68,6 +68,22 @@ int main()
     std::vector<Tri> bad = shell; bad[0].v[0].p[1] = NAN;
     CHECK(Build(bad, .2f, .1f, .35f).tris.empty());
 
+    // Window glass: the side pane goes on rearward and gets a twin; the windscreen is one sheet, without the
+    // side panes or a loose dial glass.
+    std::vector<Tri> glass;
+    Quad(glass, V(.7f, .1f, .7f), V(.1f, .55f, .6f), V(-.1f, .55f, .6f), V(-.1f, .1f, .7f), 6);
+    const size_t sideCount = glass.size();
+    Quad(glass, V(.8f, .1f, .65f), V(.8f, .1f, -.65f), V(.2f, .55f, -.55f), V(.2f, .55f, .55f), 7);
+    Quad(glass, V(.55f, .02f, .4f), V(.55f, .02f, .3f), V(.54f, .12f, .3f), V(.54f, .12f, .4f), 8);
+    const Result w = Build(shell, .2f, .1f, .35f, glass);
+    CHECK(w.tris.size() == r.tris.size());
+    CHECK(Hit(w.glass, -1, .3f, .655f) && Hit(w.glass, -1, .3f, -.655f) && Hit(w.glass, .1f, .3f, -.655f));
+    CHECK(!Hit(w.glass, .1f, .3f, .655f));                  // the original pane is not drawn twice
+    for (const Tri &t : w.glass) CHECK(t.texture == 6);
+    const std::vector<Tri> screen = Windscreen(glass);
+    CHECK(screen.size() == 2 && screen[0].texture == 7 && sideCount == 2);
+    CHECK(Windscreen({}).empty());
+
     CHECK(IsDriverPart(.1f, .55f, .35f) && !IsDriverPart(-.7f, .7f, .35f) && !IsDriverPart(.1f, .8f, .35f));
     CHECK(SkipNodeType(0x18) && SkipNodeType(0x19) && SkipNodeType(0x1b) && !SkipNodeType(0x14) && !SkipNodeType(0x1d));
     std::printf("cockpit_full_interior ok\n");

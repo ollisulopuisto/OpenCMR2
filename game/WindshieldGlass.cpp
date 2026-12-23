@@ -525,6 +525,7 @@ int WindshieldGlass_SetupCar(int car)
 // faces are the outer set. Nothing is derived from the CIN window quad except
 // the window/group choice the resolver already made.
 static WindshieldCrackPane::Status g_wgPaneStatus[WG_MAX_CARS];
+static const std::vector<GfxVertex> *WgCockpitWindscreen(int car, const SceneNode *glassNode);
 int WindshieldGlass_DrawGroupPane(int car, unsigned group);
 
 int WindshieldGlass_DrawCrackPane(int car, int /*cachedState*/)
@@ -569,7 +570,7 @@ int WindshieldGlass_DrawGroupPane(int car, unsigned group)
     const int count = WindshieldCrackPane::Draw(pMesh, group, world, [](int index) -> GfxTexture * {
         Texture *texture = CGraphics::GetTextureBuffer()[index];
         return texture != NULL ? texture->pSurface : NULL;
-    });
+    }, group == g_wgInfo[car].group ? WgCockpitWindscreen(car, node) : NULL);
     g_wgPaneStatus[car].Record(count, "overlay: no live damaged exterior glass");
     g_wgFailReason[car] = g_wgPaneStatus[car].reason;
     return count != 0;
