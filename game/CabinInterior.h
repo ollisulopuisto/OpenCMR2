@@ -192,12 +192,98 @@ inline void ExtendRear(const std::vector<Tri> &tris, float wheelX, float wheelY,
     }
 }
 
+// Window glass (node type 0x19). Side windows are mirrored like the trim and continued rearward: the
+// original tinted pane ends beside the driver's head, as a hard edge across the open window.
+inline bool IsSideGlass(const Tri &t, float halfWidth)
+{
+    float n[3];
+    const float z = (t.v[0].p[2] + t.v[1].p[2] + t.v[2].p[2]) / 3;
+    return Normal(t, n) && std::fabs(n[2]) > 0.6f && std::fabs(z) > kOutboard * halfWidth;
+}
+
+inline std::vector<Tri> SideGlass(const std::vector<Tri> &glass, float side, float halfWidth, float wheelX)
+{
+    std::vector<Tri> pane, passenger, out;
+    for (const Tri &t : glass)
+        if (IsSideGlass(t, halfWidth)) (t.v[0].p[2] * side > 0 ? pane : passenger).push_back(t);
+    // The passenger side of some cars has a sliver of glass at the pillar: keep it, add the rest.
+    for (size_t i = 0, count = pane.size(); i < count; i++) {
+        Tri m = pane[i];
+        std::swap(m.v[1], m.v[2]);
+        float mid[3] = { 0, 0, 0 };
+        for (Vertex &v : m.v) { v.p[2] = -v.p[2]; v.n[2] = -v.n[2]; for (int k = 0; k < 3; k++) mid[k] += v.p[k] / 3; }
+        if (!Near(passenger, mid, kCovered)) out.push_back(m);
+    }
+    std::vector<Tri> all = pane;
+    all.insert(all.end(), out.begin(), out.end());
+    auto same = [](const Vertex &a, const Vertex &b) {
+        return std::fabs(a.p[0] - b.p[0]) + std::fabs(a.p[1] - b.p[1]) + std::fabs(a.p[2] - b.p[2]) < 0.004f;
+    };
+    const float xRear = wheelX - kRearLength;
+    for (const Tri &t : all)
+        for (int i = 0; i < 3; i++) {
+            const Vertex &a = t.v[i], &b = t.v[(i + 1) % 3], &c = t.v[(i + 2) % 3];
+            const float len = std::hypot(std::hypot(a.p[0] - b.p[0], a.p[1] - b.p[1]), a.p[2] - b.p[2]);
+            if (c.p[0] <= (a.p[0] + b.p[0]) / 2 || std::fabs(a.p[0] - b.p[0]) > 0.85f * len) continue;
+            int uses = 0;
+            for (const Tri &o : all)
+                for (int k = 0; k < 3; k++) {
+                    const Vertex &p = o.v[k], &q = o.v[(k + 1) % 3];
+                    uses += (same(p, a) && same(q, b)) || (same(p, b) && same(q, a));
+                }
+            if (uses != 1) continue;
+            Vertex ra = a, rb = b;
+            ra.p[0] = rb.p[0] = xRear;
+            Tri q = t;
+            q.v[0] = b; q.v[1] = a; q.v[2] = ra; out.push_back(q);
+            q.v[0] = b; q.v[1] = ra; q.v[2] = rb; out.push_back(q);
+        }
+    return out;
+}
+
+// The windscreen: the largest connected sheet of glass that faces fore and aft.
+inline std::vector<Tri> Windscreen(const std::vector<Tri> &glass)
+{
+    std::vector<Tri> front, best;
+    for (const Tri &t : glass) {
+        float n[3];
+        if (Normal(t, n) && std::fabs(n[2]) < 0.6f && std::fabs(n[0]) > 0.25f) front.push_back(t);
+    }
+    std::vector<int> sheet(front.size(), -1);
+    float bestArea = 0;
+    for (size_t s = 0; s < front.size(); s++) {
+        if (sheet[s] >= 0) continue;
+        std::vector<size_t> queue(1, s);
+        sheet[s] = (int)s;
+        std::vector<Tri> part;
+        float area = 0;
+        for (size_t h = 0; h < queue.size(); h++) {
+            const Tri &t = front[queue[h]];
+            part.push_back(t);
+            const float *a = t.v[0].p, *b = t.v[1].p, *c = t.v[2].p;
+            area += std::fabs((b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1])) / 2;
+            for (size_t o = 0; o < front.size(); o++) {
+                if (sheet[o] >= 0) continue;
+                bool touches = false;
+                for (const Vertex &p : t.v)
+                    for (const Vertex &q : front[o].v)
+                        touches |= std::fabs(p.p[0] - q.p[0]) + std::fabs(p.p[1] - q.p[1]) + std::fabs(p.p[2] - q.p[2]) < 0.004f;
+                if (touches) { sheet[o] = (int)s; queue.push_back(o); }
+            }
+        }
+        if (area > bestArea) { bestArea = area; best = part; }
+    }
+    return bestArea > 0.1f ? best : std::vector<Tri>();
+}
+
 struct Result {
     std::vector<Tri> tris;      // mirrored first, then the rear continuation
     int mirrored = 0, extended = 0;
+    std::vector<Tri> glass;     // see-through: side windows
 };
 
-inline Result Build(const std::vector<Tri> &shell, float wheelX, float wheelY, float wheelZ)
+inline Result Build(const std::vector<Tri> &shell, float wheelX, float wheelY, float wheelZ,
+                    const std::vector<Tri> &glass = std::vector<Tri>())
 {
     Result r;
     if (shell.empty() || !(std::fabs(wheelZ) > 0.05f) || !std::isfinite(wheelX + wheelY)) return r;     // no known driver's side
@@ -216,6 +302,7 @@ inline Result Build(const std::vector<Tri> &shell, float wheelX, float wheelY, f
     ExtendRear(all, wheelX, wheelY, halfWidth, rear);
     r.extended = (int)rear.size();
     r.tris.insert(r.tris.end(), rear.begin(), rear.end());
+    r.glass = SideGlass(glass, side, halfWidth, wheelX);
     return r;
 }
 

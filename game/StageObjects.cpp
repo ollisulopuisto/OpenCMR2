@@ -9283,6 +9283,35 @@ void CarInterior_AnimateWipers(int index)
 #undef INTERIOR_PROFILE
 }
 
+// OpenCMR2: writes wiper `wiper`'s local matrix for share `t` (0 parked .. 1 end of the stroke) of its sweep,
+// exactly as CarInterior_AnimateWipers would, without touching the sweep state. The caller saves and restores
+// the node's matrix (WindshieldDirt.cpp traces the area the blades clean). False: no such wiper.
+bool CarInterior_PoseWiper(int index, int wiper, float t)
+{
+    if (index < 0 || index > 1 || wiper < 0 || wiper > 1)
+        return false;
+    SceneNode *pNode = g_carInteriorNodeRows[index].wiperNodes[wiper];
+    CarInteriorProfilePointers *pProfile = &g_carInteriorProfilePointers[index];
+    short *pMax = wiper == 0 ? pProfile->firstWiperMaxAngle : pProfile->secondWiperMaxAngle;
+    FixAngles *pRest = wiper == 0 ? pProfile->firstWiperRotation : pProfile->secondWiperRotation;
+    if (pNode == NULL || pMax == NULL || pRest == NULL || *pMax <= 0)
+        return false;
+    FixMatrix turn;
+    FixVector axis, position = pNode->current.position;
+    SceneNode_SetRotation(pNode, pRest);
+    axis.x = pNode->current.up.x;
+    axis.y = pNode->current.up.y;
+    axis.z = pNode->current.up.z;
+    int angle = (int)(*pMax * t);
+    if (g_carWiperDirectionReversed[index] != 0)
+        angle = -angle;
+    FixMatrix_FromAxisAngle(&turn, &axis, angle);
+    pNode->current.position.x = pNode->current.position.y = pNode->current.position.z = 0;
+    FixMatrix_Multiply(&pNode->current, &pNode->current, &turn);
+    pNode->current.position = position;
+    return true;
+}
+
 // Rain intensity selects slow/fast wiper steps. Mode 1 finishes the current
 // sweep; angle and step keep their signed-short overflow and strict limits.
 int Windshield_FrontGlassBroken(int slot);   // WindshieldDirt.cpp
