@@ -1339,6 +1339,7 @@ private:
     friend int WindshieldGlass_DrawGroupPane(int car, unsigned group);
     friend int WindshieldGlass_DrawCockpitExtension(int car);
     friend int WindshieldGlass_DrawCockpitMesh(int car);
+    friend int WindshieldGlass_DrawFullInterior(int car);
     friend void FixMatrix_ProjectWorldPointToView(int *pOut, FixVector *pPoint, SceneNode *pView);
     friend void Graphics_DrawMeshPartsByTexture(Mesh *pMesh);
     // Draws the mesh LOD record in use with the state its flags ask for.

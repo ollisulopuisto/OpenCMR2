@@ -1,6 +1,7 @@
 #include "CockpitExtension.h"
 #include "CockpitMesh.h"
 #include "CabinHull.h"
+#include "CabinInterior.h"
 // Runtime wiring for the cockpit windshield glass (video.windshield_cracks):
 // resolves, per car, which CIN window quad is the front windshield, its
 // damage break slot and exterior material group, and the exterior mesh's
@@ -1201,6 +1202,149 @@ int WindshieldGlass_DrawCabinHull(int car, int pass, const FixVector *eye)
     return drawn;
 }
 
+// ---- complete cockpit interior (video.cockpit_full_interior, default 0 = off; game/CabinInterior.h) ---
+// The passenger door, pillar and roof edge mirrored from the driver's side, and doors, roof and floor
+// continued rearward. Built once per loaded interior in its root node's space, drawn right after the
+// interior with the same textures, normals and lighting mode.
+void Graphics_SetLightingMode(int mode);
+int Graphics_GetGeometryStateValue(void);
+struct WgFullInterior {
+    const SceneNode *root = NULL;   // interior the batches were built from
+    std::map<std::pair<int, int>, std::vector<GfxVertex>> batches;   // (texture, vertex lit)
+    int triangles = 0;
+};
+static WgFullInterior g_wgFullInterior[2];
+
+struct WgInteriorGather {
+    std::vector<std::vector<CabinInterior::Tri>> nodes;   // trim candidates, one list per scene node
+    float wheelMin[3] = { 1e9f, 1e9f, 1e9f }, wheelMax[3] = { -1e9f, -1e9f, -1e9f };
+};
+
+static void WgGatherInterior(SceneNode *pNode, const float *rootInv, WgInteriorGather &g)
+{
+    for (; pNode != NULL; pNode = pNode->pNext) {
+        const int type = (int)(pNode->flags & 0xff);
+        const Mesh *pMesh = pNode->type == SCENE_NODE_MESH ? (const Mesh *)pNode->pObject : NULL;
+        if (pMesh != NULL && pMesh->pVertexData != NULL && (type == 0x1b || !CabinInterior::SkipNodeType(type))) {
+            const MeshVertexF *verts = (const MeshVertexF *)pMesh->pVertexData;
+            float nw[16], rel[16];
+            WgWorldFromFixed((const int *)&pNode->world, nw);
+            Cm_Mul(nw, rootInv, rel);
+            std::vector<CabinInterior::Tri> tris;
+            for (int pi = 0; pi < pMesh->partCount && pi < 50; pi++) {
+                const MeshPart *pPart = pMesh->pParts[pi];
+                if (pPart == NULL || pPart->pData == NULL)
+                    continue;
+                for (int q = 0; q + 2 < pPart->indexCount; q += 3) {
+                    CabinInterior::Tri t = {};
+                    t.texture = pPart->texture;
+                    t.vertexLit = (pMesh->flags & 0x40000) != 0;
+                    bool use = true;
+                    for (int k = 0; k < 3 && use; k++) {
+                        const int vi = pPart->minIndex + pPart->pData[q + k];
+                        if (vi < 0 || vi >= pMesh->field_0x10) { use = false; break; }
+                        const MeshVertexF &v = verts[vi];
+                        const unsigned alpha = v.diffuseColour >> 24;
+                        if ((pMesh->flags & 8) != 0 && alpha > 0 && alpha < 250) use = false;   // glass
+                        CabinInterior::Vertex &o = t.v[k];
+                        Cm_Transform(rel, v.x, v.y, v.z, o.p);
+                        for (int j = 0; j < 3; j++) o.n[j] = v.nx * rel[j] + v.ny * rel[4 + j] + v.nz * rel[8 + j];
+                        o.uv[0] = v.textureCoordinates[0][0]; o.uv[1] = v.textureCoordinates[0][1];
+                        o.diffuse = v.diffuseColour; o.specular = v.specularColour;
+                        if (type == 0x1b)
+                            for (int j = 0; j < 3; j++) {
+                                g.wheelMin[j] = o.p[j] < g.wheelMin[j] ? o.p[j] : g.wheelMin[j];
+                                g.wheelMax[j] = o.p[j] > g.wheelMax[j] ? o.p[j] : g.wheelMax[j];
+                            }
+                    }
+                    if (use && type != 0x1b) tris.push_back(t);
+                }
+            }
+            if (!tris.empty()) g.nodes.push_back(tris);
+        }
+        if (pNode->pFirstChild != NULL)
+            WgGatherInterior(pNode->pFirstChild, rootInv, g);
+    }
+}
+
+static void WgBuildFullInterior(int car, SceneNode *root)
+{
+    WgFullInterior &f = g_wgFullInterior[car];
+    f.root = root;
+    f.batches.clear();
+    f.triangles = 0;
+    float rw[16], inv[16];
+    WgWorldFromFixed((const int *)&root->world, rw);
+    if (!Cm_AffineInverse(rw, inv)) { f.root = NULL; return; }   // no transform yet: try the next frame
+    WgInteriorGather g;
+    WgGatherInterior(root, inv, g);
+    if (g.wheelMin[0] > g.wheelMax[0]) {
+        Sys_Log("full cockpit interior: car %d has no steering wheel node, nothing added", car);
+        return;
+    }
+    float wheel[3];
+    for (int j = 0; j < 3; j++) wheel[j] = (g.wheelMin[j] + g.wheelMax[j]) / 2;
+    std::vector<CabinInterior::Tri> shell;
+    for (const auto &node : g.nodes) {
+        float zMin = 1e9f, zMax = -1e9f;
+        for (const auto &t : node)
+            for (const auto &v : t.v) { zMin = v.p[2] < zMin ? v.p[2] : zMin; zMax = v.p[2] > zMax ? v.p[2] : zMax; }
+        if (!CabinInterior::IsDriverPart(zMin, zMax, wheel[2]))
+            shell.insert(shell.end(), node.begin(), node.end());
+    }
+    const CabinInterior::Result r = CabinInterior::Build(shell, wheel[0], wheel[1], wheel[2]);
+    for (const auto &t : r.tris) {
+        std::vector<GfxVertex> &out = f.batches[std::make_pair(t.texture, t.vertexLit)];
+        for (const auto &v : t.v) {
+            GfxVertex o = {};
+            o.x = v.p[0]; o.y = v.p[1]; o.z = v.p[2];
+            o.nx = v.n[0]; o.ny = v.n[1]; o.nz = v.n[2];
+            o.diffuse = v.diffuse; o.specular = v.specular;
+            o.u0 = o.u1 = v.uv[0]; o.v0 = o.v1 = v.uv[1];
+            out.push_back(o);
+        }
+    }
+    f.triangles = (int)r.tris.size();
+    Sys_Log("full cockpit interior: car %d, %d original trim triangles, %d mirrored to the passenger side, %d continued rearward",
+            car, (int)shell.size(), r.mirrored, r.extended);
+}
+
+int WindshieldGlass_DrawFullInterior(int car)
+{
+    if (car < 0 || car >= 2 || g_carInteriorRoots[car] == NULL || Sys_GetOption("video.cockpit_full_interior", 0) == 0)
+        return 0;
+    SceneNode *root = g_carInteriorRoots[car];
+    WgFullInterior &f = g_wgFullInterior[car];
+    if (f.root != root)
+        WgBuildFullInterior(car, root);
+    if (f.batches.empty())
+        return 0;
+    GfxMatrix wm;
+    WgWorldFromFixed((const int *)&root->world, (float *)&wm);
+    const int lighting = Graphics_GetGeometryStateValue();
+    Gfx_PushState();
+    Gfx_SetTransform(GFX_TRANSFORM_WORLD, &wm);
+    Gfx_SetDepthTest(TRUE);
+    Gfx_SetDepthWrite(TRUE);
+    Gfx_SetCullMode(GFX_CULL_NONE);
+    Gfx_SetAlphaBlend(FALSE);
+    Gfx_SetBodyDirt(0, 0, 0, 0);
+    Gfx_SetObjectId((unsigned)car + 1);   // same id as the interior it completes
+    int drawn = 0;
+    for (auto &b : f.batches) {
+        Texture *tx = b.first.first >= 0 && b.first.first < 2048 ? CGraphics::GetTextureBuffer()[b.first.first] : NULL;
+        if (tx == NULL || tx->pSurface == NULL)
+            continue;
+        Graphics_SetLightingMode(b.first.second ? 3 : 2);   // as Graphics_DrawMeshLOD lights the interior
+        Gfx_SetTexture(0, tx->pSurface);
+        Gfx_DrawPrimitive(GFX_TRIANGLELIST, b.second.data(), (DWORD)b.second.size());
+        drawn += (int)b.second.size() / 3;
+    }
+    Gfx_PopState();
+    Graphics_SetLightingMode(lighting);
+    return drawn;
+}
+
 // Second attempt for cars whose first setup hit a transient miss (resolved == 0:
 // no glass profile / no damage textures yet). Called once after StageObjects_Init,
 // when CarEffects_Init has filled its tables and the car part sets exist. Cars that
@@ -1221,6 +1365,7 @@ void WindshieldGlass_ResetCache(void)
 {
     for (int i = 0; i < WG_MAX_CARS; i++) { g_wgDumped[i] = 0; g_wgCockpitMesh[i].byTexture.clear(); g_wgCockpitMesh[i].stamp = -1; g_wgCockpitMesh[i].polls = 0; }
     WindshieldGlass_ClearCockpitExtensions();
+    for (WgFullInterior &f : g_wgFullInterior) f = WgFullInterior();     // node memory is reused by the next stage
     for (int i = 0; i < WG_MAX_CARS; i++) g_wgHullLoggedCount[i] = -1;   // log the cabin hull again on the next stage
     WindshieldGlass_RestoreAll();
     for (int i = 0; i < WG_MAX_CARS; i++) {

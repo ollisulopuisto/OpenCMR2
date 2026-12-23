@@ -17,7 +17,7 @@ for k in ('StageTiming_GetCarReplayRecord(car)', 'CabinHull::AppendMesh', 'Cabin
     assert k in body, k
 assert 'g_wgHullCar != car' in body, 'the depth pass must never run without its colour pass'
 # Cockpit-only gate: own view camera, type 3, the car's own interior root, visible in this view.
-gate = game[game.index('static int Game_CabinHullCar('):]
+gate = game[game.index('static int Game_OwnCockpitCar('):]
 gate = gate[:gate.index('\n}\n')]
 for k in ('g_viewNodes[bit]', 'g_carInteriorRoots[car]', 'viewType == 3', '(1 << bit)', 'bit >= 2'):
     assert k in gate, k
