@@ -17,7 +17,13 @@ need("ReplayControls_KeyIsReplayKey" in rd("game/Input.cpp"), "keys must not rea
 need("key == INPUT_KEY_SPACE || Tuning_ToggleKeyAllowed(key)" in rally and "Space" in rd("README.md"), "Space is a replay key; refused keys stay refused; no driving-binding veto")
 need("int View_CycleReplayCamera(unsigned char view)" in rd("game/Car.cpp") and "ReplayCamera_Next(mode, available)" in rd("game/Car.cpp"), "camera cycle computes the wrap before switching")
 need("View_CycleReplayCamera(0);" in rally and "View_FindFreeModeSlot" not in rally.split("static void ReplayControls_CycleCamera")[1].split("void ReplayControls_Update")[0], "no double switch through the game step")
-need("ReplayStepsTotal(packets, count)" in rally, "total from the recorded packets")
+draw = rally.split("void ReplayControls_Draw(void)")[1].split("void TuningPanel_Draw(void)")[0]
+need("g_replayPacketClock.Read(packets, count, stream->frame, stream->field_0x21)" in draw
+     and "ReplayStepsBefore(" not in draw,
+     "HUD must reuse the packet prefix instead of scanning from packet zero each frame")
+start = rd("game/StageObjects.cpp").split("int Replay_SelectAndInitializeLane(ReplayStream *p, short lane, short start, BYTE car)\n{")[1].split("ReplayDamage_OnLaneInit(")[0]
+need("if (car == 0) ReplayControls_ResetPacketClock();" in start,
+     "starting player 0 playback must drop cached totals and prefixes even when the old buffer is reused")
 cam=rd("game/Car.cpp")
 need("View_FreeCamFrame(0, &in," in rally and "View_FreeCamStop();" in rally.split("void ReplayControls_Update")[1].split("}")[0], "free cam runs every frame from the replay update (zero sim steps too) and stops when the replay ends")
 need("ReplayControls_KeyIsFreeCamKey" in rd("game/Input.cpp") and "for (int i = 0; i < 13; i++) if (ReplayControls_KeyIsFreeCamKey(freeCamKeys[i])) m_keyboardState[freeCamKeys[i]] = 0;" in rd("game/Input.cpp"), "free cam keys are removed from the driving state only while the replay free cam is active")
