@@ -18,6 +18,7 @@
 #include "RallyData.h"
 #include "GameInfo.h"
 #include "StageUI.h"
+#include "AttractCapture.h"
 #include "Sprite.h"
 #include "RaceCallRecord.h"
 #include "FixedPoint.h"
@@ -345,6 +346,11 @@ void Replay_LoadSelectedRun(void)
 
     for (i = 0; i < 8; i++)
         g_playerReplayStreams[i] = 0;
+    // OpenCMR2 diagnostics (--capture-tour): no replay, so every stage (also those that have one) shows a parked car.
+    if (AttractCapture::TourRunning()) {
+        g_unk0x00538110 = 1;
+        return;
+    }
     if (CGameInfo::GetGraphicsOptionBits27To28() == 0) {
         sprintf(CFrontend::m_stringDest, g_str0x005192dc, Race_GetStagePathBuffer3874C());
     } else {
@@ -2468,6 +2474,9 @@ void Race_LeaveAndFadeOut(CallbackStateMachine *param1, char param2)
         goto done;
     } else {
         if (Race_GetPlayerRecordField4(0) != 0)
+            goto done;
+        // OpenCMR2 diagnostics (--capture-tour): no replay is played; the demo lasts until the last picture.
+        if (AttractCapture::TourRunning())
             goto done;
     }
 available:
@@ -4729,6 +4738,7 @@ void StageObject_InterpolateHeadlightGlows(int t);
 void AttractCapture_ViewSignature(int view, int *type, int *drone);
 int Race_GetPlayerRecordField4(BYTE index);
 void ReplayControls_Update(void);
+void CaptureTour_Frame(void);   // CaptureTourRun.cpp
 bool View_IsDroneCamera(int view);   // Car.cpp: the camera operator's drone is the active camera of that player
 // Called from the live race viewport after camera blending and projection setup.
 // Simulation updates run before View_BlendCameraStates and can still carry the
@@ -4820,7 +4830,7 @@ void Race_UpdateFrameEffects(int param_1)
     StageObject_InterpolateSecondaryRampRecords(param_1);
     Dash_Interpolate(param_1);
     // OpenCMR2: --attract-capture reads the stage clock only (no sim input).
-    if (AttractCapture::Started()) {
+    if (AttractCapture::Started() && !AttractCapture::TourRunning()) {
         int viewType = 0, drone = 0;
         AttractCapture_ViewSignature(0, &viewType, &drone);
         Car *pCapture = Car_Get(0);
@@ -4846,6 +4856,7 @@ void Race_UpdateFrameEffects(int param_1)
     WindscreenWiper_UpdateInput();
     TuningPanel_NoteSite("race-step");TuningPanel_Update();
     ReplayControls_Update();
+    CaptureTour_Frame();   // OpenCMR2: --capture-tour moves the shown camera (after the replay controls, which drop the free camera)
     if ((BYTE)RallyData_IsChampionshipFinalStage()) {
         StageObject_UpdateDebris(param_1);
     }

@@ -11,11 +11,12 @@
 
 static std::string g_dir; static int g_interval = 5, g_count = 7;
 static std::vector<std::string> g_paths; static unsigned g_serial = 0; static int g_pendingSave = -1;
-static bool g_quit = false; static int g_repeat = 1;
+static bool g_quit = false; static int g_repeat = 1, g_tour = 0;
 extern "C" {
 const char *Sys_GetCaptureDir(int *i, int *c) { *i = g_interval; *c = g_count; return g_dir.c_str(); }
 void Sys_RequestQuit(void) { g_quit = true; }
 int Sys_GetCaptureRepeat(void) { return g_repeat; }
+int Sys_GetCaptureTour(void) { return g_tour; }
 BOOL Sys_GetCaptureStage(int *c, int *s) { *c = -1; *s = -1; return 0; }
 void Sys_Log(const char *, ...) {}
 void Gfx_RequestCapture(const char *p) { g_paths.push_back(p); g_pendingSave = 1; } // saved by the next presented frame

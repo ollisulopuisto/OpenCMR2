@@ -182,6 +182,8 @@ const char *Sys_GetCaptureDir(int *intervalSeconds, int *count);
 BOOL Sys_GetCaptureStage(int *country, int *stage);
 /* --capture-repeat: how many times the capture demo runs in one launch (1 = once). */
 int Sys_GetCaptureRepeat(void);
+/* --capture-tour: number of still pictures along the route (0 = off, the demo is captured). */
+int Sys_GetCaptureTour(void);
 const char *Sys_GetReplayExportDir(void);
 /* TRUE when an executable with this name is found on PATH (no process is
    run). Used to preflight external tool dependencies (ffmpeg) before work
