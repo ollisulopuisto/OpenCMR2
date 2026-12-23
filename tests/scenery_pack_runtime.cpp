@@ -452,7 +452,7 @@ if(argc<2)return 0;base=argv[1];legacy=argc>2&&!strcmp(argv[2],"legacy");separat
     CHECK(SceneryPack_Draw(&object,(float*)&billboard));unsigned long long during=allocations-before;Gfx_Present(FALSE);
     CHECK(during==0);CHECK(captured.size()==warm.size()&&!memcmp(captured.data(),warm.data(),warm.size()*sizeof(GfxVertex)));
     float bottom=verts[0].y,top=bottom;for(int i=0;i<mesh.field_0x10;i++){bottom=std::min(bottom,verts[i].y);top=std::max(top,verts[i].y);}
-    float phase=((unsigned)object.position.x^(unsigned)object.position.z)%6283*.001f;const unsigned long long tick=50; // 5+25+20 SceneryPack_Advance(65536) steps above
+    float phase=((unsigned)object.position.x^(unsigned)object.position.z)%6283*.001f;const unsigned long long tick=74; // SceneryPack_Advance(65536) steps above: 5+25, 12+12 in the raised-arm block, 20 for wind
     for(int k=0;k<3;k++){auto &v=verts[triangle.vertexIndex[k]];
      GfxVertex e={v.x+SceneryMotion::Offset(v.y,bottom,top-bottom,tick*65536,(unsigned)(phase*1000),true),v.y,v.z,v.nx,v.ny,v.nz,v.diffuseColour,v.specularColour,v.textureCoordinates[0][0],v.textureCoordinates[0][1],0,0};
      CHECK(!memcmp(&e,&captured[k],sizeof e));}}
