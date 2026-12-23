@@ -59,3 +59,23 @@ gate.
 Native Metal look. The eye positions of the offline check are estimates (the
 steering wheel node plus a fixed offset). The tint and its ambient scaling are
 first guesses. Linux/macOS GL is not Metal acceptance.
+
+# Complete cockpit interior (video.cockpit_full_interior, 2026-12-23)
+
+Every cockpit model has a door, a windscreen pillar and a roof rail on the driver's side only, and all
+of them stop close behind the steering wheel. The hull above only put flat grey body panels there.
+`--cockpit-full-interior 1` (default 0) makes the missing parts from the interior itself
+(game/CabinInterior.h), for every car, left- and right-hand drive:
+
+- Driver-side trim is mirrored to the passenger side wherever that side has no surface within 6 cm.
+- Open rear edges of the doors, roof rail, roof and floor go on 1.6 units behind the wheel. Above the
+  window sill only near-level edges do, so side windows stay open.
+- Wipers, glass, the see-through sun strip, needles, the wheel and the driver's arms are never copied.
+- Same textures, normals and lighting mode as the original. Lettering on a mirrored part is reversed.
+
+It draws after the interior and before the hull's depth pass, only in the car's own cockpit view. Use it
+together with the hull, which fills the thin gaps left between roof, rail and dashboard. The model files,
+collision and gameplay are untouched.
+
+Tests: `tests/cockpit_full_interior.cpp` (made-up cabin: left/right-hand drive, open windows, an existing
+door is not doubled, bad input) and `tests/cockpit_full_interior_wiring.py`.

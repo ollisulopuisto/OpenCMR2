@@ -67,6 +67,6 @@ int main()
     CHECK(Build(bad, .2f, .1f, .35f).tris.empty());
 
     CHECK(IsDriverPart(.1f, .55f, .35f) && !IsDriverPart(-.7f, .7f, .35f) && !IsDriverPart(.1f, .8f, .35f));
-    CHECK(SkipNodeType(0x19) && SkipNodeType(0x1b) && !SkipNodeType(0x14) && !SkipNodeType(0x1d));
+    CHECK(SkipNodeType(0x18) && SkipNodeType(0x19) && SkipNodeType(0x1b) && !SkipNodeType(0x14) && !SkipNodeType(0x1d));
     std::printf("cockpit_full_interior ok\n");
 }

@@ -39,10 +39,10 @@ const float kCovered = 0.06f;       // an existing surface this near makes a new
 const float kRearLength = 1.6f;     // how far behind the wheel the cabin is continued
 
 // Node types (scene node flags, low byte) that are never cabin trim: wipers,
-// window glass, needles, the steering wheel and the lower driver's arm.
+// the see-through sun strip (0x18), window glass, needles, the steering wheel and the lower driver's arm.
 inline bool SkipNodeType(int type)
 {
-    return type == 0x16 || type == 0x17 || type == 0x19 || type == 0x1a || type == 0x1b ||
+    return type == 0x16 || type == 0x17 || type == 0x18 || type == 0x19 || type == 0x1a || type == 0x1b ||
            type == 0x1c || type == 0x28 || type == 0x29;
 }
 
