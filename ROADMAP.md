@@ -37,8 +37,16 @@ Next, in order:
    open: forest strips, hedge rows and multi-tree atlases in every new
    country. Their stage-mesh UV use is unverified, and native appearance
    and FPS are unchecked.
-4. **Tree look fixes.** Some converted crowns read too wide and spotted;
-   upscale the tree textures alongside.
+4. **Tree look fixes.** With `--tree-coverage all`, dense crowns are now
+   silhouette volumes, not smoothed shells
+   (tools/scenery-patch/README.md, "Silhouette volume trees"). A front card
+   plane plus masked card clumps in depth replace the shell. The class
+   (conifer, columnar, umbrella, open, round, radial) comes from the card's
+   alpha. The volume is never wider than the card from the front, and the
+   texture is upscaled with the integer filter. Software contact sheets
+   only. Still open: native look and FPS, multi-tree atlases that are
+   still pinned as single trees (Greece `tre_40`, `tre_sp2`), and sparse
+   cards, which stay crossed planes.
 
 ## Conversion first, rendering optimization later
 

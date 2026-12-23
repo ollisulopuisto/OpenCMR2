@@ -566,6 +566,52 @@ uploaded mip byte and recorded sampler state, while identity/reset and legacy
 fallback tests remain intact. This is a sampling fix, not new source detail,
 new tree mappings, or native gameplay acceptance.
 
+### Silhouette volume trees (`--all-trees` dense crowns)
+
+With `--all-trees`, every dense single-tree card that used the smoothed
+shell now becomes a silhouette volume (`adaptive-volume-<class>` in
+`coverage.json`). The shell turned narrow pines and eucalypts into rounded
+pillars and fan palms into closed blobs, and its cross-projection atlas
+speckled the crowns. The volume keeps the card as it is:
+
+- Upright card planes through the trunk axis. The first faces front, so the
+  card's silhouette, stem and branches are exact from the front.
+- Crossed "clump" cards cut from the same card and placed in depth around
+  the axis. Each clump sits on an opaque texel and shows the card around it,
+  so from the front it lands on its own foliage. Gaps with no foliage get no
+  clump.
+- Each clump tile has an irregular mask that prefers to cut through thin
+  foliage, so no straight cut edges show. Texels are dropped if either
+  crossed quad would show them outside the card's row envelope, off the
+  card's foliage, or deeper than the class depth for that row. As a result
+  the volume is never wider than the card from the front, and its depth
+  follows the row width.
+
+The class is picked from the card's alpha alone: aspect, stem share, taper
+(top third against bottom third), height of the widest row and fill.
+
+| Class | Silhouette | Volume |
+|---|---|---|
+| `conifer` | taper < 0.5, widest row low | depth 1.0 × width, wide flat drooping clumps (skirts) |
+| `columnar` | aspect < 0.75 | depth 0.9, five clump columns |
+| `umbrella` | aspect ≥ 1.5 on a tall stem | depth 0.9, low wide clumps (acacias) |
+| `open` | fill < 0.85 | depth 0.85, clumps only where the card is dense (eucalypts) |
+| `round` | anything else | depth 0.85 |
+| `radial` | reaches the ground, top as wide as the base | four card planes fanned around the axis, no clumps (fan palms, candelabra euphorbia) |
+
+Sparse cards, bushes and the reviewed default/crossed mappings are
+unchanged. The card texture is upscaled 4x by two passes of the integer
+`source2x` filter (`integer_filter.py`) instead of Lanczos. That leaves
+fewer one-texel specks and pinholes after the alpha test: 36 → 20 on Greece
+`bsh_tre6`. Clumps use one extra atlas (`clumps.tga`), sized to fit in
+1024×1024. Output is deterministic: the layout is seeded from the card bytes.
+
+On the owned install, the 203 volume trees total 42,272 triangles (about 208
+each). The shells they replace had 607,168 (about 2,991 each). Estimated
+texture memory with mips falls from 1,271 MB to 1,062 MB for those cards.
+This was checked on software contact sheets only. Native look and FPS are
+unverified.
+
 ## Reconstructed Finland forest rows
 
 The separate opt-in [individual-tree row recipe](../../docs/FINLAND1-TREE-ROWS.md)
