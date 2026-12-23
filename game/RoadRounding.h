@@ -132,6 +132,9 @@ inline uint64_t StageSeed(const char*stage){uint64_t h=1469598103934665603ULL;fo
 inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t>&out,Stats*stats=nullptr,Options opt={}){
  using namespace detail;
  Stats st;
+ // The attract demo passes the stage path (".\\Game\\Tracks\\FRANCE\\FRA01"), a race the bare id;
+ // only the last component names the stage (pattern and variation seed alike).
+ for(const char*c=stage;c&&*c;c++)if(*c=='\\'||*c=='/')stage=c+1;
  if(!in||n<48||n>64u*1024*1024||memcmp(in,"PP_F",4))return false;
  const char*pattern=RoadPattern(stage);if(!pattern)return false;
  const uint32_t nvflag=U32(in+16),nv=U32(in+20),nt=U32(in+32);
