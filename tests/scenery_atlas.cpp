@@ -35,6 +35,16 @@ int main(){
  // A single tree with a placement: a crop that trims only empty texels selects it, one that cuts it does not.
  Rect one[1]={{30/256.f,0,226/256.f,1}};
  CHECK(Select({.067f,0,.933f,1},one,1)==0);CHECK(Select({0,0,1,1},one,1)==0);CHECK(Select({.3f,0,.7f,1},one,1)==-1);
+ // SelectAll: the whole card draws every tree on it; a cut tree or nothing at all still keeps the original card.
+ int picked[4]={-1,-1,-1,-1};
+ CHECK(SelectAll({0,0,.5f,1},two,2,picked,4)==1&&picked[0]==0);
+ CHECK(SelectAll({0,0,1,1},two,2,picked,4)==2&&picked[0]==0&&picked[1]==1);
+ CHECK(SelectAll({0,0,1,1},two,2,picked,1)==0);                  // more trees than the caller can draw
+ CHECK(SelectAll({.25f,0,.75f,1},two,2,picked,4)==0);CHECK(SelectAll({.3f,0,1,1},two,2,picked,4)==0);
+ CHECK(SelectAll({0,0,0,0},two,2,picked,4)==0);CHECK(SelectAll({nan,0,1,1},two,2,picked,4)==0);
+ CHECK(SelectAll({0,0,1,1},four,4,picked,4)==4&&picked[3]==3);CHECK(SelectAll({0,0,1,.5f},four,4,picked,4)==2&&picked[1]==1);
+ Rect stacked[2]={{0,0,1,.5f},{0,.5f,1,1}};                      // bsh_02: two bushes one above the other
+ CHECK(SelectAll({0,0,1,1},stacked,2,picked,4)==2);CHECK(SelectAll({0,0,1,.5f},stacked,2,picked,4)==1&&picked[0]==0);
  CHECK(Inside(two[0],{0,0,1,1})==1&&Inside(two[0],{.5f,0,1,1})==0);
- puts("atlas placement parse, canvas mapping and billboard selection (exact, near-miss, ambiguous, cropped, invalid): pass");
+ puts("atlas placement parse, canvas mapping and billboard selection (exact, near-miss, ambiguous, cropped, invalid, whole card): pass");
 }

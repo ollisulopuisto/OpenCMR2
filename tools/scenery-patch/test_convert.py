@@ -570,6 +570,18 @@ class AtlasSplitTests(unittest.TestCase):
         self.assertEqual(patcher.atlas_select((0, 0, .3, 1), two), -1, 'too little of the tree')
         self.assertEqual(patcher.atlas_select((.4, 0, .75, 1), two), -1, 'a third of the neighbour')
 
+    def test_whole_card_selects_every_tree_it_shows(self):
+        # Challenge bsh_02: a billboard showing the whole card draws both bushes, laid out as on the card.
+        two = [(8 / 256, 4 / 256, 120 / 256, 1), (136 / 256, 0, 250 / 256, 1)]
+        self.assertEqual(patcher.atlas_select_all((0, 0, 1, 1), two), [0, 1])
+        self.assertEqual(patcher.atlas_select_all((0, 0, .5, 1), two), [0])
+        self.assertEqual(patcher.atlas_select_all((.25, 0, .75, 1), two), [], 'a cut tree keeps the original card')
+        self.assertEqual(patcher.atlas_select_all((.3, 0, 1, 1), two), [])
+        self.assertEqual(patcher.atlas_select_all((0, 0, .3, 1), two), [])
+        stacked = [(0, 0, 1, .5), (0, .5, 1, 1)]
+        self.assertEqual(patcher.atlas_select_all((0, 0, 1, 1), stacked), [0, 1])
+        self.assertEqual(patcher.atlas_select_all((0, 0, 1, 1), [(0, 0, .5, .5)] * 5), [], 'more than the runtime draws')
+
     def test_placement_string_matches_the_runtime_format(self):
         self.assertEqual(patcher.placement(256, 256, (0, 0, 128, 256), (8, 4, 120, 256)), '256,256,0,0,128,256,8,4,120,256')
 
@@ -618,6 +630,25 @@ class AtlasConvertTests(unittest.TestCase):
         coverage = {c['texture']: c['status'] for c in json.loads((self.output / 'coverage.json').read_text())}
         self.assertTrue(coverage['tre_3ab.dds'].startswith('atlas-2:'))
 
+    def test_trunk_atlas_converts_each_trunk_as_crossed_planes(self):
+        # Sweden tre_sd2c: two trunks side by side, stacked under the tre_sd2a crowns. Each trunk becomes crossed planes
+        # of its own crop, with no invented crown or stem.
+        index = json.loads((self.base / 'atlas-index.json').read_text())
+        trunks = atlas_card([(10, 0, 18, 64), (44, 0, 52, 64)]); data = io.BytesIO(); trunks.save(data, format='DDS'); raw = data.getvalue()
+        (self.input / 'swehit.bfl').write_bytes(bfl([('tre_sd2c.dds', raw)]))
+        index['atlases']['swehit.bfl/tre_sd2c.dds'] = {'sha256': hashlib.sha256(raw).hexdigest(), 'width': 64, 'height': 64, 'category': 'multi-trunk-atlas'}
+        (self.base / 'atlas-index.json').write_text(json.dumps(index))
+        r = self.run_patch('--all-trees'); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        rows = [l.split('\t') for l in (self.output / 'manifest.tsv').read_text().splitlines()[1:]]
+        trunk = [r for r in rows if r[2] == 'tre_sd2c.dds']
+        self.assertEqual([r[0] for r in trunk], ['tree-atlas', 'tree-atlas'])
+        coverage = {c['texture']: c['status'] for c in json.loads((self.output / 'coverage.json').read_text())}
+        self.assertEqual(coverage['tre_sd2c.dds'], 'atlas-2:trunk-crossed,trunk-crossed')
+        for row in trunk:
+            obj = (self.output / row[3]).read_text()
+            self.assertNotIn('usemtl trunk', obj, 'no invented stem')
+            self.assertEqual(obj.count('usemtl crown'), 1)
+
     def test_atlas_stays_original_without_all_trees(self):
         r = self.run_patch(); self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn('tree-atlas', (self.output / 'manifest.tsv').read_text())
@@ -636,18 +667,24 @@ class AtlasIndexTests(unittest.TestCase):
         self.assertEqual(doc['schema'], 'opencmr2-atlas-index-1')
         source = json.loads((HERE / 'source-index.json').read_text())
         stems = {k.split('/')[1][:-4] for k in atlases}
-        self.assertEqual(stems, {'tre_sd1a', 'tre_sd4a', 'tre_sd7a', 'tre_sd10a', 'tre_sd12a', 'tre_sd16a', 'tre_sd18a', 'tre_3ab', 'tre_3cd',
-                                 'tre_06cd', 'bsh_02', 'bsh_gr2', 'tre_40', 'tre_sp2', 'tre_bs1', 'tre_gr2', 'bsh_405', 'bsh_406', 'shr_lf4a', 'tre_bt1', 'tre_fr9a'})
-        self.assertEqual(len(atlases), 2 * len(stems), 'hi and lo card for each')
+        self.assertEqual(stems, {'tre_sd1a', 'tre_sd2a', 'tre_sd2c', 'tre_sd4a', 'tre_sd7a', 'tre_sd10a', 'tre_sd12a', 'tre_sd16a', 'tre_sd18a',
+                                 'tre_3ab', 'tre_3cd', 'tre_06cd', 'bsh_02', 'bsh_gr2', 'tre_40', 'tre_sp2', 'tre_bs1', 'tre_gr2', 'bsh_405',
+                                 'bsh_406', 'shr_lf4a', 'tre_bt1', 'tre_fr9a', 'shr_fr1'})
+        # Greece shr_fr1: the hi card is one tree, the lo card two side by side (the lo stages show its left half).
+        self.assertEqual(len(atlases), 2 * len(stems) - 1, 'hi and lo card for each, lo only for shr_fr1')
+        self.assertNotIn('grehit.bfl/shr_fr1.dds', atlases)
+        self.assertEqual(atlases['grelot.bfl/shr_fr1.dds']['cells'], [[0, 0, .5, 1], [.5, 0, 1, 1]])
+        self.assertEqual(atlases['swehit.bfl/tre_sd2c.dds']['category'], 'multi-trunk-atlas')
+        self.assertEqual(atlases['swelot.bfl/tre_sd2a.dds']['category'], 'multi-tree-atlas')
         for key, rec in atlases.items():
             archive = key.split('/')[0]
             self.assertTrue(archive.endswith(('hit.bfl', 'lot.bfl')))
             self.assertRegex(rec['sha256'], '^[0-9a-f]{64}$')
-            self.assertIn(rec['category'], ('multi-tree-atlas', 'multi-bush-atlas'))
+            self.assertIn(rec['category'], ('multi-tree-atlas', 'multi-bush-atlas', 'multi-trunk-atlas'))
             for cell in rec.get('cells', []):
                 self.assertTrue(0 <= cell[0] < cell[2] <= 1 and 0 <= cell[1] < cell[3] <= 1)
             if key in source: self.assertEqual(source[key]['sha256'], rec['sha256'])
-        self.assertEqual({k for k in atlases if k in source}, {'gre%s.bfl/%s.dds' % (d, s) for d in ('hit', 'lot') for s in ('tre_40', 'tre_sp2', 'tre_bs1', 'tre_gr2')})
+        self.assertEqual({k for k in atlases if k in source}, {'gre%s.bfl/%s.dds' % (d, s) for d in ('hit', 'lot') for s in ('tre_40', 'tre_sp2', 'tre_bs1', 'tre_gr2')} | {'grelot.bfl/shr_fr1.dds'})
         merged = patcher.merge_atlas_index(source, HERE / 'atlas-index.json')
         self.assertEqual(merged['grehit.bfl/tre_40.dds']['category'], 'multi-tree-atlas')
 

@@ -481,6 +481,18 @@ def atlas_select(card,boxes):
  if len(picked)!=1 or any(s>ATLAS_REJECT for i,s in enumerate(inside) if i!=picked[0]):return -1
  return picked[0]
 
+ATLAS_MAX_SHOWN=4 # trees one billboard may show whole (SceneryAtlas::SelectAll's caller draws at most this many)
+def atlas_select_all(card,boxes):
+ """Every tree a billboard shows whole (see SceneryAtlas::SelectAll): one for the usual billboard, all of them for a
+ billboard that shows the whole card. [] when a tree is cut (more than ATLAS_REJECT but less than ATLAS_SELECT inside),
+ none is shown, or more than ATLAS_MAX_SHOWN are."""
+ picked=[]
+ for i,b in enumerate(boxes):
+  s=atlas_inside(b,card)
+  if s>=ATLAS_SELECT:picked.append(i)
+  elif s>ATLAS_REJECT:return []
+ return picked if len(picked)<=ATLAS_MAX_SHOWN else []
+
 def placement(width,height,canvas,box):
  # Manifest placement for tree/tree-atlas rows: atlas size, the tree's canvas, its alpha box (pixels).
  return ','.join(str(int(v)) for v in (width,height,*canvas,*box))
@@ -500,6 +512,8 @@ def atlas_crops(decoded,cells=None):
   out.append((canvas,box,Image.fromarray(crop)))
  return out
 
+# multi-trunk-atlas: bare trunks (Sweden tre_sd2c) that stage billboards stack under a crown card (tre_sd2a) in one mesh.
+ATLAS_CATEGORIES=('multi-tree-atlas','multi-bush-atlas','multi-trunk-atlas')
 def merge_atlas_index(index,path):
  """Add the pinned atlas cards (atlas-index.json) to the source index. An atlas entry replaces a source-index entry
  for the same card (Greece tre_40/tre_sp2 were once pinned as single trees) only when the bytes agree."""
@@ -508,13 +522,15 @@ def merge_atlas_index(index,path):
  if doc.get('schema')!='opencmr2-atlas-index-1':raise ValueError('Unsupported '+path.name)
  merged=dict(index)
  for key,rec in doc['atlases'].items():
-  if rec.get('category') not in ('multi-tree-atlas','multi-bush-atlas'):raise ValueError('Atlas entry has no atlas category: '+key)
+  if rec.get('category') not in ATLAS_CATEGORIES:raise ValueError('Atlas entry has no atlas category: '+key)
   if key in merged and merged[key]['sha256']!=rec['sha256']:raise ValueError('Atlas entry disagrees with source-index.json: '+key)
   merged[key]={**rec,'kind':'tree'}
  return merged
 
-def convert_card(a,rel,decoded,*,bush,archive,stem,crossed=False):
+def convert_card(a,rel,decoded,*,bush,archive,stem,crossed=False,trunk=False):
  """One tree or bush card (or one tree cut from an atlas) under --all-trees. Returns (asset, coverage status)."""
+ # A bare trunk (the lower card of a stacked billboard): crossed planes of the card, with no crown or stem split.
+ if trunk:return crossed_tree(a,rel,with_stem=False,source=decoded),'trunk-crossed'
  alpha=np.array(decoded.getchannel('A'))
  # Bushes: the source decides. A canopy that reaches the bottom rows has no stem, so none is built. The Finland bsh_01/02 textures are
  # horizontal leaf strips on a palm-like trunk: a closed shell turned them into a perforated cage in the contact sheet, so they use the crossed planes that keep the strips whole.
@@ -943,11 +959,11 @@ def main():
      # Placement (full canvas, alpha box) lets the runtime accept a billboard that crops only empty texels off the card.
      w,h=decoded.size;box=_alpha_box(np.array(decoded.getchannel('A'))>=128,0,0,w,h)
      rows.append('\t'.join(['tree',archive,leaf,asset,placement(w,h,(0,0,w,h),box),'1']))
-    elif rec.get('category') in ('multi-tree-atlas','multi-bush-atlas') and args.all_trees:
+    elif rec.get('category') in ATLAS_CATEGORIES and args.all_trees:
      with Image.open(a['path']) as image:decoded=image.convert('RGBA')
      statuses=[]
      for k,(canvas,box,crop) in enumerate(atlas_crops(decoded,rec.get('cells'))):
-      asset,sub=convert_card(a,Path('trees')/rel/f'tree{k}',crop,bush=rec['category']=='multi-bush-atlas',archive=archive,stem=Path(leaf).stem,crossed=args.tree_geometry=='crossed')
+      asset,sub=convert_card(a,Path('trees')/rel/f'tree{k}',crop,bush=rec['category']=='multi-bush-atlas',archive=archive,stem=Path(leaf).stem,crossed=args.tree_geometry=='crossed',trunk=rec['category']=='multi-trunk-atlas')
       rows.append('\t'.join(['tree-atlas',archive,leaf,asset,placement(decoded.width,decoded.height,canvas,box),'1']));statuses.append(sub)
      status='atlas-'+str(len(statuses))+':'+','.join(statuses)
     elif rec.get('category')=='spectator':

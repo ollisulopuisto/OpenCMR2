@@ -46,8 +46,10 @@ Next, in order:
    texture is upscaled with the integer filter. Software contact sheets
    only. Multi-tree atlas cards are split into their trees, and each
    billboard gets the tree its UV rectangle shows (README, "Multi-tree atlas
-   cards"). Still open: native look and FPS, Sweden `tre_sd2a/2c` (two-card
-   billboards), and sparse cards, which stay crossed planes.
+   cards"). Sweden `tre_sd2a/2c` two-card billboards (crown card on a trunk
+   card) draw as one tree, and a billboard showing a whole atlas card draws
+   all its trees. Still open: native look and FPS, and sparse cards, which
+   stay crossed planes.
 
 ## Conversion first, rendering optimization later
 

@@ -47,6 +47,19 @@ inline int Select(const Rect &card,const Rect *boxes,int count){
     for(int i=0;i<count;i++)if(i!=picked&&Inside(boxes[i],card)>kReject)return -1;
     return picked;
 }
+// Every tree a billboard shows whole: each tree whose box lies at least kSelect inside the rectangle, as long as no
+// other tree lies more than kReject inside (a cut tree keeps the original card). One tree for the usual billboard,
+// all of them for a billboard that shows the whole card (Challenge bsh_02): they are drawn laid out as on the card.
+// Returns how many were written to out (at most maxOut; more trees than that keeps the original card), 0 for none.
+inline int SelectAll(const Rect &card,const Rect *boxes,int count,int *out,int maxOut){
+    if(!std::isfinite(card.u0)||!std::isfinite(card.v0)||!std::isfinite(card.u1)||!std::isfinite(card.v1))return 0;
+    int picked=0;
+    for(int i=0;i<count;i++){float s=Inside(boxes[i],card);
+        if(s>=kSelect){if(picked>=maxOut)return 0;out[picked++]=i;}
+        else if(s>kReject)return 0;
+    }
+    return picked;
+}
 // Converted-tree canvas coordinates (u, v in 0..1 of the tree's own canvas) to atlas UVs.
 inline void Canvas(const Placement &p,float u,float v,float &atlasU,float &atlasV){
     atlasU=p.canvas.u0+u*(p.canvas.u1-p.canvas.u0);atlasV=p.canvas.v0+v*(p.canvas.v1-p.canvas.v0);

@@ -5,7 +5,10 @@ Reads every owned stage archive (XXXNNhi/lo.bfl, read-only) and a prepared
 scenery pack's manifest.tsv. For each stage-object mesh in temp.obj whose
 triangles all use one card that has placed rows in the pack (tree-atlas, or a
 tree row with a placement), it takes the mesh's UV rectangle and applies the
-runtime's matching rule (convert.atlas_select, mirrored by SceneryAtlas::Select).
+runtime's matching rule (convert.atlas_select_all, mirrored by SceneryAtlas::SelectAll).
+Stacked billboards (one mesh, a crown card quad on a trunk card quad: Sweden
+tre_sd2a/tre_sd2c) count as resolved when both cards resolve and the quads
+stand as one billboard (stacked, mirroring SceneryPack.cpp Stacked).
 Prints per country: billboards seen, resolved, and why the rest keep their
 original card. Counts only: no textures, vertices or matrices are written.
 Stages route by card stem and hi/lo detail (hi stages load the XXXhit.bfl
@@ -26,6 +29,40 @@ COUNTRY = {'fin': 'Finland', 'fra': 'France', 'gre': 'Greece', 'swe': 'Sweden', 
 
 def billboards(raw):
     """Yield (texture stems, UV rectangle) per stage-object mesh of a PP_F model."""
+    for cards in billboard_cards(raw):
+        stems = sorted({stem for stem, _, _ in cards})
+        rect = _rect([uv for _, _, uvs in cards for uv in uvs])
+        yield stems, rect
+
+
+def _rect(uv):
+    return (min(u for u, _ in uv), min(v for _, v in uv), max(u for u, _ in uv), max(v for _, v in uv))
+
+
+def stacked(a, b, height):
+    """SceneryPack.cpp Stacked: two card quads ((x, y, z) positions, (u, v) UVs) stand as one tree when they share a
+    plane, one's bottom edge lies on the other's top edge along the first card's up axis, and they overlap side to side."""
+    import numpy as np
+    def fit(pos, uv):
+        m = np.c_[np.asarray(uv, float), np.ones(len(uv))]
+        sol, *_ = np.linalg.lstsq(m, np.asarray(pos, float), rcond=None)
+        return sol[0], sol[1], sol[2]  # du, dv, origin
+    du, dv, origin = fit(*a); dub, dvb, _ = fit(*b)
+    n, nb = np.cross(du, dv), np.cross(dub, dvb)
+    if np.linalg.norm(n) < 1e-6 or np.linalg.norm(nb) < 1e-6: return False
+    n, nb = n / np.linalg.norm(n), nb / np.linalg.norm(nb)
+    if abs(n @ nb) <= .99: return False
+    axes = np.array([du / np.linalg.norm(du), -dv / np.linalg.norm(dv), n])
+    ea = (np.asarray(a[0], float) - origin) @ axes.T; eb = (np.asarray(b[0], float) - origin) @ axes.T
+    eps = height * .01
+    if np.abs(eb[:, 2]).max() > eps: return False
+    if not (abs(ea[:, 1].min() - eb[:, 1].max()) <= eps or abs(eb[:, 1].min() - ea[:, 1].max()) <= eps): return False
+    overlap = min(ea[:, 0].max(), eb[:, 0].max()) - max(ea[:, 0].min(), eb[:, 0].min())
+    return overlap > .5 * min(np.ptp(ea[:, 0]), np.ptp(eb[:, 0]))
+
+
+def billboard_cards(raw):
+    """Per stage-object mesh of a PP_F model: [(texture stem, card positions, card UVs)], one entry per texture."""
     nn, nm, no, ns = struct.unpack_from('<4H', raw, 24)
     nt, = struct.unpack_from('<i', raw, 32)
     portals, = struct.unpack_from('<H', raw, 40)
@@ -56,10 +93,18 @@ def billboards(raw):
         to, tc = struct.unpack_from('<Ii', raw, m + 36)
         mflags, = struct.unpack_from('<I', raw, m + 48)
         if not mflags & 2 or vc < 3 or tc < 1: continue
-        tex = {struct.unpack_from('<i', raw, tri_at + to + j * TRI + 4)[0] for j in range(tc)}
-        stems = sorted(slots[t] for t in tex if 0 <= t < len(slots))
-        uv = [struct.unpack_from('<2f', raw, vert_at + vo + k * 48 + 32) for k in range(vc)]
-        yield stems, (min(u for u, _ in uv), min(v for _, v in uv), max(u for u, _ in uv), max(v for _, v in uv))
+        used = collections.defaultdict(list)
+        for j in range(tc):
+            t, = struct.unpack_from('<i', raw, tri_at + to + j * TRI + 4)
+            for ix in struct.unpack_from('<3H', raw, tri_at + to + j * TRI + 0x40):
+                if ix < vc and ix not in used[t]: used[t].append(ix)
+        cards = []
+        for t, ixs in sorted(used.items()):
+            if not 0 <= t < len(slots): continue
+            pos = [struct.unpack_from('<3f', raw, vert_at + vo + k * 48) for k in ixs]
+            uv = [struct.unpack_from('<2f', raw, vert_at + vo + k * 48 + 32) for k in ixs]
+            cards.append((slots[t], pos, uv))
+        if cards: yield cards
 
 
 def placed_rows(manifest):
@@ -87,25 +132,43 @@ def survey(data, rows, stems, verbose=False):
         raw = members.get('temp.obj')
         if not raw or raw[:4] != b'PP_F': continue
         country = COUNTRY.get(prefix, prefix)
-        for names, rect in billboards(raw):
-            hits = [s for s in names if s in stems]
-            if not hits: continue
-            c = out[country]
-            if len(names) != 1:
-                c['several textures (never replaced)'] += 1; continue
-            stem = names[0]
-            suffix = 'hit.bfl' if detail == 'hi' else 'lot.bfl'
+        suffix = 'hit.bfl' if detail == 'hi' else 'lot.bfl'
+        def boxes_for(stem):
             archives = [a for a in by_stem[stem] if a.startswith(prefix) and a.endswith(suffix)]
             if prefix == 'cha' and not archives: archives = [a for a in by_stem[stem] if a.endswith(suffix) and not a.startswith('fin')]
-            if not archives: continue  # this country's card of that name has no placed row
-            atlas = len(rows[(archives[0], stem)]) > 1
+            return rows[(archives[0], stem)] if archives else None  # None: this country's card has no placed row
+        for cards in billboard_cards(raw):
+            names = sorted({stem for stem, _, _ in cards})
+            if not any(s in stems for s in names): continue
+            c = out[country]
+            if len(names) == 2:
+                # Stacked crown + trunk cards (SceneryPack.cpp): both resolve and stand as one billboard, or neither draws.
+                c['stacked billboards'] += 1
+                boxes = [boxes_for(stem) for stem, _, _ in cards]
+                ys = [y for _, pos, _ in cards for _, y, _ in pos]
+                if all(b is not None and convert.atlas_select_all(_rect(uv), b) for b, (_, _, uv) in zip(boxes, cards)) and \
+                   stacked(cards[0][1:], cards[1][1:], max(ys) - min(ys)):
+                    c['stacked resolved'] += 1
+                else:
+                    c['stacked: does not resolve'] += 1
+                    if verbose: print('declined stacked', country, p.name, names, file=sys.stderr)
+                continue
+            if len(names) != 1:
+                c['several textures (never replaced)'] += 1; continue
+            stem = names[0]; rect = _rect([uv for _, _, uvs in cards for uv in uvs])
+            boxes = boxes_for(stem)
+            if boxes is None: continue
+            atlas = len(boxes) > 1
             # A single tree on a full card took the full-canvas path before placements existed: not counted.
             if not atlas and rect[0] <= .02 and rect[1] <= .02 and rect[2] >= .98 and rect[3] >= .98: continue
             kind = 'atlas' if atlas else 'cropped single'
             c[kind + ' billboards'] += 1
-            if convert.atlas_select(rect, rows[(archives[0], stem)]) >= 0: c[kind + ' resolved'] += 1
+            shown = convert.atlas_select_all(rect, boxes)
+            if shown:
+                c[kind + ' resolved'] += 1
+                if len(shown) > 1: c[kind + ' resolved, whole card'] += 1
             else:
-                c[kind + ': shows no single tree'] += 1
+                c[kind + ': shows no whole tree'] += 1
                 if verbose: print('declined', country, p.name, stem, tuple(round(x, 3) for x in rect), file=sys.stderr)
     return out
 

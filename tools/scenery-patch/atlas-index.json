@@ -51,6 +51,18 @@
       "height": 256,
       "category": "multi-tree-atlas"
     },
+    "swehit.bfl/tre_sd2a.dds": {
+      "sha256": "c98e6a03de454439e656040d958285c00ec5e9a4873ea04d44c311a82911fb54",
+      "width": 256,
+      "height": 256,
+      "category": "multi-tree-atlas"
+    },
+    "swehit.bfl/tre_sd2c.dds": {
+      "sha256": "243c5cce8c2f7768fc0e3f56b2b95d7fe2f3f9a2b07f10f833b655ad905fe0e9",
+      "width": 128,
+      "height": 128,
+      "category": "multi-trunk-atlas"
+    },
     "swehit.bfl/tre_sd4a.dds": {
       "sha256": "6748fc56e7b488ccf81a4c4b87850ab4b8155af6c9606dfcbda9cbf7e1805546",
       "width": 256,
@@ -126,6 +138,18 @@
       "width": 128,
       "height": 128,
       "category": "multi-tree-atlas"
+    },
+    "swelot.bfl/tre_sd2a.dds": {
+      "sha256": "d033876eec3f4acce9107f8c4986c948f7ab310c2f01babed63423f7216fa124",
+      "width": 128,
+      "height": 128,
+      "category": "multi-tree-atlas"
+    },
+    "swelot.bfl/tre_sd2c.dds": {
+      "sha256": "01a126043c371f1d4fa2445be278a7946ab6346db382b2125026a7a45ba27f74",
+      "width": 64,
+      "height": 64,
+      "category": "multi-trunk-atlas"
     },
     "swelot.bfl/tre_sd4a.dds": {
       "sha256": "43ec35ff52a7a1c59688578ce34914b0c7eab1e030ca6f3ebd51fff1411a78a3",
@@ -456,6 +480,26 @@
       "width": 128,
       "height": 128,
       "category": "multi-tree-atlas"
+    },
+    "grelot.bfl/shr_fr1.dds": {
+      "sha256": "4b8207ad695dc0362927e7d7518006abdd88db925b410925a18a2e2f0e872878",
+      "width": 128,
+      "height": 128,
+      "category": "multi-tree-atlas",
+      "cells": [
+        [
+          0,
+          0,
+          0.5,
+          1
+        ],
+        [
+          0.5,
+          0,
+          1,
+          1
+        ]
+      ]
     }
   }
 }
