@@ -72,7 +72,7 @@ jobs:
     steps:
       - run: |
           sudo apt-get update
-          sudo apt-get install -y python3-venv clang ninja-build glslang-tools \
+          sudo apt-get install -y python3-venv clang lld ninja-build glslang-tools spirv-cross \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev \
             libwayland-dev wayland-protocols libegl1-mesa-dev libasound2-dev libpulse-dev libudev-dev libdbus-1-dev
       - uses: actions/checkout@v4
@@ -80,7 +80,9 @@ jobs:
       - run: python3 -m venv .ci-python
       - run: .ci-python/bin/python -m pip install -r tools/scenery-patch/requirements.txt
       - run: echo "$GITHUB_WORKSPACE/.ci-python/bin" >> "$GITHUB_PATH"
-      - run: cmake --preset linux -DOPENCMR2_VENDORED_SDL=ON
+      # The shader pixel tests render on Mesa's software driver.
+      - run: .ci-python/bin/python -m pip install moderngl PyYAML
+      - run: cmake --preset linux -DOPENCMR2_VENDORED_SDL=ON -DOPENCMR2_SHADER_PIXEL_TESTS=ON
       - run: cmake --build --preset linux
       - run: ctest --timeout 120 --preset linux
       - name: Package
