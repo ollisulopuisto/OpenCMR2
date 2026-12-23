@@ -53,6 +53,32 @@ int main(void)
     Check(ReflectionCube_Size(65, 64) == 128, "round resolution to bounded tier");
     Check(ReflectionCube_Size(3, 64) == 256 && ReflectionCube_Size(2, 64) == 128 && ReflectionCube_Size(1, 64) == 64, "legacy selector index 1..3 maps to 64/128/256");
     Check(ReflectionCube_Size(99999, 64) == 256, "reflection allocation capped");
+    // video.reflection_faces_per_frame: the faces one cube render redraws, in turn.
+    {
+        ReflectionFaceTurn t = ReflectionFaces_Turn(6, 3, true);
+        Check(t.mask == 0x3f && t.nextCursor == 3, "six faces per frame redraws all, as the original");
+        t = ReflectionFaces_Turn(2, 0, true);
+        Check(t.mask == 0x03 && t.nextCursor == 2, "two faces from the cursor");
+        t = ReflectionFaces_Turn(2, 5, true);
+        Check(t.mask == 0x21 && t.nextCursor == 1, "the turn wraps past face 5");
+        t = ReflectionFaces_Turn(2, 4, false);
+        Check(t.mask == 0x3f, "a cube not rendered last frame redraws all six");
+        Check(ReflectionFaces_Turn(0, 0, true).mask == 0x01 && ReflectionFaces_Turn(99, 2, true).mask == 0x3f, "faces per frame clamp to 1..6");
+        for (int n = 1; n <= 6; n++) {
+            int drawn[6] = {};
+            unsigned cursor = 0;
+            for (int frame = 0; frame < 6; frame++) {
+                ReflectionFaceTurn turn = ReflectionFaces_Turn(n, cursor, true);
+                for (int f = 0; f < 6; f++)
+                    drawn[f] += (turn.mask >> f) & 1;
+                cursor = turn.nextCursor;
+            }
+            bool even = true;
+            for (int f = 0; f < 6; f++)
+                even &= drawn[f] == n;
+            Check(even, "every face is redrawn equally often");
+        }
+    }
     if (failures == 0) {
         puts("graphics options: draw distance and texture filtering mappings hold");
         return 0;

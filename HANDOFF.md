@@ -24,6 +24,72 @@ turns of 60 degrees and more (junction corners).
 Tests: tests/road_rounding.cpp was red (pattern names; 60% banks beside the road kept the corners sharp).
 ctest 247/247 on macOS arm64 (1 skipped). VERIFIED natively: France `2:0` capture (10 frames, no gaps
 or flicker seen in the stills). UNVERIFIED: hairpins and the five dirt-road stages natively.
+# Reflection faces and tree card colour: cheaper, same picture (23 December 2026)
+
+Encoder map (video.gpu_pass_log, PR #470), France race frame: B0 upload, R1 shadow, R2 scene,
+R3-R8 the six car reflection faces ("scene target 64x64", ~300 commands each before this, the
+original cube map re-rendered every frame, game/Graphics.cpp Graphics_RenderNodeCubeMapFaces),
+R9 main scene part 1, B10 backdrop copy, R11 main scene, then dust volume/composite, spatial AA,
+fog, post, MetalFX.
+
+What the faces draw (the original path): view-mask nodes, sector ground meshes, objects within
+20 m (camera-facing ones as the original cards: the 3D tree shells, SceneryPack_Draw, are not
+used there), sorted nodes (0 draws seen). Dust is not drawn there. The only scenery-pack geometry
+in the faces is the fixed-part relief (FixedStrip, Greece1 brush walls, strip hedge) via
+SceneryPack_DrawFixedPart; it stays (removing it would change the reflection) but is computed once.
+Every face drew every sector within 272 m although each is a 90 degree view; all six had the same
+draw counts (France: 7 mask + ~150 ground + ~155 object draws per face).
+
+Changes (all exact; tests red first):
+- SceneryPack_BeginReflectionFaces/End: relief vertices filled at a part's first face draw, drawn
+  again byte for byte in the other five. Checking mode (gpu_pass_log, 1 render per 600).
+- Gfx_SetOffscreenCull (gfx_core RecordDraw): during the faces, a 3D triangle draw whose vertex
+  box is outside one clip plane (8 px margin; near plane z=-w, valid for Metal and GL) is not
+  recorded. Static VB range boxes cached per buffer version (erased on destroy); relief copies pass
+  their box (Gfx_DrawPrimitiveInBox). video.reflection_cull=0 restores.
+- fixed.frag: stage 1 = MODULATE(CURRENT, TFACTOR) / SELECTARG1(CURRENT) (the trees' card colour,
+  video.tree_match_lighting) computed directly instead of the general stage-1 path.
+- Opt-in, visible: video.reflection_faces_per_frame=1..6 (default 6), faces redrawn in turn.
+- Diagnostics (gpu_pass_log): "cube reflection (600 renders ...)" CPU/draws/tris/culled per face,
+  "gpu binds (...)" per frame (draws, pipeline binds/distinct, uniform pushes, sampler/VB binds),
+  and "scenery at attract capture N" + binds at each attract capture: the same stage moment in
+  every run, so counts compare exactly between runs (race-frame logs do not: fps differs).
+
+Numbers (native M2, attract demo, vsync 0, preset run line, scratch user dir). Background CPU was
+250-620% (another agent building) so frame intervals are noise; GPU is per frame, divided by the
+same frame's MetalFX_Scale (fixed work; cancels the GPU clock), from Metal System Trace (5 s):
+
+| | before | after |
+|---|---|---|
+| France 2:0 reflection CPU per frame (quietest A/B, mean of 600-render windows) | 2.62 ms | 1.25 ms (relief copy alone 1.28) |
+| France 2:0 sample: main-thread samples in the cube function (6.7 s) | 1427 | 825 |
+| France 2:0 reflection draws per frame | ~1860 | ~410-440 (~1300-1520 culled) |
+| France 2:0 reflection GPU (x MetalFX_Scale), 3 pairs | 0.42-0.45 | 0.27-0.31 (about -35%; ~0.83 -> ~0.5 ms) |
+| France 2:0 geometry upload GPU (x MFX), one pair | 0.32 | 0.22 |
+| France 2:0 reflection GPU, faces_per_frame=2 (opt-in) | 0.45 | 0.12 (-74%) |
+| Sweden 3:0 reflection draws per frame | ~1400-1600 | ~260-290 |
+| Sweden 3:0 reflection GPU (x MFX), 2 pairs | 0.34 | 0.19-0.20 (about -43%) |
+| Sweden 3:0 reflection CPU (no relief there) | 0.40 ms | 0.40 ms (noise) |
+| Sweden 3:0 main scene GPU (x MFX) tree_match_lighting on / off, old shader | 4.30 / 3.63 | 3.82 / 3.79 |
+
+Tree-match-lighting (Sweden, attract-capture counts on vs off): same tree shell draws, same fitted
+meshes (27/25 at the start, 52/52 later), same pipelines (13), same vertex pushes and vertex buffer
+binds; only fragment uniform pushes differ (+60-150 per frame, one texture factor per tree).
+Variants (main scene x MFX): constant factor, so no extra pushes, 4.37 (as on); no stage-1 factor
+3.80 (as off). Cause: the uber-shader's general stage-1 path per tree fragment. RULED OUT:
+batching/instancing (none exists, draws equal), unique fitted meshes from the #465/#468 lit fit key,
+fragment uniform pushes, and (earlier session) vertex lighting and the stage-1 tex1 fetch.
+
+VERIFIED natively: reflection counts above; relief copy checks 1535-3550 per France run, 0
+differed. ctest 248/248 (inrace_font_glyphs skipped as before). GL pixel harnesses on this Mac
+(OpenGL 4.1 over Metal): tests/offscreen_cull_render.py, 4000 triangles at the face projection,
+cull on vs off 0 of 4096 pixels differ (1699 culled; a margin 2 px inside the edge fails);
+tests/stage1_factor_render.py, fast vs general path 0 of 12288 differ (a 0.1% change fails).
+UNVERIFIED natively: pixel identity of culling and of the fast path on Metal (no deterministic
+native frame: attract captures differ run to run even for one binary); look of
+reflection_faces_per_frame < 6. Next: if CPU matters more, the relief's first-face fill (~300
+samples) and SceneryPack_DrawFixedPart's per-call Stem()/option reads are what is left.
+
 # Round roads: the visible road is never wider than the real one (23 December 2026)
 
 Owner rule: err towards the road looking narrower. Grip comes from the collision triangle, and the

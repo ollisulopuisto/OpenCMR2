@@ -43,6 +43,14 @@ for anchor in ("renderCommandEncoderWithDescriptor:passDescriptor]", "[metalComm
 if '"OpenCMR2.MetalLabel"' not in patch or '"OpenCMR2.MetalLabel"' not in gpu:
     bad.append('OpenCMR2.MetalLabel property missing from patch_sdl.py or gfx_gpu.cpp')
 
+# Disabled trail recording must not allocate a temporary string for each copy or blit.
+if not re.search(r"void Trail\([^\n]*const char \*name", gpu):
+    bad.append("Trail must accept a borrowed label and build owned strings only when recording")
+if not re.search(r"void NotePass\([^\n]*const char \*name", gpu):
+    bad.append("NotePass must not implicitly allocate a string for copy-pass labels")
+if re.search(r"\bTrail\([^;\n]*std::string\(", gpu):
+    bad.append("Trail callers must not build strings before checking whether recording is on")
+
 for b in bad:
     print("FAIL", b)
 print("ok gpu encoder labels" if not bad else "FAILED")

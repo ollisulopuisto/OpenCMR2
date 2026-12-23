@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <unordered_map>
 
 namespace {
 
@@ -119,10 +120,100 @@ static uint32_t TraceHash(uint32_t h, const void *data, size_t size)
     return h;
 }
 
+// OpenCMR2 Gfx_SetOffscreenCull: drop a 3D triangle draw the GPU would clip entirely. The test is on
+// the axis-aligned box of the vertices the draw covers (firstVertex..+vertexCount): the box's eight
+// corners in clip space (row vectors: p * world * view * projection, as the vertex shader) all on the
+// outer side of one plane of the clip volume means every triangle is too. The planes are moved out by
+// 8 pixels of the viewport (the shader adds a half-pixel offset, x and y only, and TAA jitter only on the
+// back buffer), the depth planes by a rounding margin; the near plane is taken at z = -w, outside the
+// clip volume of both depth conventions (z >= 0 for Metal, z >= -w for OpenGL without clip control).
+bool s_offscreenCull = false;
+DWORD s_culledDraws = 0;
+struct VertexBox { float lo[3], hi[3]; };
+// Boxes of static vertex buffer ranges, per buffer and its version (a lock bumps it; Destroy drops it).
+struct BufferBoxes { uint32_t version = 0; std::unordered_map<uint64_t, VertexBox> ranges; };
+std::unordered_map<const GfxVertexBuffer *, BufferBoxes> s_bufferBoxes;
+
+VertexBox BoxOf(const GfxVertex *v, DWORD count)
+{
+    VertexBox b = { { v[0].x, v[0].y, v[0].z }, { v[0].x, v[0].y, v[0].z } };
+    for (DWORD i = 1; i < count; i++) {
+        b.lo[0] = std::min(b.lo[0], v[i].x); b.hi[0] = std::max(b.hi[0], v[i].x);
+        b.lo[1] = std::min(b.lo[1], v[i].y); b.hi[1] = std::max(b.hi[1], v[i].y);
+        b.lo[2] = std::min(b.lo[2], v[i].z); b.hi[2] = std::max(b.hi[2], v[i].z);
+    }
+    return b;
+}
+
+bool BoxOutsideClip(const VertexBox &b)
+{
+    GfxMatrix wv, m;
+    const float *w = &s_state.world._11, *view = &s_state.view._11, *p = &s_state.projection._11;
+    float *o = &wv._11;
+    for (int r = 0; r < 4; r++)
+        for (int c = 0; c < 4; c++)
+            o[r * 4 + c] = w[r * 4 + 0] * view[0 * 4 + c] + w[r * 4 + 1] * view[1 * 4 + c] + w[r * 4 + 2] * view[2 * 4 + c] + w[r * 4 + 3] * view[3 * 4 + c];
+    const float *a = &wv._11;
+    o = &m._11;
+    for (int r = 0; r < 4; r++)
+        for (int c = 0; c < 4; c++)
+            o[r * 4 + c] = a[r * 4 + 0] * p[0 * 4 + c] + a[r * 4 + 1] * p[1 * 4 + c] + a[r * 4 + 2] * p[2 * 4 + c] + a[r * 4 + 3] * p[3 * 4 + c];
+    const float kx = 1.0f + 8.0f / (float)std::max<DWORD>(1, s_state.viewport.width);
+    const float ky = 1.0f + 8.0f / (float)std::max<DWORD>(1, s_state.viewport.height);
+    const float eps = 0.01f, depthMargin = 1e-4f;
+    unsigned outside = 0x3f;   // planes every corner so far is outside of
+    for (int i = 0; i < 8 && outside; i++) {
+        const float x = (i & 1) ? b.hi[0] : b.lo[0], y = (i & 2) ? b.hi[1] : b.lo[1], z = (i & 4) ? b.hi[2] : b.lo[2];
+        const float *q = &m._11;
+        const float cx = x * q[0] + y * q[4] + z * q[8] + q[12];
+        const float cy = x * q[1] + y * q[5] + z * q[9] + q[13];
+        const float cz = x * q[2] + y * q[6] + z * q[10] + q[14];
+        const float cw = x * q[3] + y * q[7] + z * q[11] + q[15];
+        unsigned here = 0;
+        if (cx - kx * cw - eps > 0) here |= 1;
+        if (-cx - kx * cw - eps > 0) here |= 2;
+        if (cy - ky * cw - eps > 0) here |= 4;
+        if (-cy - ky * cw - eps > 0) here |= 8;
+        if (-cz - cw - eps > 0) here |= 16;
+        if (cz - (1.0f + depthMargin) * cw - eps > 0) here |= 32;
+        outside &= here;
+    }
+    return outside != 0;
+}
+
+// True when the draw would put no fragment on the target (see above).
+bool CulledOffscreen(int primitive, const GfxVertex *vertices, DWORD vertexCount, const WORD *indices,
+                     DWORD indexCount, GfxVertexBuffer *buffer, DWORD firstVertex, bool byReference, const VertexBox *knownBox)
+{
+    if (primitive != GFX_TRIANGLELIST && primitive != GFX_TRIANGLESTRIP && primitive != GFX_TRIANGLEFAN)
+        return false;
+    if (indices != NULL)
+        for (DWORD i = 0; i < indexCount; i++)
+            if (indices[i] >= vertexCount)
+                return false;
+    VertexBox box;
+    if (knownBox != NULL)
+        box = *knownBox;
+    else if (byReference) {
+        BufferBoxes &boxes = s_bufferBoxes[buffer];
+        if (boxes.version != buffer->version) {
+            boxes.ranges.clear();
+            boxes.version = buffer->version;
+        }
+        const uint64_t key = ((uint64_t)firstVertex << 32) | vertexCount;
+        auto found = boxes.ranges.find(key);
+        if (found == boxes.ranges.end())
+            found = boxes.ranges.emplace(key, BoxOf(vertices, vertexCount)).first;
+        box = found->second;
+    } else
+        box = BoxOf(vertices, vertexCount);
+    return BoxOutsideClip(box);
+}
+
 // Records a draw; fans become lists (SDL_GPU has no fans). With a buffer,
 // the vertices are firstVertex.. of that buffer.
 void RecordDraw(int primitive, bool transformed, const void *vertices, DWORD vertexCount, const WORD *indices,
-                DWORD indexCount, GfxVertexBuffer *buffer = NULL, DWORD firstVertex = 0)
+                DWORD indexCount, GfxVertexBuffer *buffer = NULL, DWORD firstVertex = 0, const VertexBox *knownBox = NULL)
 {
     if (FILE *trace = TraceFile()) {
         uint32_t h = TraceHash(2166136261u, vertices, vertexCount * (transformed ? sizeof(GfxTLVertex) : sizeof(GfxVertex)));
@@ -145,6 +236,13 @@ void RecordDraw(int primitive, bool transformed, const void *vertices, DWORD ver
     }
     if (vertexCount == 0 || s_executor == NULL)
         return;
+    // Drawn by reference: a buffer unlocked for kStaticAfterFrames (its GPU copy is of this version).
+    const bool byReference = buffer != NULL && s_presentedFrames - buffer->lastLockFrame >= kStaticAfterFrames;
+    if (s_offscreenCull && !transformed &&
+        CulledOffscreen(primitive, (const GfxVertex *)vertices, vertexCount, indices, indexCount, buffer, firstVertex, byReference, knownBox)) {
+        s_culledDraws++;
+        return;
+    }
     std::vector<uint16_t> fan;
     if (primitive == GFX_TRIANGLEFAN) {
         DWORD n = indices ? indexCount : vertexCount;
@@ -165,7 +263,7 @@ void RecordDraw(int primitive, bool transformed, const void *vertices, DWORD ver
     cmd.primitive = primitive;
     cmd.transformed = transformed;
     cmd.vertexCount = vertexCount;
-    if (buffer != NULL && s_presentedFrames - buffer->lastLockFrame >= kStaticAfterFrames) {
+    if (byReference) {
         cmd.buffer = buffer;
         cmd.firstVertexByte = firstVertex * (uint32_t)sizeof(GfxVertex);
         if (buffer->referencedRecord != s_record) {
@@ -721,6 +819,10 @@ extern "C" void Gfx_PresentStretched(BOOL vsync) { Present(vsync, true); }
 
 // OpenCMR2: statistics of the frame last presented, for the debug overlay.
 extern "C" uint32_t Gfx_GetFrameDrawCalls(void) { return s_lastDrawCalls; }
+extern "C" uint32_t Gfx_GetRecordedDrawCalls(void) { return s_frameDrawCalls; }
+extern "C" uint32_t Gfx_GetRecordedTriangles(void) { return s_frameTriangles; }
+extern "C" void Gfx_SetOffscreenCull(BOOL on) { s_offscreenCull = on != FALSE; }
+extern "C" DWORD Gfx_GetCulledDraws(void) { return s_culledDraws; }
 
 // Diagnostics for the memory overlay: every live texture is in s_textures, so
 // the CPU total is the retained level copies and the GPU figure is the decoded
@@ -1021,6 +1123,7 @@ extern "C" void Gfx_DestroyVertexBuffer(GfxVertexBuffer *buffer)
         Flush();
     if (s_executor != NULL)
         s_executor->DestroyVertexBuffer(buffer);
+    s_bufferBoxes.erase(buffer);
     delete buffer;
 }
 
@@ -1070,6 +1173,13 @@ extern "C" void Gfx_DrawPrimitive(int primitive, const GfxVertex *vertices, DWOR
 {
     s_traceCaller = __builtin_return_address(0);
     RecordDraw(primitive, false, vertices, vertexCount, NULL, 0);
+}
+
+extern "C" void Gfx_DrawPrimitiveInBox(int primitive, const GfxVertex *vertices, DWORD vertexCount, const float *bounds)
+{
+    s_traceCaller = __builtin_return_address(0);
+    VertexBox box = { { bounds[0], bounds[1], bounds[2] }, { bounds[3], bounds[4], bounds[5] } };
+    RecordDraw(primitive, false, vertices, vertexCount, NULL, 0, NULL, 0, &box);
 }
 
 extern "C" void Gfx_DrawIndexedPrimitive(int primitive, const GfxVertex *vertices, DWORD vertexCount, const WORD *indices,
@@ -1517,6 +1627,9 @@ extern "C" void Gfx_RequestCapture(const char *path)
 {
     snprintf(s_capturePath, sizeof(s_capturePath), "%s", path ? path : "");
 }
+
+bool Gfx_CapturePending(void) { return s_capturePath[0] != 0; }
+extern "C" BOOL Gfx_IsCapturePending(void) { return s_capturePath[0] != 0; }
 
 bool Gfx_FrameHashWanted(void)
 {

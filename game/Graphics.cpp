@@ -2349,6 +2349,24 @@ void Graphics_PresentFrameAndResetCounters(void)
     g_fixMatrixMultiplyCount = 0;
     CGraphics::m_unk0x0065fa24 = 0;
     Graphics_LogMemoryPeriodically();
+    // OpenCMR2 diagnostics (video.gpu_pass_log): what the scenery pack drew in an attract capture's
+    // frame, a stage moment every run reaches (the executor logs that frame's binds next to it).
+    if (Sys_GetOption("video.gpu_pass_log", 0) != 0) {
+        static unsigned long long previous[4];
+        static unsigned previousTrees[2];
+        unsigned long long now[4] = {};
+        unsigned trees[2] = {};
+        SceneryPack_GetFrameTotals(&now[0], &now[1], &now[2], &now[3]);
+        SceneryPack_GetTreeStatus(&trees[0], &trees[1], NULL, NULL);
+        if (Gfx_IsCapturePending()) {
+            unsigned fitMeshes = 0, fits = 0, fitBuffers = 0;
+            SceneryPack_GetFitStatus(&fitMeshes, &fits, &fitBuffers);
+            Sys_Log("scenery at attract capture %u: %u tree shell draws (%u with wind), %llu tree triangles, %llu crowd draws; %u stage meshes share %u fitted trees",
+                    Gfx_GetCaptureSerial(), trees[0] - previousTrees[0], trees[1] - previousTrees[1], now[2] - previous[2], now[0] - previous[0], fitMeshes, fits);
+        }
+        memcpy(previous, now, sizeof(previous));
+        memcpy(previousTrees, trees, sizeof(previousTrees));
+    }
     Gfx_Present(Args_Has(g_str0x005207fc) == 0 && Sys_GetOption("video.vsync", 1) != 0);
 }
 
@@ -2427,6 +2445,62 @@ static void Graphics_RestoreCubeMapSectors(int saved)
     g_sectorCullEnabled = saved;
 }
 
+// OpenCMR2 diagnostics (video.gpu_pass_log, default 0): what the car reflection faces cost.
+// Per face and per part of the face (view-mask nodes, ground meshes, objects, sorted nodes) the
+// draws and triangles recorded, and the CPU time of the whole function, summed over 600 calls
+// and logged as averages. Counting only: nothing drawn depends on it.
+struct CubeMapStats {
+    enum { kParts = 4, kWindow = 600 };
+    bool on = false;
+    double start = 0, cpuMs = 0;
+    unsigned calls = 0, faces = 0;
+    unsigned long long draws[6][kParts] = {}, tris[6][kParts] = {}, culled[6] = {};
+    DWORD markDraws = 0, markTris = 0, markCulled = 0;
+    void Begin()
+    {
+        on = Sys_GetOption("video.gpu_pass_log", 0) != 0;
+        if (on)
+            start = Sys_GetTicksPrecise();
+    }
+    void Mark() { if (on) { markDraws = Gfx_GetRecordedDrawCalls(); markTris = Gfx_GetRecordedTriangles(); markCulled = Gfx_GetCulledDraws(); } }
+    void Part(int face, int part)
+    {
+        if (!on)
+            return;
+        draws[face][part] += Gfx_GetRecordedDrawCalls() - markDraws;
+        tris[face][part] += Gfx_GetRecordedTriangles() - markTris;
+        culled[face] += Gfx_GetCulledDraws() - markCulled;
+        Mark();
+    }
+    void End(int facesDrawn)
+    {
+        if (!on)
+            return;
+        cpuMs += Sys_GetTicksPrecise() - start;
+        faces += (unsigned)facesDrawn;
+        if (++calls < kWindow)
+            return;
+        char line[1024];
+        int at = snprintf(line, sizeof(line), "cube reflection (%u renders, %.2f faces each): CPU %.3f ms per render;"
+                          " per face draws/tris [mask ground objects sorted] and draws culled:", calls, (double)faces / calls, cpuMs / calls);
+        for (int f = 0; f < 6 && at > 0 && at < (int)sizeof(line); f++) {
+            at += snprintf(line + at, sizeof(line) - at, " f%d", f);
+            for (int k = 0; k < kParts && at < (int)sizeof(line); k++)
+                at += snprintf(line + at, sizeof(line) - at, " %.0f/%.0f", (double)draws[f][k] / calls, (double)tris[f][k] / calls);
+            if (at < (int)sizeof(line))
+                at += snprintf(line + at, sizeof(line) - at, " culled %.0f", (double)culled[f] / calls);
+        }
+        unsigned long long reused = 0, checked = 0, mismatched = 0;
+        SceneryPack_GetReflectionFaceStatus(&reused, &checked, &mismatched);
+        Sys_Log("%s; relief copies since launch: %llu drawn again, %llu checked, %llu differed", line, reused, checked, mismatched);
+        unsigned fitMeshes = 0, fits = 0, fitBuffers = 0;
+        SceneryPack_GetFitStatus(&fitMeshes, &fits, &fitBuffers);
+        Sys_Log("scenery fits: %u stage meshes share %u fitted trees, %u fit parts with a vertex buffer", fitMeshes, fits, fitBuffers);
+        *this = CubeMapStats();
+    }
+};
+static CubeMapStats g_cubeMapStats;
+
 // Scratch view matrix rebuilt for every cube map face (0x0049d3f0 uses it too).
 // GLOBAL: CMR2 0x0059bd28
 FixMatrix g_cubeFaceViewMatrix;
@@ -2466,6 +2540,14 @@ int Graphics_RenderNodeCubeMapFaces(SceneNode *pNode, int bit)
     if (CGraphics::m_pTextureManager->textureBuffer2[cubeIndex] == NULL)
         return 1;
 
+    g_cubeMapStats.Begin();
+    // The faces draw the same fixed-part relief in one frame: computed once, drawn six times
+    // (with video.gpu_pass_log, the first render of each logged window also checks every copy).
+    SceneryPack_BeginReflectionFaces(g_cubeMapStats.on && g_cubeMapStats.calls == 0);
+    // Each face is a 90 degree view ending at 80 m (120 m for the view-mask nodes), but every face
+    // draws all the sectors kept above. A draw whose geometry lies wholly outside the face would be
+    // clipped away by the GPU, so it is not recorded at all (exact; video.reflection_cull=0 draws it).
+    Gfx_SetOffscreenCull(Sys_GetOption("video.reflection_cull", 1) != 0);
     Graphics_SetShadowGeometryState(1);
     Graphics_SwitchAlphaBlendAndTest(0);
 
@@ -2482,8 +2564,24 @@ int Graphics_RenderNodeCubeMapFaces(SceneNode *pNode, int bit)
     // PORT: only the sectors the faces can reach (Graphics_KeepCubeMapSectors).
     savedSectors = Graphics_KeepCubeMapSectors(&pCurrent->position);
 
+    // OpenCMR2 video.reflection_faces_per_frame (1..6, default 6 = every face every frame, as the
+    // original): only that many faces are redrawn per render, in turn, the others keep the image of
+    // an earlier frame. A visible trade-off (reflections lag up to 6/N frames), so off by default.
+    // A cube not rendered in the previous frame (stage start, a car that was not reflected) redraws all six.
+    static unsigned s_cubeFaceCursor[8];
+    static unsigned long long s_cubeLastPresent[8];
+    const unsigned long long present = Gfx_GetPresentCount();
+    const ReflectionFaceTurn turn = ReflectionFaces_Turn(Sys_GetOption("video.reflection_faces_per_frame", 6),
+                                                         s_cubeFaceCursor[cubeIndex], s_cubeLastPresent[cubeIndex] + 1 == present);
+    s_cubeLastPresent[cubeIndex] = present;
+    s_cubeFaceCursor[cubeIndex] = turn.nextCursor;
+    int facesDrawn = 0;
+
     for (i = 0; i < 6; i++) {
         FixMatrix face;
+        if ((turn.mask & (1u << i)) == 0)
+            continue;
+        facesDrawn++;
         switch (i) {
         case 0:
             face = *pCurrent;
@@ -2560,6 +2658,7 @@ int Graphics_RenderNodeCubeMapFaces(SceneNode *pNode, int bit)
         CGraphics::SetProjection(0x20000, 0x20000, 0x780000, 0x1999);
         CGraphics::SetZEnable(0);
         CGraphics::SetZWriteEnable(0);
+        g_cubeMapStats.Mark();
         for (sectorIndex = 0; sectorIndex < (unsigned int)g_sectorCullEnabled; sectorIndex++) {
             pChild = g_sectors[(unsigned short)g_visibleSectorIndices[sectorIndex]]->pFirstNode;
             while (pChild != NULL) {
@@ -2570,6 +2669,7 @@ int Graphics_RenderNodeCubeMapFaces(SceneNode *pNode, int bit)
         }
         CGraphics::SetZEnable(1);
         CGraphics::SetZWriteEnable(1);
+        g_cubeMapStats.Part(i, 0);
         CGraphics::SetProjection(0x20000, 0x20000, 0x500000, 0x1999);
         for (sectorIndex = 0; sectorIndex < (unsigned int)g_sectorCullEnabled; sectorIndex++) {
             pSector = g_sectors[(unsigned short)g_visibleSectorIndices[sectorIndex]];
@@ -2578,6 +2678,7 @@ int Graphics_RenderNodeCubeMapFaces(SceneNode *pNode, int bit)
             if (pMesh != NULL) {
                 Gfx_SetTransform(GFX_TRANSFORM_WORLD, &g_identityWorldMatrix);
                 Graphics_DrawMeshLOD(pMesh, 1, 0, 0);
+                g_cubeMapStats.Part(i, 1);
                 while (pObject != NULL) {
                     // PORT: the camera-facing objects within 20 m of the cube,
                     // each by its own distance; the original read the one kept
@@ -2622,12 +2723,16 @@ int Graphics_RenderNodeCubeMapFaces(SceneNode *pNode, int bit)
                     }
                     pObject = pObject->pNext;
                 }
+                g_cubeMapStats.Part(i, 2);
             }
         }
         Game_QueueVisibleSectorNodes(bit);
         Game_DrawSortedNodes(bit);
+        g_cubeMapStats.Part(i, 3);
         Gfx_EndScene();
     }
+    Gfx_SetOffscreenCull(FALSE);
+    SceneryPack_EndReflectionFaces();
     Graphics_RestoreCubeMapSectors(savedSectors);
     CGraphics::SetProjection(0x20000, 0x20000, farPlane, 0x10000);
     // PORT: the original passed a Texture laid over g_graphics whose pSurface
@@ -2636,6 +2741,7 @@ int Graphics_RenderNodeCubeMapFaces(SceneNode *pNode, int bit)
     Gfx_SetTransform(GFX_TRANSFORM_VIEW, &view);
     Gfx_SetTransform(GFX_TRANSFORM_PROJECTION, &projection);
     Graphics_SwitchAlphaBlendAndTest(1);
+    g_cubeMapStats.End(facesDrawn);
     return 1;
 }
 

@@ -44,6 +44,7 @@
 
 #include <algorithm>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace {
 
@@ -283,6 +284,12 @@ struct Executor : GfxExecutor {
     // Command M" encoders can be named. Every encoder and command buffer also gets a Metal label.
     struct PassTrailEntry { SDL_GPUCommandBuffer *cmd; char kind; std::string name; };  // kind C = command buffer
     std::vector<PassTrailEntry> passTrail;
+    // Per frame, for the same log: what the draws of the back buffer [0] and of offscreen targets [1]
+    // bound (draws, pipeline changes and distinct pipelines, vertex/fragment uniform pushes, sampler
+    // and vertex buffer binds).
+    struct BindCounts { unsigned draws = 0, pipelineBinds = 0, vertexPushes = 0, fragmentPushes = 0, samplerBinds = 0, bufferBinds = 0; std::unordered_set<const void *> pipelines; };
+    BindCounts bindCounts[2];
+    bool passLogOn = false;   // video.gpu_pass_log: collect the distinct pipelines too
     uint64_t passFrames = 0, passRaceFrames = 0;
     bool passLogged = false;
     SDL_GPUTexture *white2D = nullptr, *whiteCube = nullptr;
@@ -2374,18 +2381,18 @@ struct Executor : GfxExecutor {
         return "post-process";
     }
 
-    void Trail(SDL_GPUCommandBuffer *cmd, char kind, const std::string &name)
+    void Trail(SDL_GPUCommandBuffer *cmd, char kind, const char *name, const char *suffix = "")
     {
         if (!passLogged && Sys_GetOption("video.gpu_pass_log", 0) != 0)
-            passTrail.push_back({ cmd, kind, name });
+            passTrail.push_back({ cmd, kind, std::string(name) + suffix });
     }
 
     // Names the encoder just begun on cmd (kind R render, B blit/copy).
-    void NotePass(SDL_GPUCommandBuffer *cmd, const std::string &name, char kind = 'R')
+    void NotePass(SDL_GPUCommandBuffer *cmd, const char *name, char kind = 'R')
     {
-        SDL_InsertGPUDebugLabel(cmd, name.c_str());
+        SDL_InsertGPUDebugLabel(cmd, name);
         if (metalLabel != nullptr)
-            metalLabel(cmd, 1, name.c_str());
+            metalLabel(cmd, 1, name);
         Trail(cmd, kind, name);
     }
 
@@ -2409,7 +2416,7 @@ struct Executor : GfxExecutor {
     {
         SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(cmd, color, colorCount, depth);
         if (pass != nullptr)
-            NotePass(cmd, name);
+            NotePass(cmd, name.c_str());
         return pass;
     }
 
@@ -2426,7 +2433,7 @@ struct Executor : GfxExecutor {
     {
         if (metalLabel != nullptr)
             metalLabel(cmd, 1, name);
-        Trail(cmd, 'R', std::string(name) + " (SDL blit)");
+        Trail(cmd, 'R', name, " (SDL blit)");
         SDL_BlitGPUTexture(cmd, info);
     }
 
@@ -2442,11 +2449,21 @@ struct Executor : GfxExecutor {
         SDL_PopGPUDebugGroup(cmd);
         if (scaled) {
             Trail(cmd, 'X', "MetalFX spatial scaler (own encoders, not numbered)");
-            Trail(cmd, 'R', std::string(finalBlit) + " (SDL blit)");
+            Trail(cmd, 'R', finalBlit, " (SDL blit)");
         }
         return scaled;
     }
     // gpu-encoder-helpers: end
+
+    void LogBindCounts(const char *what, unsigned long long number)
+    {
+        for (int k = 0; k < 2; k++) {
+            const BindCounts &b = bindCounts[k];
+            Sys_Log("gpu binds (%s %llu, %s): %u draws, %u pipeline binds of %zu pipelines, %u vertex and %u fragment uniform pushes, %u sampler and %u vertex buffer binds",
+                    what, number, k == 0 ? "back buffer" : "offscreen targets", b.draws, b.pipelineBinds, b.pipelines.size(),
+                    b.vertexPushes, b.fragmentPushes, b.samplerBinds, b.bufferBinds);
+        }
+    }
 
     void LogPassTrail(bool raceFrame)
     {
@@ -2488,6 +2505,7 @@ struct Executor : GfxExecutor {
         }
         Sys_Log("gpu passes (Metal encoders in order, frame %llu, race frame %llu):%s", (unsigned long long)passFrames,
                 (unsigned long long)(raceFrame ? passRaceFrames : 0), line.c_str());
+        LogBindCounts("frame", passFrames);
         passLogged = raceFrame && passRaceFrames >= 3000;
         passTrail.clear();
     }
@@ -2855,9 +2873,14 @@ struct Executor : GfxExecutor {
             SDL_GPUGraphicsPipeline *pipeline = Pipeline(maskDraw ? MaskKey(PipelineKey(c, s)) : PipelineKey(c, s));
             if (pipeline == NULL)
                 continue;
+            BindCounts &counts = bindCounts[target == NULL ? 0 : 1];
+            counts.draws++;
+            if (passLogOn)
+                counts.pipelines.insert(pipeline);
             if (pipeline != bound.pipeline) {
                 SDL_BindGPUGraphicsPipeline(pass, pipeline);
                 bound.pipeline = pipeline;
+                counts.pipelineBinds++;
             }
             if (!maskDraw && target == NULL && !c.transformed && s.depthTest && s.depthWrite) VoteProjection(s.projection);
             const bool scaled = target == NULL && s.screenW > 0 && s.screenH > 0;
@@ -2878,6 +2901,7 @@ struct Executor : GfxExecutor {
                 FillVertexUniforms(c, s, targetW, targetH, viewport, scaled, vu,
                                    jitterDraw ? tf.jitterX : 0.0f, jitterDraw ? tf.jitterY : 0.0f);
                 SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof(vu));
+                counts.vertexPushes++;
                 vertexUniformState = &s;
                 vertexUniformW = targetW;
                 vertexUniformH = targetH;
@@ -2888,6 +2912,7 @@ struct Executor : GfxExecutor {
             FillFragmentUniforms(s, target == NULL && !c.transformed, fu);
             if (!fragmentUniformsSet || memcmp(&fu, &fragmentUniforms, sizeof(fu)) != 0) {
                 SDL_PushGPUFragmentUniformData(cmd, 0, &fu, sizeof(fu));
+                counts.fragmentPushes++;
                 fragmentUniforms = fu;
                 fragmentUniformsSet = true;
             }
@@ -2895,6 +2920,7 @@ struct Executor : GfxExecutor {
             TextureBindings(s, textures);
             if (!bound.texturesSet || memcmp(textures, bound.textures, sizeof(textures)) != 0) {
                 SDL_BindGPUFragmentSamplers(pass, 0, textures, 8);
+                counts.samplerBinds++;
                 memcpy(bound.textures, textures, sizeof(textures));
                 bound.texturesSet = true;
             }
@@ -2905,6 +2931,7 @@ struct Executor : GfxExecutor {
                 SDL_GPUBufferBinding vb = { vertices, 0 };
                 SDL_BindGPUVertexBuffers(pass, 0, &vb, 1);
                 bound.vertices = vertices;
+                counts.bufferBinds++;
             }
             if (c.firstIndex != ~0u) {
                 if (!bound.indicesSet) {
@@ -3602,6 +3629,11 @@ struct Executor : GfxExecutor {
             submitted = reading->fence != nullptr;
         } else submitted = SDL_SubmitGPUCommandBuffer(cmd);
         LogPassTrail(worldEffects && raceWorld);
+        if (passLogOn && Gfx_CapturePending())   // the same stage moment in every run: compare runs here
+            LogBindCounts("attract capture", Gfx_GetCaptureSerial());
+        bindCounts[0] = BindCounts();
+        bindCounts[1] = BindCounts();
+        passLogOn = Sys_GetOption("video.gpu_pass_log", 0) != 0;
         if (fogProbeCaptured) {
             fogProbeCaptured = 0;
             fogProbeArmed = 0;

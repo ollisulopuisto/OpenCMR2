@@ -20,6 +20,15 @@ void SceneryPack_BeginBatch(void);
 void SceneryPack_FlushBatch(void);
 void SceneryPack_EndBatch(void);
 void SceneryPack_Clear();
+// OpenCMR2: the six faces of one car reflection cube render (Graphics_RenderNodeCubeMapFaces) draw in
+// one frame, and nothing between Begin and End changes the stage's vertex colours, the pack clock or
+// the options. A fixed part's relief vertices (FixedStrip, the Greece1 brush walls) are then computed
+// at its first draw and drawn again from that copy, byte for byte, until End. check: recompute every
+// repeat as well and count the copies that differ (diagnostics, video.gpu_pass_log).
+void SceneryPack_BeginReflectionFaces(bool check);
+void SceneryPack_EndReflectionFaces();
+// Running totals since launch: repeats drawn from the copy, repeats checked, and checked copies that differed.
+void SceneryPack_GetReflectionFaceStatus(unsigned long long *reused,unsigned long long *checked,unsigned long long *mismatched);
 void SceneryPack_Advance(int step16_16);
 // Car state (any rally car, slots 0..7) for reactive spectators (16.16 world position and speed).
 void SceneryPack_SetReactionSource(int slot,int x16_16,int z16_16,int speed16_16,bool valid);
@@ -37,4 +46,6 @@ unsigned SceneryPack_GetTreeViewCulled();
 // Placed-tree routing since stage load (SceneryAtlas.h): stage meshes matched to a converted tree, and meshes
 // whose billboard UV rectangle shows no single converted tree (they keep the original card).
 void SceneryPack_GetAtlasStatus(unsigned *routed,unsigned *declined);
+// Diagnostics: stage meshes with a fitted tree, distinct fits they share, and fit parts with a vertex buffer.
+void SceneryPack_GetFitStatus(unsigned *meshes,unsigned *fits,unsigned *buffers);
 #endif
