@@ -1518,7 +1518,7 @@ private:
     friend void Game_DrawViewMaskNodes(SceneNode *pNode, int bit);
     friend void Game_DrawViewMaskNode(SceneNode *pNode, int bit);
     friend void Game_DrawDeferredObjects(void);
-    friend int Graphics_RenderNodeCubeMapFaces(SceneNode *pNode, int bit);
+    friend int Graphics_RenderNodeCubeMapFaces(SceneNode *pNode, int bit, bool insideThisCar);
     friend int Game_DrawSceneViewport(struct SceneNode *pRoot, struct SceneNode *pCamera, void *pRect, int bit, BYTE flag);
 };
 
@@ -1593,7 +1593,7 @@ void Game_DrawCulledSectorShadows(void);
 void Game_DrawViewMaskNodes(SceneNode *pNode, int bit);
 void Game_DrawViewMaskNode(SceneNode *pNode, int bit);
 void Game_DrawDeferredObjects(void);
-int Graphics_RenderNodeCubeMapFaces(SceneNode *pNode, int bit);
+int Graphics_RenderNodeCubeMapFaces(SceneNode *pNode, int bit, bool insideThisCar);
 int Game_DrawSceneViewport(int param1, int param2, void *param3, int bit, BYTE flag);
 
 // A camera-facing sprite queued by Billboard_Add.

@@ -21,7 +21,9 @@ need("k *= smoothstep(0.0, carProtect.z, sdist);" in f, "radial taps must reject
 need("speedstreak.frag" in rd("src/CMakeLists.txt"), "shader not built")
 g = rd("src/render/gfx_gpu.cpp")
 need("SHADER_CODE(speedstreak_frag)" in g and "encoded|=256" in g, "pass not wired")
-need(re.search(r"SpeedStreakPipeline\(\), gradingTarget", g) is not None, "streak must write gradingTarget")
+need(re.search(r"SpeedStreakPipeline\(\), streakTarget", g) is not None and
+     "!gradeRuns && !glareRuns && presentSource != backColor ? backColor : gradingTarget" in g,
+     "streak writes gradingTarget, or the back buffer when it is the last pass and does not read it")
 need("streakApplied ? godRaysBuf1 : gradingTarget" in g, "grading must not write its own input")
 need("Gfx_SetSpeedStreak(SpeedStreak_Strength(" in rd("game/Race.cpp") and 'Sys_GetOption("video.speed_streak", 0)' in rd("game/Race.cpp"), "per-tick feed missing or default not 0")
 need('"video.speed_streak", 0, 100, 10, 100' in rd("game/TuningPanel.h"), "panel row missing or default not 0")
