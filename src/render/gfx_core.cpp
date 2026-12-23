@@ -1599,6 +1599,13 @@ GfxExecutor *Gfx_CreateNullExecutor(void)
     return new NullExecutor;
 }
 
+void Gfx_UseExecutor(GfxExecutor *executor)
+{
+    delete s_executor;
+    s_executor = executor;
+    ResetState();
+}
+
 // ---- shared by the executors -----------------------------------------------------------
 
 void Gfx_SetWindowMode(SDL_Window *window, bool fullscreen, int width, int height)

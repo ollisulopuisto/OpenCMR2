@@ -367,10 +367,11 @@ static int ShadeIntegration(const char*fixture){
  // Stage objects with the same card share pVertexData but draw from their own vertex buffer slot, whose colour
  // the relight wrote for that object: the slot's colour wins over pVertexData's.
  GfxVertexBuffer *slot=Gfx_CreateVertexBuffer(8);{GfxVertex *w=Gfx_LockVertexBuffer(slot);for(int i=0;i<8;i++)w[i].diffuse=i<2?0xff000000:0xff405060;Gfx_UnlockVertexBuffer(slot);}
- manager.pVertexBuffers[3]=slot;mesh.vertexBufferIndex=3;mesh.vertexOffset=2;
+ manager.pVertexBuffers[150]=slot;mesh.vertexBufferIndex=150;   // past the original 100 buffers
+ mesh.vertexOffset=2;
  CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);if(expectLit(true,0xff4a5c6f))return 1;
  mesh.vertexOffset=6;CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);if(expectLit(true,0xff122537))return 1; // past the buffer: pVertexData
- manager.pVertexBuffers[3]=nullptr;Gfx_DestroyVertexBuffer(slot);mesh.vertexBufferIndex=0;mesh.vertexOffset=0;
+ manager.pVertexBuffers[150]=nullptr;Gfx_DestroyVertexBuffer(slot);mesh.vertexBufferIndex=0;mesh.vertexOffset=0;
  // A mesh that would switch lighting mode: the tree is drawn unlit, still in the card's colour.
  mesh.flags=2;CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);if(expectLit(false,0xff122537))return 1;
  // Option off: the previous white unlit tree.
