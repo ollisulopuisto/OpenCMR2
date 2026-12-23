@@ -21,6 +21,17 @@
 #include "StageGates.h"
 #include "port/sys.h"
 #include "render/gfx_internal.h"
+#include "SceneryMotion.h"
+#include <new>
+#include <cstdlib>
+// Allocation counter for the steady-state checks: every operator new in this binary goes through here.
+static unsigned long long allocations=0;
+void *operator new(size_t n){++allocations;if(void *p=std::malloc(n?n:1))return p;throw std::bad_alloc();}
+void *operator new[](size_t n){++allocations;if(void *p=std::malloc(n?n:1))return p;throw std::bad_alloc();}
+void operator delete(void *p)noexcept{std::free(p);}
+void operator delete[](void *p)noexcept{std::free(p);}
+void operator delete(void *p,size_t)noexcept{std::free(p);}
+void operator delete[](void *p,size_t)noexcept{std::free(p);}
 static int hedgeMode=-1;static unsigned alphaReads=0;static unsigned char fixedAlpha[64*32];
 static int rowMode=-1;static bool fixedMode=false,verifiedFixed=true;
 static int genericMode=-1;static unsigned stageMask=~StageGates::kGenericStrips;static bool stripCutout=false;
@@ -347,6 +358,16 @@ if(argc<2)return 0;base=argv[1];legacy=argc>2&&!strcmp(argv[2],"legacy");separat
    CHECK(captured[0].x==beforeWind[0].x&&captured[2].x==beforeWind[2].x); // fixed base
    CHECK(captured[1].x!=beforeWind[1].x&&verts[1].x==originalX); // moving top, immutable source
    CHECK(logs.find("tree wind active")!=std::string::npos);
+   // Steady state: a warm wind card draw allocates nothing (reused scratch, not a vector per draw),
+   // and the output is the same bytes as the reference formula (base untouched, top swayed).
+   {auto warm=captured;unsigned long long before=allocations;
+    CHECK(SceneryPack_Draw(&object,(float*)&billboard));unsigned long long during=allocations-before;Gfx_Present(FALSE);
+    CHECK(during==0);CHECK(captured.size()==warm.size()&&!memcmp(captured.data(),warm.data(),warm.size()*sizeof(GfxVertex)));
+    float bottom=verts[0].y,top=bottom;for(int i=0;i<mesh.field_0x10;i++){bottom=std::min(bottom,verts[i].y);top=std::max(top,verts[i].y);}
+    float phase=((unsigned)object.position.x^(unsigned)object.position.z)%6283*.001f;const unsigned long long tick=50; // 5+25+20 SceneryPack_Advance(65536) steps above
+    for(int k=0;k<3;k++){auto &v=verts[triangle.vertexIndex[k]];
+     GfxVertex e={v.x+SceneryMotion::Offset(v.y,bottom,top-bottom,tick*65536,(unsigned)(phase*1000),true),v.y,v.z,v.nx,v.ny,v.nz,v.diffuseColour,v.specularColour,v.textureCoordinates[0][0],v.textureCoordinates[0][1],0,0};
+     CHECK(!memcmp(&e,&captured[k],sizeof e));}}
    if(argc>3){std::ofstream evidence(argv[3]);for(auto &v:beforeWind)evidence<<"before "<<v.x<<" "<<v.y<<" "<<v.z<<"\n";for(auto &v:captured)evidence<<"after "<<v.x<<" "<<v.y<<" "<<v.z<<"\n";}
 
    // Stage objects with the same card share pVertexData, but each draws from its own vertex buffer slot, which
@@ -360,7 +381,7 @@ if(argc<2)return 0;base=argv[1];legacy=argc>2&&!strcmp(argv[2],"legacy");separat
     manager.pVertexBuffers[5]=nullptr;Gfx_DestroyVertexBuffer(slot);mesh.vertexBufferIndex=0;mesh.vertexOffset=0;}
    windEnabled=false;CHECK(!SceneryPack_Draw(&object,(float*)&billboard));windEnabled=true;
    SceneryPack_RegisterSource(&source,"bad",3);CHECK(!SceneryPack_Draw(&object,(float*)&billboard));
-   unsigned td=0,wd=0,og=0,fc=1;SceneryPack_GetTreeStatus(&td,&wd,&og,&fc);CHECK(wd==4&&td==1&&fc==0); // no eye set: LOD gate never declines
+   unsigned td=0,wd=0,og=0,fc=1;SceneryPack_GetTreeStatus(&td,&wd,&og,&fc);CHECK(wd==5&&td==1&&fc==0); // no eye set: LOD gate never declines
    strcpy(source.name,"spc_mn9a.dds");
    SceneryPack_RegisterSource(&source,"xyz",3);CHECK(!SceneryPack_Draw(&object,(float*)&billboard));
    CHECK(logs.find("spectator sidecar active")!=std::string::npos);
