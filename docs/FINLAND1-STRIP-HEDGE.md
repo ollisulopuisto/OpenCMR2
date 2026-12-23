@@ -6,7 +6,12 @@ this enhancement. The explicit all-mods preset supplies `--strip-hedge 1`;
 a later explicit 0 wins. With verified uprez textures, `--strip-hedge 1` adds a shaded back card,
 stepped top runs following a smoothed alpha contour, vertical risers between
 steps, and end walls. Depth is 18% of source height, clamped to 0.8..4 world
-units. The dark, flat end walls are intentional, as in the selected preview.
+units. The dark, flat end walls were intentional, as in the selected preview.
+Update 23 December 2026: they showed as black slabs between the cards of every
+row. When the stage's own files say where a card stands (game/StripSite.h), a
+row now gets no walls between its cards, and its two free ends are closed with
+the cards' own foliage. The back card's foot follows the ground. Without that
+information the old walls are drawn.
 This is an artistic hedge body, not recovered tree geometry.
 
 The original front geometry, collision, road edge and game files are

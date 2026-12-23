@@ -3,5 +3,6 @@
 struct GenericFile;
 void CurvedRoad_Begin(GenericFile *archive,const char *stage);
 void *CurvedRoad_Render();
+unsigned CurvedRoad_RenderSize();
 void *CurvedRoad_Contact();
 #endif

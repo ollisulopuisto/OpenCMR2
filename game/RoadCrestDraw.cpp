@@ -63,6 +63,7 @@ void RoadCrest_NoteMesh(const Mesh*mesh){
  std::vector<float> d((size_t)mesh->field_0x10);bool any=false;const float*v=(const float*)mesh->pVertexData;
  for(int i=0;i<mesh->field_0x10;i++){d[i]=(float)g_footing.Offset(g_surface,v[i*12],v[i*12+1],v[i*12+2]);any=any||d[i]!=0;}
  if(any)g_meshOffsets.emplace(mesh,std::move(d));}
+float RoadCrest_SceneryOffset(float x,float y,float z){return g_surface.Ready()?(float)g_footing.Offset(g_surface,x,y,z):0;}
 const float*RoadCrest_MeshOffsets(const Mesh*mesh){auto it=g_meshOffsets.find(mesh);return it==g_meshOffsets.end()?nullptr:it->second.data();}
 void RoadCrest_ApplyMesh(const Mesh*mesh,void*vertices){
  if(g_meshOffsets.empty())return;auto it=g_meshOffsets.find(mesh);if(it==g_meshOffsets.end())return;float*v=(float*)vertices;for(size_t i=0;i<it->second.size();i++)v[i*12+1]+=it->second[i];}
