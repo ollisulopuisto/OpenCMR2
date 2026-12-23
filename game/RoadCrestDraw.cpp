@@ -13,6 +13,7 @@
 SceneNode *RallyData_GetChallengeRenderState(void);
 namespace {
 RoadCrest::Surface g_surface;
+RoadCrest::Footing g_footing;
 struct Applied{int body=0,wheel[4]={0,0,0,0};bool on=false;} g_applied[8];
 std::unordered_map<const Mesh*,std::vector<float>> g_meshOffsets;
 bool g_loadingScenery=false;
@@ -20,7 +21,7 @@ int Fixed16(double v){return (int)std::lround(v*65536.0);}
 }
 bool RoadCrest_Active(){return g_surface.Ready();}
 // The stage's car nodes may already be gone here: forget them, never touch them.
-void RoadCrest_Clear(){for(Applied&a:g_applied)a=Applied{};g_surface.Clear();g_meshOffsets.clear();g_loadingScenery=false;}
+void RoadCrest_Clear(){for(Applied&a:g_applied)a=Applied{};g_surface.Clear();g_footing.Clear();g_meshOffsets.clear();g_loadingScenery=false;}
 bool RoadCrest_Load(const unsigned char*original,size_t size,const char*stage,const unsigned char*route,size_t routeSize,std::vector<unsigned char>&model){
  RoadCrest_Clear();RoadCrest::Field field;RoadCrest::Stats st;std::vector<uint8_t> out;
  if(!field.Build(original,size,stage,RoadCrest::RoutePoints(route,routeSize))||!RoadCrest::Displace(model.data(),model.size(),field,out,&st,{},&g_surface)){
@@ -29,6 +30,7 @@ bool RoadCrest_Load(const unsigned char*original,size_t size,const char*stage,co
  Sys_Log("roads: crests: %s VISUAL-ONLY rounded, %d vertices moved up to %.3fm (+%d vertices, %d->%d triangles); ORIGINAL contact/route/physics, cars and marks drawn with the same offset",
   stage,st.movedVertices,st.maxOffset,st.addedVertices,st.trianglesBefore,st.trianglesAfter);
  return true;}
+void RoadCrest_AddScenery(const unsigned char*file,size_t size){if(g_surface.Ready())g_footing.Add(g_surface,file,size);}
 int RoadCrest_Fixed(int x,int y,int z){return g_surface.Ready()?Fixed16(g_surface.Fixed(x/65536.0,y/65536.0,z/65536.0)):0;}
 int RoadCrest_Loose(int x,int y,int z){return g_surface.Ready()?Fixed16(g_surface.Loose(x/65536.0,y/65536.0,z/65536.0)):0;}
 void RoadCrest_ForgetCar(int car){g_applied[car]=Applied{};}
@@ -59,7 +61,8 @@ void RoadCrest_LoadingScenery(bool on){g_loadingScenery=on&&g_surface.Ready();}
 void RoadCrest_NoteMesh(const Mesh*mesh){
  if(!g_loadingScenery)return;g_meshOffsets.erase(mesh);if(!mesh->pVertexData||(mesh->flags&2))return; // flag 2: camera-facing, placed by its object
  std::vector<float> d((size_t)mesh->field_0x10);bool any=false;const float*v=(const float*)mesh->pVertexData;
- for(int i=0;i<mesh->field_0x10;i++){d[i]=(float)g_surface.Fixed(v[i*12],v[i*12+1],v[i*12+2]);any=any||d[i]!=0;}
+ for(int i=0;i<mesh->field_0x10;i++){d[i]=(float)g_footing.Offset(g_surface,v[i*12],v[i*12+1],v[i*12+2]);any=any||d[i]!=0;}
  if(any)g_meshOffsets.emplace(mesh,std::move(d));}
+const float*RoadCrest_MeshOffsets(const Mesh*mesh){auto it=g_meshOffsets.find(mesh);return it==g_meshOffsets.end()?nullptr:it->second.data();}
 void RoadCrest_ApplyMesh(const Mesh*mesh,void*vertices){
  if(g_meshOffsets.empty())return;auto it=g_meshOffsets.find(mesh);if(it==g_meshOffsets.end())return;float*v=(float*)vertices;for(size_t i=0;i<it->second.size();i++)v[i*12+1]+=it->second[i];}

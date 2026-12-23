@@ -170,6 +170,30 @@ public:
  double Loose(double x,double y,double z)const{double d=0,h=0;return Under(x,y,z,d,h)?d*LooseShare(y-h):0;}
 };
 
+// World-space scenery (fences, walls, banners, forest strips) stands on long
+// straight cards, and between a card's corners the moved ground may curve away
+// below. `Footing` lowers such corners just enough that no foot hangs in the
+// air. It works per plan position over all scenery of a stage, so panels that
+// share a post stay joined, and a card's top moves with its foot.
+class Footing{
+ std::unordered_map<uint64_t,float> low;
+ static uint64_t Key(double x,double z){return (uint64_t((long long)std::llround(x*100))<<32)^uint64_t(uint32_t(std::llround(z*100)));}
+public:
+ void Clear(){low.clear();}
+ double Lower(double x,double z)const{auto it=low.find(Key(x,z));return it==low.end()?0:it->second;}
+ // Offset of a scenery vertex: with the ground, minus what its cards need.
+ double Offset(const Surface&s,double x,double y,double z)const{return s.Fixed(x,y,z)-Lower(x,z);}
+ // One edge of a card, both ends on the ground (within 0.5 m).
+ void Edge(const Surface&s,const double a[3],const double b[3]){double d,h;if(!s.Under(a[0],a[1],a[2],d,h)||a[1]-h>0.5||!s.Under(b[0],b[1],b[2],d,h)||b[1]-h>0.5)return;
+  const double oa=s.Fixed(a[0],a[1],a[2]),ob=s.Fixed(b[0],b[1],b[2]),len=std::hypot(b[0]-a[0],b[2]-a[2]);if(len<0.5||len>200)return;double need=0;const int n=std::max(4,(int)std::ceil(len/0.5));
+  for(int i=1;i<n;i++){const double u=double(i)/n,x=a[0]+(b[0]-a[0])*u,y=a[1]+(b[1]-a[1])*u,z=a[2]+(b[2]-a[2])*u;if(!s.Under(x,y,z,d,h)||std::fabs(y-h)>2)continue;const double lift=oa*(1-u)+ob*u-d;need=std::max(need,std::min(lift,y-h+lift));} // what was buried may stay so
+  if(need<0.003)return;for(const double*p:{a,b}){float&v=low.emplace(Key(p[0],p[2]),0.f).first->second;v=std::max(v,(float)need);}}
+ // Every world-space part of a stage object file (temp.obj, temp.sht).
+ void Add(const Surface&s,const uint8_t*b,size_t n){using namespace detail;if(!b||n<48||memcmp(b,"PP_F",4)||U16(b+24))return;const size_t nm=U16(b+26),no=U16(b+28),ns=U16(b+30),os=48+(nm+no)*288,ts=os+no*160+ns*136+size_t(U16(b+40))*28,vs=ts+size_t(U32(b+32))*76;if(vs>n)return;
+  for(size_t k=0;k<no;k++){const uint32_t mo=U32(b+os+k*160+12);if(mo>=no*288)continue;const uint8_t*m=b+48+nm*288+mo;if(U32(m+0x30)&2)continue;const size_t vo=U32(m+12),vc=U32(m+16),to=U32(m+36),tc=U32(m+40);if(vs+vo+vc*48>n||ts+to+tc*76>vs)continue;
+   for(size_t t=0;t<tc;t++){const uint8_t*r=b+ts+to+t*76+64;for(int c=0;c<3;c++){const size_t i=U16(r+c*2),j=U16(r+(c+1)%3*2);if(i>=vc||j>=vc||i==j)continue;double p[2][3];for(int q=0;q<3;q++){p[0][q]=F32(b+vs+vo+i*48+q*4);p[1][q]=F32(b+vs+vo+j*48+q*4);}Edge(s,p[0],p[1]);}}}}
+};
+
 // Draw offsets of one car. Every tyre gets the offset of the ground under it;
 // the body gets the average over a car length, so the drawn suspension takes up
 // the difference, at most `travel` metres of it. Heights are world metres.
@@ -253,7 +277,7 @@ inline bool Displace(const uint8_t*in,size_t n,const Field&field,std::vector<uin
 // with it, so they keep that distance. Vertices are grouped by owner
 // (`counts` per owner, texture field 0 of a triangle = owner), as the light
 // zones need them. False (nothing changed) when nothing moves or it won't fit.
-inline bool Drape(const Surface&s,std::vector<uint8_t>&verts,std::vector<uint8_t>&tris,std::vector<int32_t>&levels,std::vector<int>&counts,size_t limit=1990){
+inline bool DrapeWithin(double slack,const Surface&s,std::vector<uint8_t>&verts,std::vector<uint8_t>&tris,std::vector<int32_t>&levels,std::vector<int>&counts,size_t limit=1990){
  using namespace detail;const size_t nv=verts.size()/48,nt=tris.size()/76;if(levels.size()!=nv)return false;
  struct P{double w[3];};std::vector<std::vector<int>> byOwner(counts.size());
  for(size_t t=0;t<nt;t++){int32_t o;memcpy(&o,&tris[t*76+4],4);if(o<0||size_t(o)>=counts.size())return false;for(int k=0;k<3;k++)if(U16(&tris[t*76+64+k*2])>=nv)return false;byOwner[o].push_back((int)t);}
@@ -272,15 +296,23 @@ inline bool Drape(const Surface&s,std::vector<uint8_t>&verts,std::vector<uint8_t
     Piece pc;bool level=true;for(auto&p:poly){double px=X(p),pz=Z(p),w=((double(g.x[1])-g.x[0])*(pz-g.z[0])-(double(g.z[1])-g.z[0])*(px-g.x[0]))/gd,u=((double(g.x[2])-g.x[1])*(pz-g.z[1])-(double(g.z[2])-g.z[1])*(px-g.x[1]))/gd,q=1-u-w;
      double ground=u*g.y[0]+q*g.y[1]+w*g.y[2],h=p.w[0]*y[0]+p.w[1]*y[1]+p.w[2]*y[2];level=level&&std::fabs(ground-h)<0.5;pc.d.push_back(u*g.d[0]+q*g.d[1]+w*g.d[2]);}
     if(!level)continue;pc.p=poly;covered+=area;pieces.push_back(pc);}
+   // Whole when the ground under it moved evenly (within `slack`); so most shadows need no cut.
+   if(!pieces.empty()&&covered>=0.98){double c[3];for(int k=0;k<3;k++)c[k]=s.Fixed(x[k],y[k],z[k]);double off=0;for(auto&pc:pieces)for(size_t j=0;j<pc.p.size();j++)off=std::max(off,std::fabs(pc.d[j]-pc.p[j].w[0]*c[0]-pc.p[j].w[1]*c[1]-pc.p[j].w[2]*c[2]));if(off<=slack)pieces.clear();}
    if(pieces.empty()||covered<0.98){ // off the moved ground (or partly): move the corners only
     uint8_t rec[76];memcpy(rec,r,76);for(int k=0;k<3;k++){auto it=kept.find(id[k]);if(it==kept.end()){uint8_t c[48];memcpy(c,v[k],48);const double d=s.Fixed(x[k],y[k],z[k]);if(d!=0){any=true;PutF32(c+4,(float)(y[k]+d));}it=kept.emplace(id[k],(uint16_t)(ov.size()/48)).first;ov.insert(ov.end(),c,c+48);ol.push_back(levels[id[k]]);}PutU16(rec+64+k*2,it->second);}
     ot.insert(ot.end(),rec,rec+76);continue;}
-   any=true;for(auto&pc:pieces){std::vector<uint16_t> ids;std::vector<std::array<uint8_t,4>> col;for(size_t j=0;j<pc.p.size();j++){const P&p=pc.p[j];uint8_t c[48];memcpy(c,v[0],48);for(int b=0;b<48;b+=4)if(b<24||b>=32)PutF32(c+b,(float)(p.w[0]*F32(v[0]+b)+p.w[1]*F32(v[1]+b)+p.w[2]*F32(v[2]+b)));PutF32(c+4,(float)(p.w[0]*y[0]+p.w[1]*y[1]+p.w[2]*y[2]+pc.d[j]));
+   any=true;std::map<std::tuple<long,long,long>,uint16_t> cut;std::map<uint16_t,std::array<uint8_t,4>> colour;for(auto&pc:pieces){std::vector<uint16_t> ids;std::vector<std::array<uint8_t,4>> col;for(size_t j=0;j<pc.p.size();j++){const P&p=pc.p[j];
+      auto at=cut.emplace(std::make_tuple(std::lround(p.w[0]*1e5),std::lround(p.w[1]*1e5),std::lround(pc.d[j]*1e4)),0);if(!at.second){ids.push_back(at.first->second);col.push_back(colour[at.first->second]);continue;}
+      uint8_t c[48];memcpy(c,v[0],48);for(int b=0;b<48;b+=4)if(b<24||b>=32)PutF32(c+b,(float)(p.w[0]*F32(v[0]+b)+p.w[1]*F32(v[1]+b)+p.w[2]*F32(v[2]+b)));PutF32(c+4,(float)(p.w[0]*y[0]+p.w[1]*y[1]+p.w[2]*y[2]+pc.d[j]));
       auto mix=[&](double a,double b,double q){return std::max(0.0,std::min(255.0,p.w[0]*a+p.w[1]*b+p.w[2]*q));};for(int b=24;b<32;b++)c[b]=(uint8_t)std::lround(mix(v[0][b],v[1][b],v[2][b]));std::array<uint8_t,4> k4;for(int b=0;b<4;b++)k4[b]=(uint8_t)std::lround(mix(r[52+b],r[56+b],r[60+b]));
-      ids.push_back((uint16_t)(ov.size()/48));col.push_back(k4);ov.insert(ov.end(),c,c+48);ol.push_back((int32_t)std::llround(p.w[0]*levels[id[0]]+p.w[1]*levels[id[1]]+p.w[2]*levels[id[2]]));}
+      at.first->second=(uint16_t)(ov.size()/48);colour[at.first->second]=k4;ids.push_back(at.first->second);col.push_back(k4);ov.insert(ov.end(),c,c+48);ol.push_back((int32_t)std::llround(p.w[0]*levels[id[0]]+p.w[1]*levels[id[1]]+p.w[2]*levels[id[2]]));}
      for(size_t j=1;j+1<ids.size();j++){uint8_t rec[76];memcpy(rec,r,76);const size_t c[3]={0,j,j+1};for(int k=0;k<3;k++){PutU16(rec+64+k*2,ids[c[k]]);memcpy(rec+52+k*4,col[c[k]].data(),4);}ot.insert(ot.end(),rec,rec+76);}}
    if(ov.size()/48>limit)return false;}
   oc[o]=int(ov.size()/48-first);}
  if(!any||ov.size()/48>limit)return false;verts.swap(ov);tris.swap(ot);levels.swap(ol);counts.swap(oc);return true;}
+// As fine as the vertex limit of a mesh allows (the shadows lie 1 cm above the ground).
+inline bool Drape(const Surface&s,std::vector<uint8_t>&verts,std::vector<uint8_t>&tris,std::vector<int32_t>&levels,std::vector<int>&counts,size_t limit=1990){
+ for(double slack:{0.001,0.003,0.006,0.012,0.03,1.0})if(DrapeWithin(slack,s,verts,tris,levels,counts,limit))return true;
+ return false;}
 }
 #endif

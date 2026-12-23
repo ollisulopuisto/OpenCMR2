@@ -5,6 +5,7 @@
 #include "OrderedBatch.h"
 #include "CrowdMesh.h"
 #include "SceneryPack.h"
+#include "RoadCrestDraw.h"
 #include <cmath>
 #include "CrowdSelection.h"
 #include "ScenerySHA256.h"
@@ -938,6 +939,7 @@ static bool DrawTreeRow(Mesh *mesh,MeshPart *part,Texture *source){
      out.nx=nx*fit.fit.du[0]/fit.width+q.nz*fit.away[0];out.ny=q.ny;out.nz=nx*fit.fit.du[2]/fit.width+q.nz*fit.away[2];
      float nl=std::sqrt(out.nx*out.nx+out.ny*out.ny+out.nz*out.nz);if(!std::isfinite(nl)||nl<1e-6f)return false;out.nx/=nl;out.ny/=nl;out.nz/=nl;
      draw.vertices.push_back(out);draw.weights.push_back({fit.anchor+(q.x-fit.center)*fit.scale/fit.width,1-q.y*fit.scale/fit.fit.height});
+     if(const float*crest=RoadCrest_MeshOffsets(mesh)){const float cu=draw.weights.back()[0],ct=draw.weights.back()[1];draw.vertices.back().y+=(crest[ids[0]]*(1-cu)+crest[ids[1]]*cu)*(1-ct)+(crest[ids[2]]*(1-cu)+crest[ids[3]]*cu)*ct;}   // rounded crests: with the card
     }
     data.draws.push_back(std::move(draw));
    }
@@ -1018,7 +1020,11 @@ static void DrawGenericStrip(Mesh *mesh,MeshPart *part,Texture *source){
  for(auto&q:gp.quads){
   if(radius>0){const MeshVertexF&a=v[q.ids[0]],&d=v[q.ids[3]];float dx=(a.x+d.x)*.5f-eye[0],dy=(a.y+d.y)*.5f-eye[1],dz=(a.z+d.z)*.5f-eye[2];if(dx*dx+dy*dy+dz*dz>r2)continue;}
   if(stripScratch.size()+nv>65535)flush();
-  size_t base=stripScratch.size();stripScratch.resize(base+nv);StripVolume::Expand(tpl,q,v,stripScratch.data()+base);
+  size_t base=stripScratch.size();stripScratch.resize(base+nv);
+  if(const float*crest=RoadCrest_MeshOffsets(mesh)){   // rounded crests: the body moves with its card
+   MeshVertexF moved[4];StripVolume::Quad at=q;for(int k=0;k<4;k++){moved[k]=v[q.ids[k]];moved[k].y+=crest[q.ids[k]];at.ids[k]=(unsigned short)k;}
+   StripVolume::Expand(tpl,at,moved,stripScratch.data()+base);
+  }else StripVolume::Expand(tpl,q,v,stripScratch.data()+base);
   for(size_t i=0;i<ni;i++)stripIndices.push_back(WORD(base+tpl.i[i]));
   ++genericQuadsDrawn;
  }
@@ -1116,6 +1122,10 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
       }
      }
     }
+    if(const float*crest=RoadCrest_MeshOffsets(mesh)){   // rounded crests: with the wall's own card
+     float dy[4]={0,0,0,0};for(auto j:indices)dy[int(v[j].textureCoordinates[0][0])+2*int(v[j].textureCoordinates[0][1])&3]=crest[j];
+     for(auto&q:data.vertices)q.y+=dy[0]*q.bary[0]+dy[1]*q.bary[1]+(dy[2]*(1-q.u)+dy[3]*q.u)*q.bary[2];
+    }
     memcpy(data.world,W,sizeof(float)*16);
     bfound=brushParts.emplace(part,std::move(data)).first;
    }
@@ -1204,6 +1214,7 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
    }
   }
   if(data.ready&&fixedParts.empty())Sys_Log("scenery: fixed source strip relief active %s (%zu triangles in first part); visual only, not individual3Dtrees",name.c_str(),data.vertices.size()/3);
+  if(const float*crest=RoadCrest_MeshOffsets(mesh))for(auto&q:data.vertices)for(int b=0;b<4;b++)q.source.y+=q.bary[b]*crest[q.indices[b]];   // rounded crests: with the card
   found=fixedParts.emplace(part,std::move(data)).first;
  }
  auto&data=found->second;

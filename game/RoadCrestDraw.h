@@ -14,6 +14,8 @@ struct SceneNode;
 // loaded; `original` is the untouched temp.c3d). False: nothing changed.
 bool RoadCrest_Load(const unsigned char *original, size_t size, const char *stage,
                     const unsigned char *route, size_t routeSize, std::vector<unsigned char> &model);
+// The stage's temp.obj/temp.sht before they are loaded: finds the feet of cards that would hang over a dip.
+void RoadCrest_AddScenery(const unsigned char *file, size_t size);
 void RoadCrest_Clear();
 bool RoadCrest_Active();
 int RoadCrest_Fixed(int x, int y, int z);  // fixed scenery and marks on the ground
@@ -34,4 +36,7 @@ bool RoadCrest_DrapeShadow(const void *vertices, int vertexCount, const void *tr
 void RoadCrest_LoadingScenery(bool on);
 void RoadCrest_NoteMesh(const Mesh *mesh);
 void RoadCrest_ApplyMesh(const Mesh *mesh, void *vertices);
+// World units per vertex of a moved scenery mesh, null when it did not move. 3D
+// bodies built on a strip's cards use the cards' own offsets, so both stay together.
+const float *RoadCrest_MeshOffsets(const Mesh *mesh);
 #endif

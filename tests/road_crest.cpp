@@ -62,8 +62,15 @@ int main(){
   add(60.5,-3,10);add(69.5,-3,10);add(69.5,3,40);add(70.5,-3,7);add(79.5,3,7);add(70.5,3,7);for(uint32_t k=0;k<2;k++){size_t o=t.size();t.resize(o+76,0);put32(t,o+4,k);for(int c=0;c<3;c++){uint16_t id=(uint16_t)(k*3+c);memcpy(&t[o+64+c*2],&id,2);}}
   // Within one facet pair only the facet diagonal may lie under a shadow triangle; that sag is in the original too.
   auto v2=v,t2=t;auto l2=lv;auto n2=n;CHECK(RoadCrest::Drape(s,v2,t2,l2,n2)&&n2[0]+n2[1]==(int)(v2.size()/48)&&l2.size()==v2.size()/48&&t2.size()>t.size());
+  // Too many vertices for one mesh: cut more coarsely, never left behind on the old ground.
+  {auto v3=v,t3=t;auto l3=lv;auto n3=n;CHECK(RoadCrest::Drape(s,v3,t3,l3,n3,6)&&v3.size()/48<=6);double y;Height(b,69.5,3,y);CHECK(std::fabs(getf(v3,2*48+4)-y-0.01)<2e-3);}
   size_t at=0;for(size_t i=0;i<t2.size();i+=76){uint32_t owner=get32(t2,i+4);CHECK(owner>=at);at=owner;double c[3]={0,0,0};for(int k=0;k<3;k++){uint16_t id;memcpy(&id,&t2[i+64+k*2],2);CHECK((int)id>=(owner?n2[0]:0)&&(int)id<(owner?n2[0]+n2[1]:n2[0]));for(int q=0;q<3;q++)c[q]+=getf(v2,id*48+q*4)/3;CHECK(std::fabs(getf(v2,id*48+32)-getf(v2,id*48))<1e-3);}
    double g;CHECK(Height(b,c[0],c[2],g));CHECK(std::fabs(c[1]-g-0.01)<2e-3);}}
+ // A 30 m banner across the dip: its corners go down until no part of the foot
+ // hangs above the drawn ground; a panel sharing the post gets the same height.
+ {RoadCrest::Footing foot;auto at=[&](double x,double p[3]){p[0]=x;p[2]=5;Height(a,x,5,p[1]);};double p[3],q[3];at(130,p);at(160,q);foot.Edge(s,p,q);double o0=foot.Offset(s,p[0],p[1],p[2]),o1=foot.Offset(s,q[0],q[1],q[2]);
+  double worst=-1;for(int i=0;i<=60;i++){double u=i/60.0,x=130+30*u,y=p[1]*(1-u)+q[1]*u,g;Height(b,x,5,g);worst=std::max(worst,y+o0*(1-u)+o1*u-g);}CHECK(worst<0.003);
+  CHECK(foot.Lower(130,5)>0.02&&foot.Lower(130,5)==foot.Lower(160,5)&&foot.Offset(s,130,p[1]+1.5,5)==s.Fixed(130,p[1]+1.5,5)-foot.Lower(130,5)&&foot.Lower(50,5)==0);}
  // Deterministic; refusals leave the output untouched; a flat road does not move.
  {RoadCrest::Field g;std::vector<u8> again;CHECK(g.Build(in.data(),in.size(),".\\Game\\Tracks\\FRANCE\\FRA03",route,opt)&&RoadCrest::Displace(in.data(),in.size(),g,again)&&again==out);
   std::vector<u8> keep{1,2,3};RoadCrest::Field no;CHECK(!no.Build(in.data(),in.size(),"xyz01",route)&&!RoadCrest::Displace(in.data(),in.size(),no,keep)&&keep.size()==3);CHECK(!no.Build(in.data(),in.size(),"fra03",{}));

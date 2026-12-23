@@ -10,31 +10,69 @@ down as a whole, a clipped curve would show the corner again. No offset at gaps,
 ends or where two legs of the route are close. Facets are bisected (longest edge first, shared edges
 alike) until they follow the curve within 1 cm. Meshes near the 2000-vertex limit stay coarser (16 stages).
 All 94 hi stages, 377 km of route, on top of --roads round: |offset| p50 0.3, p95 2.4, p99 4.5, max
-10.0 cm; per crest/dip p50 1.3, p90 3.8, p99 8.2 cm. Pure cutting (balance 0) was p95 3.9 and p90 6.3 cm
-per crest. Slope change over 2 m p99 0.043 -> 0.022. Triangles x1.5 on top of the rounding. Extra load
-time median 0.3 s, worst 2.8 s (gre09). uk01/uk04 are only 17% covered and ken03 46%.
+10.0 cm; per crest/dip p50 1.3, p90 3.8, p99 8.1 cm. Pure cutting (balance 0) was p95 3.9 and p90 6.3 cm
+per crest. Slope change over 2 m p99 0.043 -> 0.022. Triangles x1.6 on top of the rounding. Extra load
+time worst 1.8 s. 97% of the route is covered; the low coverage of uk01/uk04 (17%), ken03, uk06 and uk08 was
+the road texture pattern (entry below). Left low: jap11 72%, uk11 77%, gre11 80%.
 Drawing (game/RoadCrestDraw.*): one sampler over the moved triangles. It fades from full at 0.25 m above
 the ground to none at 1.5 m, so take-off and landing cannot pop. Consumers:
 - Car (opponents and ghosts alike): each tyre takes the offset under it, the body the average over a car
   length; the drawn suspension takes the rest (p99 3.1 cm, bounded at 7 cm). Tyre to drawn road p99
-  0.0 mm, max 4.1 cm (without it p99 4.4, max 9.8 cm). The body only shifts, it is not pitched. Written to
+  0.0 mm, max 1.7 cm (without it p99 4.4, max 9.8 cm). The body only shifts, it is not pitched. Written to
   scene nodes only; taken off again before every simulation step.
 - Car shadow and wheel patches, tyre marks, particles, dust volume, rain splashes, knocked-over objects,
   parts that came off, camera-facing scenery, world-space strips (vertex buffer copy only), and the baked
   tree shadows (re-cut along the new facets: they sit only 1 cm above the ground).
 - Cameras that ride with the car (cockpit, bonnet, chase) take the body's averaged offset, so the car stays
   still in the frame and the cockpit stays around the eye. Trackside, drone and free cameras stay put.
-Does NOT follow: the 3D bodies packs build on strips (--generic-strips, --strip-hedge, --brush-volume and
-strip relief). They keep the original height, up to 9.6 cm off; without packs 1,354 of 26,882 strips
-move by over 2 cm. Light beams were not checked.
+- 3D bodies that packs build on strips (--generic-strips, --strip-hedge, --brush-volume, strip relief, tree
+  rows) use their card's own offsets, so body and card move together.
+- Long cards are straight between their corners while the ground curves: 1,199 strips would have hung over
+  2 cm in the air mid-card. `Footing` lowers such corners per plan position over all of temp.obj/temp.sht, so
+  panels sharing a post stay joined. Now 2 of 26,882 strips float over 2 cm (max 3.1 cm). The price: 329
+  strips stand over 5 cm deeper in the ground at some point than before (max 13.4 cm).
+- Baked shadows are cut only where the ground under them moved unevenly, and more coarsely when a zone would
+  pass the 2000-vertex limit. (The first version gave up on such zones and lost their shadows, seen in a ken03
+  capture.) With --roads round about 2-3% of the baked shadow area is under the ground, the same with crests off.
+- Light: glow sprites and the fog/beam light sources hang on the car's nodes and follow (read from the code);
+  light pools on the ground take the offset of the ground.
 Physics: tests/road_crest_parity.py drives the same scripted run with the flag off, on, and on with
---roads round: every traced car field, RNG and clock identical for 1,500 ticks on fin01, fin02, gre01,
-fra01 and swe01 (it needs game data, so it runs with OPENCMR2_BINK_TEST_DATA_DIR; run by hand here). It covers
-one car, no opponents, no damage. tests/road_crest.cpp (new) covers the geometry, tyres, take-off and shadows.
+--roads round. Every traced field of every car, damage, RNG and clock is identical over 1,500 ticks in ten
+runs: fin01, fin02, gre01, fra01, swe01 alone, the Italy, Greece and Kenya arcade races with six cars, and the
+gre11 and swe11 super specials with a CPU opponent. It needs game data (OPENCMR2_BINK_TEST_DATA_DIR), so CI
+does not run it; run by hand here. tests/road_crest.cpp covers the geometry, tyres, take-off, shadows and
+strip feet; tests/scenery_pack_runtime.cpp that hedge, relief and generic bodies move with their card.
 ctest 248/248 on macOS arm64 (1 skipped).
-VERIFIED natively: France `2:0` and Sweden `3:0` attract captures: active, no gaps, cars, shadows and
-banners sit right in the frames looked at; the crests there are mild. UNVERIFIED natively: cockpit and
-chase cameras (the demo only uses trackside), jumps, split screen, rain, packs, FPS, other countries.
+VERIFIED natively: France `2:0`, Sweden `3:0` (also with packs, --generic-strips, --brush-volume and
+--strip-hedge) and Kenya `5:2` captures. Kenya was also run in chase and cockpit view with a scratch build that
+calls View_SwitchCamera (not committed): over a dip with 4.5 cm of body offset the car stays still in the frame.
+UNVERIFIED natively: jumps, motion as opposed to stills, split screen, rain, headlights at night, FPS.
+# Round roads: hairpin outsides, and the dirt roads of five stages (23 December 2026)
+
+Two reasons corners were still sharp with --roads round, both in game/RoadRounding.h.
+1. Outside corners. What held them was not the 0.5 m / 8% width cap (4 of 5,115 corners still over 10
+degrees on the 94 hi models) but the height bound (4,114): cutting a corner stretched the verge triangle
+into the road, and beside a sloped verge that left the real ground by more than 8 cm, so the cut was
+shrunk away. Now the ground beside the road is not touched at all. The strip between the curve and the
+old outline is a "ledge": the verge's texture, running on past the old edge, on the original road surface.
+Only road faces are re-cut. One surface bound again, 4.5 cm. Then the width cap showed on long-edged
+hairpins (gre01: flats with small arcs), so for outside corners it grows with the turn, from 0.5 m / 8% at
+15 degrees to 1.0 m / 12% of the road width at 30.
+2. The road texture pattern missed the dirt roads M_Gr4/M_GrT4 (uk01, uk04: 79% of the route) and Dt_
+(uk06, uk08: 21% and 47%), and mud MR_ and tarmac T_ on ken03 (52%). They are 7-10 m wide between
+grass, with their own collision surface (19, 16, 0). The old comment called M_Gr a field; it is not.
+Those roads were never rounded. All other hi stages have at least 97% of the route on matched road.
+All 188 models at variation 60, before -> after: outline corners over 10 degrees 15,299 (of 66,216) ->
+2,914 (of 67,588, more road counted); cramped arcs on outside corners 1,048 with the old cap -> 86.
+Overshoot stays 0.000 m at variation 0, 60 and 100. Narrowing p95 0.238 -> 0.268 m, mean 0.072 -> 0.081,
+max 0.544 -> 0.940, area 1.08 -> 1.22%. Triangles x2.5 as before, load time slightly lower (mean 0.18 s).
+Thin triangles (<3 degrees) 114,599 -> about 836,000: the ledges are long and narrow; they lie flat on the
+road and share all their vertices, so no gaps. Each ledge costs two triangles, so some verge edges further
+out lose their curve (corridor rounded 318,970 of 468,340; was 339,649 of 465,598). Left sharp: mostly
+turns of 60 degrees and more (junction corners).
+Tests: tests/road_rounding.cpp was red (pattern names; 60% banks beside the road kept the corners sharp).
+ctest 247/247 on macOS arm64 (1 skipped). VERIFIED natively: France `2:0` capture (10 frames, no gaps
+or flicker seen in the stills). UNVERIFIED: hairpins and the five dirt-road stages natively.
 # Round roads: the visible road is never wider than the real one (23 December 2026)
 
 Owner rule: err towards the road looking narrower. Grip comes from the collision triangle, and the

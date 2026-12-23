@@ -4487,6 +4487,9 @@ void Graphics_DrawProjectedQuad(GlowLight *pSurface, FixVector *pPoint, FixVecto
     colour[3] = 0xff;
     for (i = 0; i < 4; i++)
         *(DWORD *)g_projectedQuad[i].colour = *(DWORD *)colour;
+    if (RoadCrest_Active())   // OpenCMR2: light pools lie on the drawn ground of rounded crests
+        for (i = 0; i < 4; i++)
+            g_projectedQuad[i].y += RoadCrest_Fixed(g_projectedQuad[i].x, g_projectedQuad[i].y, g_projectedQuad[i].z);
     Quad2D_QueueFixedTriangle(0, &g_projectedQuad[0], &g_projectedQuad[1], &g_projectedQuad[2],
                               pSurface->pTexture, 0xe);
     Quad2D_QueueFixedTriangle(0, &g_projectedQuad[0], &g_projectedQuad[2], &g_projectedQuad[3],

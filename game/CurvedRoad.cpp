@@ -63,14 +63,15 @@ void CurvedRoad_Begin(GenericFile *a,const char*stage){
    DWORD rn=0;const auto*route=(const uint8_t*)CGenericFileLoader::FindFile(a,const_cast<char*>((std::string(id?id:"")+".cat").c_str()),nullptr,&rn,0);
    std::vector<uint8_t> model=rounded?out:std::vector<uint8_t>(p,p+n);
    crested=RoadCrest_Load(p,n,stage,route,rn,model);if(crested)out.swap(model);
+   if(crested)for(const char*name:{"temp.obj","temp.sht"}){DWORD sn=0;const auto*file=(const uint8_t*)CGenericFileLoader::FindFile(a,const_cast<char*>(name),nullptr,&sn,0);RoadCrest_AddScenery(file,sn);}
   }
   if(!rounded&&!crested)return;
   auto*rp=CFileBuffer::AllocateLockedBuffer(out.size());
   if(!rp){RoadCrest_Clear();Sys_Log("roads: round: allocation failed; original render kept");return;}
   if(CGame::RegisterCallback((void*)Clear,nullptr)<0){CFileBuffer::FreeGenericFileBuffer(rp);RoadCrest_Clear();Sys_Log("roads: round: no lifecycle callback slot; original render kept");return;}
   memcpy(rp,out.data(),out.size());render=rp;contact=nullptr;selected=true;
-  if(rounded)Sys_Log("roads: round: %s VISUAL-ONLY rounded %d/%d road outline edges and %d/%d shoulder/verge edges (variation %d, %d wobbling, %d strip pairs; %d outside corners cut inward, max %.2fm; visible road inside the original; +%d vertices, %d->%d triangles, max %.2fm); ORIGINAL contact/FIN/route/physics; native appearance unverified",
-   stage,st.roundedEdges,st.outlineEdges,st.corridorRounded,st.corridorEdges,opt.variation,st.wobbleEdges,st.mergedPairs,st.cutCorners,st.maxCut,st.addedVertices,st.trianglesBefore,st.trianglesAfter,st.maxOffset);
+  if(rounded)Sys_Log("roads: round: %s VISUAL-ONLY rounded %d/%d road outline edges and %d/%d shoulder/verge edges (variation %d, %d wobbling, %d strip pairs; %d outside corners cut inward, max %.2fm, %d verge ledges on the road surface; visible road inside the original; +%d vertices, %d->%d triangles, max %.2fm); ORIGINAL contact/FIN/route/physics; native appearance unverified",
+   stage,st.roundedEdges,st.outlineEdges,st.corridorRounded,st.corridorEdges,opt.variation,st.wobbleEdges,st.mergedPairs,st.cutCorners,st.maxCut,st.ledges,st.addedVertices,st.trianglesBefore,st.trianglesAfter,st.maxOffset);
   return;
  }
  if(Sys_GetOption("video.road_crest_rounding",0))Sys_Log("roads: crests: not applied with a road pack (--roads finland1/curved); use --roads round or original roads");
