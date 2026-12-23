@@ -2,6 +2,7 @@
 #include "FloatToInt.h"
 #include <stddef.h>
 #include "Mesh.h"
+#include "RoadCrestDraw.h"
 #include "MeshVertex.h"
 #include "FileBuffer.h"
 #include "Graphics.h"
@@ -123,6 +124,7 @@ void Mesh_Rebuild(Mesh *pMesh)
     pVertices = Gfx_LockVertexBuffer(CGraphics::m_pTextureManager->pVertexBuffers[pMesh->vertexBufferIndex]);
     memcpy((char *)pVertices + pMesh->vertexOffset * 0x30, pMesh->pVertexData,
            vertexCount * 0x30);
+    RoadCrest_ApplyMesh(pMesh, (char *)pVertices + pMesh->vertexOffset * 0x30);
     Gfx_UnlockVertexBuffer(CGraphics::m_pTextureManager->pVertexBuffers[pMesh->vertexBufferIndex]);
 }
 
@@ -239,6 +241,8 @@ void Mesh_UploadVertices(Mesh *pMesh)
             pVertices = Gfx_LockVertexBuffer(CGraphics::m_pTextureManager->pVertexBuffers[i]);
             memcpy((BYTE *)pVertices + CGraphics::m_pTextureManager->vertexBufferFill[i] * 0x30, pMesh->pVertexData,
                    pMesh->field_0x10 * 0x30);
+            RoadCrest_NoteMesh(pMesh);   // OpenCMR2: rounded crests (video.road_crest_rounding), buffer copy only
+            RoadCrest_ApplyMesh(pMesh, (BYTE *)pVertices + CGraphics::m_pTextureManager->vertexBufferFill[i] * 0x30);
             Gfx_UnlockVertexBuffer(CGraphics::m_pTextureManager->pVertexBuffers[i]);
             pMesh->vertexBufferIndex = i;
             pMesh->vertexOffset = CGraphics::m_pTextureManager->vertexBufferFill[i];
@@ -258,6 +262,7 @@ void Mesh_RefreshVertices(Mesh *pMesh)
 
     pVertices = Gfx_LockVertexBuffer(CGraphics::m_pTextureManager->pVertexBuffers[pMesh->vertexBufferIndex]);
     memcpy((BYTE *)pVertices + pMesh->vertexOffset * 0x30, pMesh->pVertexData, pMesh->field_0x10 * 0x30);
+    RoadCrest_ApplyMesh(pMesh, (BYTE *)pVertices + pMesh->vertexOffset * 0x30);
     Gfx_UnlockVertexBuffer(CGraphics::m_pTextureManager->pVertexBuffers[pMesh->vertexBufferIndex]);
 }
 
@@ -276,6 +281,7 @@ void Mesh_SetColourAndRefresh(Mesh *pMesh, DWORD colour)
         p[i * 12 + 6] = colour;
     pVertices = Gfx_LockVertexBuffer(CGraphics::m_pTextureManager->pVertexBuffers[pMesh->vertexBufferIndex]);
     memcpy((BYTE *)pVertices + pMesh->vertexOffset * 0x30, pMesh->pVertexData, count * 0x30);
+    RoadCrest_ApplyMesh(pMesh, (BYTE *)pVertices + pMesh->vertexOffset * 0x30);
     Gfx_UnlockVertexBuffer(CGraphics::m_pTextureManager->pVertexBuffers[pMesh->vertexBufferIndex]);
 }
 

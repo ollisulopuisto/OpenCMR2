@@ -6,6 +6,7 @@ All notable changes to OpenCMR2 are documented here.
 
 - Cockpit cabin hull: `--cockpit-cabin-hull 1` (`video.cockpit_cabin_hull`, default 0) fills the cockpit model's open roof, pillar, rear door and floor edges, seen when the speed FOV widens or the eye moves back, with the car's own body seen from inside. Dark tinted, windows stay open, every car. Native look unverified. See docs/cockpit-cabin-hull.md.
 - Experimental Finland forest-row replacement: opt-in private five-tree trunk/crown packs for two reviewed strip sources, with exact source/geometry gates, away-from-route fitting and behavioural tests. Hand reconstruction, not automatic segmentation; native appearance, FPS and collision fit are unverified. See docs/FINLAND1-TREE-ROWS.md.
+- Rounded road crests and dips: `--road-crest-rounding 1` (`video.road_crest_rounding`, default 0, in no preset) draws the road's sharp height corners as curves, at most 10 cm off the original height. Drawing only: collision, physics, AI and replays are unchanged, and cars, tyre marks, shadows, dust and scenery are drawn to fit. 3D strip bodies from scenery packs do not follow yet. Cockpit/chase cameras and FPS not checked natively.
 ### Changed
 - **`--roads round` look change (default in `--asset-upgrades` and `--all-mods`):** the drawn road is
   never wider than the real one. The outside of bends is cut inside the original corners instead of

@@ -1,4 +1,5 @@
 #include "DustPlume.h"
+#include "RoadCrestDraw.h"
 #include "GraphicsOptions.h"
 #include "AirMote.h"
 #include "SnowGlint.h"
@@ -3979,6 +3980,7 @@ short *Car_GetOrder(void);
 
 // Interpolates, for every car and each of its four moving parts, the part's
 // matrix between its two keys and applies it to the part's node.
+SceneNode *RallyData_GetChallengeRenderState(void);
 // FUNCTION: CMR2 0x00484d30
 void StageTiming_InterpolateMovingPartMatrices(int t)
 {
@@ -4003,6 +4005,11 @@ void StageTiming_InterpolateMovingPartMatrices(int t)
                 FixMatrix_Interpolate(&pPart->drawMatrix, &pPart->prevMatrix, &pPart->matrix,
                                       t, t, t, 0);
                 FixMatrix_CopyRotation(&g_partState->drawMatrix, &g_partState->pNode->current);
+                // OpenCMR2: rounded crests; a part that came off lies on the drawn road (one on the car moves with it).
+                if (g_partState->pNode->pParent == RallyData_GetChallengeRenderState()) {
+                    FixVector &at = g_partState->pNode->current.position;
+                    at.y += RoadCrest_Loose(at.x, at.y, at.z);
+                }
             }
         }
         p--;

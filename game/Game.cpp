@@ -1,4 +1,5 @@
 #include "SceneryPack.h"
+#include "RoadCrestDraw.h"
 #include "CarBodyDirt.h"
 #include "Car.h"
 #include "BrakeGlow.h"
@@ -2603,6 +2604,7 @@ void Game_DrawStaticStageObjects(void)
                     }
                     pObject->matrix[12] = X87S_MUL(X87S_FILD(float, pObject->offsetX), CGraphics::m_oneOver65536);
                     pObject->matrix[13] = X87S_MUL(X87S_FILD(float, pObject->offsetY), CGraphics::m_oneOver65536);
+                    pObject->matrix[13] += RoadCrest_Fixed(pObject->offsetX, pObject->offsetY, pObject->offsetZ) / 65536.f;   // rounded crests, draw matrix only
                     pObject->matrix[14] = X87S_MUL(X87S_FILD(float, pObject->offsetZ), CGraphics::m_oneOver65536);
                 }
                 if ((pObject->pMesh->flags & 2) != 0) {

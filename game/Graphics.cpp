@@ -1,4 +1,5 @@
 #include "EffectAmounts.h"
+#include "RoadCrestDraw.h"
 #include "render/effect_settings.h"
 #include "France1Textures.h"
 #include "SceneryPack.h"
@@ -2613,6 +2614,7 @@ int Graphics_RenderNodeCubeMapFaces(SceneNode *pNode, int bit)
                             }
                             pObject->matrix[12] = X87S_MUL(X87S_FILD(float, pObject->offsetX), CGraphics::m_oneOver65536);
                             pObject->matrix[13] = X87S_MUL(X87S_FILD(float, pObject->offsetY), CGraphics::m_oneOver65536);
+                            pObject->matrix[13] += RoadCrest_Fixed(pObject->offsetX, pObject->offsetY, pObject->offsetZ) / 65536.f;
                             pObject->matrix[14] = X87S_MUL(X87S_FILD(float, pObject->offsetZ), CGraphics::m_oneOver65536);
                             Gfx_SetTransform(GFX_TRANSFORM_WORLD, (GfxMatrix *)pObject->matrix);
                         } else {
@@ -5679,6 +5681,7 @@ void Particle_DrawAll(SceneNode *pCamera, BYTE view)
     bool volume=Sys_GetOption("video.dust_volume",1)!=0;
     lobeCount=worldDust.Sample(lobes,32);
     for(int i=0;i<lobeCount;i++)lobes[i].colourDensity[3]*=Effect_Clamp(Sys_GetOption("video.dust_amount",100))/100.f;
+    if(RoadCrest_Active())for(int i=0;i<lobeCount;i++)lobes[i].centreRadius[1]+=RoadCrest_Loose((int)(lobes[i].centreRadius[0]*65536.f),(int)(lobes[i].centreRadius[1]*65536.f),(int)(lobes[i].centreRadius[2]*65536.f))/65536.f;
     // Particle light response (video.particle_light, ParticleLight.h): pool
     // particles and the GPU dust volume brighten inside car light beams, seen
     // from this camera. Colour only, at draw time; off leaves every byte alone.
@@ -5772,6 +5775,8 @@ void Particle_DrawAll(SceneNode *pCamera, BYTE view)
                 def.pos.x += DRAW_PARTICLE.attachmentMatrix->position.x;
                 def.pos.y += DRAW_PARTICLE.attachmentMatrix->position.y;
                 def.pos.z += DRAW_PARTICLE.attachmentMatrix->position.z;
+            } else {
+                def.pos.y += RoadCrest_Loose(def.pos.x, def.pos.y, def.pos.z);   // rounded crests; attached ones move with their node
             }
             def.flags ^= (pType->directionFlags ^ def.flags) & 2;
             def.r = DRAW_PARTICLE.colour[0];

@@ -1,4 +1,5 @@
 #include "CockpitExtension.h"
+#include "RoadCrestDraw.h"
 // Declared before RallyData.h, as in the original: in an expression that calls
 // both, MSVC calls RallyDataState first.
 short Car_GetOrderCount(void);
@@ -1278,6 +1279,12 @@ static bool DrawTrailSegment(const TrailPoint *pCur, const TrailPoint *pPrev)
     d.colour[3] = (BYTE)alpha3;
     if (pPrev->left.x == pPrev->right.x && pPrev->left.y == pPrev->right.y)
         return false;
+    if (RoadCrest_Active()) {   // OpenCMR2: marks lie on the rounded crest; the stored points stay
+        a.y += RoadCrest_Fixed(a.x, a.y, a.z);
+        b.y += RoadCrest_Fixed(b.x, b.y, b.z);
+        c.y += RoadCrest_Fixed(c.x, c.y, c.z);
+        d.y += RoadCrest_Fixed(d.x, d.y, d.z);
+    }
     switch ((g_stageSurfaceInfo[pCur->material & 0xf].flags >> 2) & 3) {
     case 1:
         pTexture = g_skidMarkTexture;
@@ -8350,9 +8357,13 @@ void StageObject_ApplyInterpolatedNodeMatrices(int param_1)
     if (g_movingObjects.count > 0) {
         p = g_movingObjects.entries;
         do {
+            // OpenCMR2: rounded crests; the simulated matrices stay, the drawn node follows the ground.
+            const int crest = RoadCrest_Loose(p->current.position.x, p->current.position.y, p->current.position.z);
             p->pObject->current = p->current;
+            p->pObject->current.position.y += crest;
             if (p->moved != 0) {
                 p->pObject->world = p->current;
+                p->pObject->world.position.y += crest;
                 p->actionState = StageObject_RunNodeActionAndSoundCallback(p->pObject, p->actionState);
                 p->moved = 0;
             }
@@ -8811,7 +8822,9 @@ void StageObject_LoadTempObjectModel(void)
     pObj = CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(), g_strTempObj, NULL, NULL, 0);
     if (pObj != NULL) {
         pFile = Race_GetLoadedStageFile();
+        RoadCrest_LoadingScenery(true);   // world-space parts near a rounded crest move with the ground
         Sector_BuildC3DModelScene(pObj, RallyData_GetChallengeRenderState(), pFile);
+        RoadCrest_LoadingScenery(false);
     }
 }
 
@@ -8825,7 +8838,9 @@ void StageObject_LoadTempShadowModel(void)
     pObj = CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(), g_strTempSht, NULL, NULL, 0);
     if (pObj != NULL) {
         pFile = Race_GetLoadedStageFile();
+        RoadCrest_LoadingScenery(true);
         Sector_BuildC3DModelScene(pObj, RallyData_GetChallengeRenderState(), pFile);
+        RoadCrest_LoadingScenery(false);
     }
 }
 
@@ -14949,6 +14964,7 @@ void StageWeather_DrawViewPrecipitation(int index, int view)
                 g_rainSplashBillboard.pos.x = offset.x + forward.x;
                 g_rainSplashBillboard.pos.y = offset.y + forward.y;
                 g_rainSplashBillboard.pos.z = offset.z + forward.z;
+                g_rainSplashBillboard.pos.y += RoadCrest_Loose(g_rainSplashBillboard.pos.x, g_rainSplashBillboard.pos.y, g_rainSplashBillboard.pos.z);
                 rainLight.Splash(&g_rainSplashBillboard.pos);
                 Billboard_Add(&g_rainSplashBillboard, g_splatTexture);
             }
@@ -14979,6 +14995,7 @@ void StageWeather_DrawViewPrecipitation(int index, int view)
                 g_rainSplashBillboard.pos.x = offset.x + forward.x;
                 g_rainSplashBillboard.pos.y = offset.y + forward.y;
                 g_rainSplashBillboard.pos.z = offset.z + forward.z;
+                g_rainSplashBillboard.pos.y += RoadCrest_Loose(g_rainSplashBillboard.pos.x, g_rainSplashBillboard.pos.y, g_rainSplashBillboard.pos.z);
                 rainLight.Splash(&g_rainSplashBillboard.pos);
                 Billboard_Add(&g_rainSplashBillboard, g_splatTexture);
             }

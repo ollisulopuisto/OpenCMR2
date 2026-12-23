@@ -22,6 +22,7 @@
 #include "Mesh.h"
 #include "main.h"
 #include "ReplayStream.h"
+#include "RoadCrestDraw.h"
 #include <string.h>
 
 Car *g_cars[40];
@@ -707,6 +708,7 @@ void Car_ApplyViewTransforms(int viewIndex)
     CarTransforms *pT;
 
     pull = 0x18000;
+    RoadCrest_RestoreCars();   // OpenCMR2: rounded crests, offsets go back on after the nodes are rewritten
     FixMatrix_GetPosition(&viewPos, &g_viewNodes[viewIndex]->current);
     i = g_carOrderCount - 1;
     if (i >= 0) {
@@ -761,6 +763,7 @@ void Car_ApplyViewTransforms(int viewIndex)
                 FixMatrix_CopyRotation(&pT->body2, &g_carBuffer[carIndex].pBodyNode->current);
             }
             g_carViewScale[carIndex][viewIndex] = scale;
+            RoadCrest_PlaceCar(i);
             pOrder--;
             n--;
         } while (n != 0);
@@ -3672,6 +3675,7 @@ void Car_ReloadModels(int first, int count, int param_3)
     int i;
     int k;
 
+    RoadCrest_RestoreCars();
     for (i = 0; i < count; i++)
         g_unk0x0053a300[i] = first + i;
     for (i = first; i < end; i++) {
@@ -3730,6 +3734,7 @@ void Car_ReloadModels(int first, int count, int param_3)
 // FUNCTION: CMR2 0x0042baf0
 void Car_UpdateAndRenderAll(void)
 {
+    RoadCrest_RestoreCars();   // OpenCMR2: the simulation never sees the draw offsets of rounded crests
     NetRace_DrainPendingMessages();
     Car_BuildViewOrder();
     Replay_AdvanceLiveRecordingStreams();
@@ -3790,6 +3795,7 @@ void Car_ResetRenderTransforms(void)
     int *pHeight;
     FixVector position;
 
+    RoadCrest_RestoreCars();
     for (i = g_carOrderCount - 1; i >= 0; i--) {
         car = g_carOrder[i];
         FixMatrix_CopyRotation(&g_carBuffer[car].pBodyNode->current, &g_carPhysicsTransforms[car].body2);
@@ -3861,6 +3867,7 @@ void Car_InterpolateRenderTransforms(void)
     int *pYZ;
     SceneNode *pNode;
 
+    RoadCrest_RestoreCars();
     n = g_carOrderCount - 1;
     if (n >= 0) {
         pOrder = &g_carOrder[n];
@@ -3986,6 +3993,8 @@ void Car_InterpolateRenderTransforms(void)
             FixMatrix_GetPosition(&position, (FixMatrix *)pTrans);
             Collision_BuildOrientedBoxWorldCorners(g_carRenderBoxCorners[car], &position,
                          (FixMatrix *)pTrans, &g_carBuffer[car].halfExtents);
+            // OpenCMR2: rounded crests (video.road_crest_rounding): scene nodes only, g_carTransforms stays as simulated.
+            RoadCrest_PlaceCar(car);
             pOrder--;
         } while (--i != 0);
     }
@@ -8667,6 +8676,10 @@ void View_BlendCameraStates(BYTE view, int t)
         }
     }
     View_ApplyReplayChase(view,matrix,f5c);
+    // OpenCMR2: rounded crests. A camera that rides with the car takes the car body's (averaged) offset, so the car
+    // stays still in the frame and the cockpit stays around the driver's eye. Trackside, drone and free cameras stay put.
+    if (RoadCrest_Active() && View_GetActiveCameraMode(view) != 7 && !View_IsDroneCamera(view) && !(view == 0 && g_freeCam.active))
+        matrix.position.y += RoadCrest_CarBody(View_GetActiveCameraFlags(view));
     node = g_viewNodes[view];
     FixMatrix_CopyRotation(&matrix, &node->current);
     while (node != NULL) {

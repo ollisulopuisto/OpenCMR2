@@ -1,4 +1,5 @@
 #include "port/sys.h"
+#include "RoadCrestDraw.h"
 #include "DustPlume.h"
 #include "SnowGlint.h"
 #include "LightField.h"
@@ -386,6 +387,8 @@ void CarEffects_InitUVs(Texture *unused1, Texture *unused2)
         pos.x += o.x;                                                 \
         pos.y += o.y;                                                 \
         pos.z += o.z;                                                 \
+    } else {                                                          \
+        pos.y += RoadCrest_Loose(pos.x, pos.y, pos.z); /* rounded crests */ \
     }
 
 // Draw callback of a spark: a streak along its velocity, facing the view.

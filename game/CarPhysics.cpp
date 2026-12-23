@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include "RoadCrestDraw.h"
 #include "FloatToInt.h"
 #include "CarPhysics.h"
 #include "Car.h"
@@ -486,6 +487,14 @@ void CarPhysics_DrawBodyWheelAndSkidShadows(Car *pCar, int view)
     *(DWORD *)clear = *(DWORD *)colour;
     clear[3] = 0;
     g_physContactView = g_carContacts[pCar->index];
+    if (RoadCrest_Active()) {   // OpenCMR2: rounded crests, on this drawing copy only
+        for (i = 0; i < g_physContactView.pointCount; i++)
+            g_physContactView.points[i].y += RoadCrest_Fixed(g_physContactView.points[i].x, g_physContactView.points[i].y, g_physContactView.points[i].z);
+        for (i = 0; i < 16; i++) {
+            FixVector *pCorner = &g_physContactView.wheelCorners[i / 4][i % 4];
+            pCorner->y += RoadCrest_Fixed(pCorner->x, pCorner->y, pCorner->z);
+        }
+    }
     CarShadow_OffsetPointsTowardsCamera(view, &g_physContactView);
     vertices[0].u = 0;
     vertices[0].v = 0;

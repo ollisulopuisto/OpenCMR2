@@ -1,4 +1,5 @@
 #include "CornerCameraRoll.h"
+#include "RoadCrestDraw.h"
 #include "CameraOperator.h"
 #include "EffectAmounts.h"
 #include "port/sys.h"
@@ -1018,6 +1019,7 @@ void Car_SyncBodySceneNodes(Car *pCar)
     FixVector v;
 
     g_pCurrentCar = pCar;
+    RoadCrest_RestoreCars();   // both nodes are rewritten below
     g_physicsPartSet = CarPart_GetSet((int)pCar->index);
     Car_StoreBodyMatrix();
     FixMatrix_GetRight(&v, g_pCurrentCar->pBodyMatrix);

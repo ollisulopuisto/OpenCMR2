@@ -1,3 +1,40 @@
+# Rounded road crests and dips, drawing only (23 December 2026)
+
+`--road-crest-rounding 1` (`video.road_crest_rounding`, default 0, in no preset). Works with
+`--roads round` or original roads, not with the road packs. Collision, route, AI and replays keep the
+original facets (owner: physics must not change).
+Field (game/RoadCrest.h): along the stage's `.cat` route the road height is smoothed per lane over
++-5 m; offset = smoothed - original, full across the road, fading out over 3 m of verge. The default is
+the balanced shape (part of the cut given back beside the crest). Cap 0.10 m: a larger crest is scaled
+down as a whole, a clipped curve would show the corner again. No offset at gaps, bridges, steps, route
+ends or where two legs of the route are close. Facets are bisected (longest edge first, shared edges
+alike) until they follow the curve within 1 cm. Meshes near the 2000-vertex limit stay coarser (16 stages).
+All 94 hi stages, 377 km of route, on top of --roads round: |offset| p50 0.3, p95 2.4, p99 4.5, max
+10.0 cm; per crest/dip p50 1.3, p90 3.8, p99 8.2 cm. Pure cutting (balance 0) was p95 3.9 and p90 6.3 cm
+per crest. Slope change over 2 m p99 0.043 -> 0.022. Triangles x1.5 on top of the rounding. Extra load
+time median 0.3 s, worst 2.8 s (gre09). uk01/uk04 are only 17% covered and ken03 46%.
+Drawing (game/RoadCrestDraw.*): one sampler over the moved triangles. It fades from full at 0.25 m above
+the ground to none at 1.5 m, so take-off and landing cannot pop. Consumers:
+- Car (opponents and ghosts alike): each tyre takes the offset under it, the body the average over a car
+  length; the drawn suspension takes the rest (p99 3.1 cm, bounded at 7 cm). Tyre to drawn road p99
+  0.0 mm, max 4.1 cm (without it p99 4.4, max 9.8 cm). The body only shifts, it is not pitched. Written to
+  scene nodes only; taken off again before every simulation step.
+- Car shadow and wheel patches, tyre marks, particles, dust volume, rain splashes, knocked-over objects,
+  parts that came off, camera-facing scenery, world-space strips (vertex buffer copy only), and the baked
+  tree shadows (re-cut along the new facets: they sit only 1 cm above the ground).
+- Cameras that ride with the car (cockpit, bonnet, chase) take the body's averaged offset, so the car stays
+  still in the frame and the cockpit stays around the eye. Trackside, drone and free cameras stay put.
+Does NOT follow: the 3D bodies packs build on strips (--generic-strips, --strip-hedge, --brush-volume and
+strip relief). They keep the original height, up to 9.6 cm off; without packs 1,354 of 26,882 strips
+move by over 2 cm. Light beams were not checked.
+Physics: tests/road_crest_parity.py drives the same scripted run with the flag off, on, and on with
+--roads round: every traced car field, RNG and clock identical for 1,500 ticks on fin01, fin02, gre01,
+fra01 and swe01 (it needs game data, so it runs with OPENCMR2_BINK_TEST_DATA_DIR; run by hand here). It covers
+one car, no opponents, no damage. tests/road_crest.cpp (new) covers the geometry, tyres, take-off and shadows.
+ctest 248/248 on macOS arm64 (1 skipped).
+VERIFIED natively: France `2:0` and Sweden `3:0` attract captures: active, no gaps, cars, shadows and
+banners sit right in the frames looked at; the crests there are mild. UNVERIFIED natively: cockpit and
+chase cameras (the demo only uses trackside), jumps, split screen, rain, packs, FPS, other countries.
 # Round roads: the visible road is never wider than the real one (23 December 2026)
 
 Owner rule: err towards the road looking narrower. Grip comes from the collision triangle, and the

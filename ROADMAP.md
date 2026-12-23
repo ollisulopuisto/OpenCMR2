@@ -98,8 +98,11 @@ Keep spectators 2D as specified below.
   road (at most 0.5 m and 8% of the road width per side, plus up to 5 cm of
   wobble at the default variation). Zero overshoot on all 188 models.
   Checked natively on France only.
-- Next: crests keep their original vertical facets, and corners at a
-  mesh's open edge cannot move.
+- Rounded crests and dips behind `--road-crest-rounding 1` (default off):
+  drawing only, at most 10 cm off the original height, with cars, marks,
+  shadows and scenery drawn to fit. Next: 3D strip bodies from packs do not
+  follow yet; cockpit/chase cameras, jumps and FPS need a native check.
+- Corners at a mesh's open edge cannot move.
 
 ## Spectators
 
