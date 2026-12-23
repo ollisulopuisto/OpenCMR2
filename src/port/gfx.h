@@ -391,6 +391,17 @@ void Gfx_GetBlendDepthState(int *out);
 void Gfx_SetRaysStatus(int reason);
 int Gfx_GetRaysStatus(void);
 DWORD Gfx_GetFrameDrawCalls(void);
+/* OpenCMR2 diagnostics: draws and triangles recorded so far in the frame being recorded. */
+DWORD Gfx_GetRecordedDrawCalls(void);
+DWORD Gfx_GetRecordedTriangles(void);
+/* OpenCMR2: while on, a 3D triangle draw whose vertices all lie outside one plane of the clip volume
+   (with a margin) is not recorded, as the GPU would clip all of it (car reflection faces). Off by default. */
+void Gfx_SetOffscreenCull(BOOL on);
+/* OpenCMR2 diagnostics: draws Gfx_SetOffscreenCull dropped since launch. */
+DWORD Gfx_GetCulledDraws(void);
+/* Gfx_DrawPrimitive, with the box of the vertices (lo x, y, z, hi x, y, z) for Gfx_SetOffscreenCull to test
+   instead of reading them: for a caller that draws the same copy several times. */
+void Gfx_DrawPrimitiveInBox(int primitive, const GfxVertex *vertices, DWORD vertexCount, const float bounds[6]);
 /* OpenCMR2 diagnostics: live texture count, retained CPU level bytes, and logical GPU color+depth size estimate (not residency). */
 void Gfx_GetTextureMemoryStats(unsigned long long *cpuBytes, unsigned long long *gpuEstimateBytes, int *textureCount);
 /* OpenCMR2 diagnostics: capacity of the frame streaming vertex/index buffers and their upload buffer (SDL_GPU; 0 elsewhere). */
@@ -436,6 +447,8 @@ void Gfx_CaptureBackdrop(void);
 void Gfx_RequestCapture(const char *path);
 /* Number of capture requests the renderer has processed (saved or failed). */
 unsigned Gfx_GetCaptureSerial(void);
+/* An attract capture is to be saved from the frame being recorded (diagnostics compare runs there). */
+BOOL Gfx_IsCapturePending(void);
 void Gfx_SetDistanceFade(float start, float end);
 
 /* ---- fixed-function state -------------------------------------------------- */

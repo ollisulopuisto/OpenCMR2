@@ -196,8 +196,13 @@ void main()
                                                   : Op(stage0.w, Arg(stage0b.x, current, texel), Arg(stage0b.y, current, texel)).a;
             current = vec4(color.rgb, alpha);
         }
-        // Stage 1.
-        if (stage1.x != TOP_DISABLE) {
+        // Stage 1. Its commonest use, the converted trees' card colour (video.tree_match_lighting:
+        // colour = current * texture factor, alpha = current's), is computed directly: the general
+        // path below gives the same values (Op's a * b, SELECTARG1) but runs its texture kind, Arg
+        // and Op switches for every fragment of every tree.
+        if (stage1 == ivec4(TOP_MODULATE, 1, 3, TOP_SELECTARG1) && stage1b.x == 1) {
+            current = vec4((current * textureFactor).rgb, current.a);
+        } else if (stage1.x != TOP_DISABLE) {
             vec4 coord = inTex1 + vec4(bumpOffset, 0.0, 0.0);
             vec4 texel = Sample(stage1b.z, stage1b.w, tex1, cube1, native1, coord);
             texel.rgb *= luminance;

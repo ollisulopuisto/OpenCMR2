@@ -33,3 +33,23 @@ adds triangles to the same shape. Smoothing/subdivision can change silhouettes
 but needs crease/UV/material/damage constraints or it rounds intentional edges
 and breaks textures. Inspect real car meshes and authored LODs first; any future
 cosmetic geometry work must leave collision and physics unchanged.
+
+## Reflection face cost (December 2026)
+
+Every frame the player's car cube map redraws six faces (encoders R3-R8 in
+`video.gpu_pass_log`, "scene target NxN"), each a 90 degree view ending at
+80 m, from every sector within 272 m. Two exact savings:
+
+- `video.reflection_cull = 1` (default): a draw whose vertices all lie outside
+  one plane of the face's clip volume (8-pixel margin) is not recorded; the GPU
+  would have clipped all of it. About 75% of the faces' draws on France 2:0.
+  0 draws everything, as before.
+- The scenery-pack relief of fixed parts (FixedStrip, Greece1 brush walls) is
+  computed once per cube render and drawn again from that copy in the other
+  five faces. With `video.gpu_pass_log = 1` one render per 600 also
+  recomputes every copy and the log counts any that differ (0 seen natively).
+
+`video.reflection_faces_per_frame = 1..6` (default 6) is a visible trade-off:
+only that many faces are redrawn per frame, in turn; the rest show an older
+frame. With `video.gpu_pass_log = 1` the log line `cube reflection (...)`
+gives the CPU time per render and the draws/triangles/culled draws per face.
