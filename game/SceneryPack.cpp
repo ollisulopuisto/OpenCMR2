@@ -313,6 +313,14 @@ static ParallelWork::Pool &treePool(){
     // video.tree_threads: 0 = automatic (cores, at most 8), 1 = no worker threads. Read once.
     static ParallelWork::Pool pool((unsigned)std::max(0,Sys_GetOption("video.tree_threads",0)));return pool;
 }
+// The vertices a stage mesh is drawn from: its slot of the shared vertex buffers (D3DTextureManager::pVertexBuffers,
+// 100), or nullptr (no buffers, range outside). Stage objects with the same card share pVertexData but each has its
+// own slot, which Scene_RelightSector writes with that object's colour, so pVertexData holds the colour of whichever
+// object was relit last (native Sweden 3:0: a9b2af there, c1c4bc and acb4b1 in two slots). Read colours here.
+static const GfxVertex *DrawnVertices(GfxVertexBuffer *const *vertexBuffers,const Mesh *mesh,int count){
+    if(!vertexBuffers||!mesh||mesh->vertexBufferIndex<0||mesh->vertexBufferIndex>=100||mesh->vertexOffset<0||count<1)return nullptr;
+    return Gfx_PeekVertexBuffer(vertexBuffers[mesh->vertexBufferIndex],(DWORD)mesh->vertexOffset,(DWORD)count);
+}
 // vertexBuffers: the stage meshes' shared vertex buffers (D3DTextureManager::pVertexBuffers, 100), or nullptr.
 static bool DrawReplacement(StageObject *object,const float *billboard,unsigned textureCount,Texture **textureBuffer,GfxVertexBuffer *const *vertexBuffers){
     if(!object||!object->pMesh||!billboard||Sys_GetOption("video.scenery_overrides",1)==0)return false;
@@ -566,12 +574,9 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
     if(asset->shade){
         light.shade=true;light.litCard=(mesh->flags&0x20)!=0;
         // Card average: the relight writes one colour per object mesh (per vertex only for flag 0x80 meshes).
-        // Read from the mesh's slot of the vertex buffer, which is what the card draws: stage objects with the
-        // same card share pVertexData but each has its own slot, so pVertexData holds the colour of whichever
-        // object was relit last (native Sweden 3:0: a9b2af there, c1c4bc and acb4b1 in two slots).
+        // Read from the mesh's slot of the vertex buffer, which is what the card draws (DrawnVertices).
         uint32_t colours[64];int n=std::min(mesh->field_0x10,64);
-        const GfxVertex *drawn=vertexBuffers&&mesh->vertexBufferIndex>=0&&mesh->vertexBufferIndex<100?
-            Gfx_PeekVertexBuffer(vertexBuffers[mesh->vertexBufferIndex],(DWORD)mesh->vertexOffset,(DWORD)n):nullptr;
+        const GfxVertex *drawn=DrawnVertices(vertexBuffers,mesh,n);
         for(int i=0;i<n;i++)colours[i]=drawn?drawn[i].diffuse:v[i].diffuseColour;
         // Divided by the tree's mean crown shade: on average the tree is as bright as the card.
         light.cardColour=SceneryTreeShade::Scale(SceneryTreeShade::Average(colours,n),1.f/asset->shadeMean);
@@ -696,11 +701,13 @@ bool SceneryPack_Draw(StageObject *object,const float *billboard){
     float height=top-bottom;if(!std::isfinite(height)||height<=0)return false;
     float phase=((unsigned)object->position.x^(unsigned)object->position.z)%6283*.001f;
 
+    // Colours from the mesh's own vertex buffer slot, as the card draws them (DrawnVertices), not pVertexData.
+    const GfxVertex *drawn=DrawnVertices(CGraphics::m_pTextureManager?CGraphics::m_pTextureManager->pVertexBuffers:nullptr,mesh,mesh->field_0x10);
     std::vector<GfxVertex> out;
     for(int i=0;i<mesh->triangleCount;i++)for(int j=0;j<3;j++){
         unsigned ix=mesh->pTriangles[i].vertexIndex[j];if(ix>=(unsigned)mesh->field_0x10)return false;
         auto &v=vertices[ix];float motion=SceneryMotion::Offset(v.y,bottom,height,animationTime,(unsigned)(phase*1000),true);
-        out.push_back({v.x+motion,v.y,v.z,v.nx,v.ny,v.nz,v.diffuseColour,v.specularColour,v.textureCoordinates[0][0],v.textureCoordinates[0][1],0,0});
+        out.push_back({v.x+motion,v.y,v.z,v.nx,v.ny,v.nz,drawn?drawn[ix].diffuse:v.diffuseColour,drawn?drawn[ix].specular:v.specularColour,v.textureCoordinates[0][0],v.textureCoordinates[0][1],0,0});
     }
     FlushTrees();State(*(const GfxMatrix*)billboard);Gfx_SetTexture(0,source->pSurface);Gfx_DrawPrimitive(GFX_TRIANGLELIST,out.data(),out.size());Gfx_PopState();
     ++treeWindDraws;
