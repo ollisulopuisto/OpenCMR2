@@ -154,6 +154,47 @@ inline bool AwayFromRoadWide(const float *qa, const float *qb, const float *norm
     return true;
 }
 
+// Every-card variant (generic strips, Finland1 strip hedges): the wide answer
+// where there is one. Otherwise a side is still safe when the wall's middle and
+// both ends, pushed the full extrusion depth that way, either never come nearer
+// any road point (side-on cards: the body runs along the road, never into it) or
+// stay at least kClearDist from every road point (cards far out in the scenery,
+// where no road is near enough for the body to matter). The side with the larger
+// smallest gain wins; a tie with no gain (side-on) takes the +normal side. A wall
+// with a road close by on both sides, or with the route in its own plane, stays flat.
+constexpr float kClearDist = 25.f;
+inline bool AwayFromRoadClear(const float *qa, const float *qb, const float *normal, const float *routeXZ, int nodes, float away[3]) {
+    if (AwayFromRoadWide(qa, qb, normal, routeXZ, nodes, away)) return true;
+    if (!routeXZ || nodes < 1 || !qa || !qb || !normal) return false;
+    float nx = normal[0], nz = normal[2], nl = std::sqrt(nx * nx + nz * nz);
+    if (!std::isfinite(nl) || nl < 0.3f) return false;
+    nx /= nl; nz /= nl;
+    const float depth = kVolumeStep * kVolumeSlices + kReliefDepth;
+    float px[3] = {(qa[0] + qb[0]) * 0.5f, qa[0], qb[0]}, pz[3] = {(qa[2] + qb[2]) * 0.5f, qa[2], qb[2]};
+    float gains[2] = {0, 0};
+    bool oks[2] = {true, true};
+    for (int side = 0; side < 2; side++) {
+        float s = side ? -1.f : 1.f, gain = 1e30f;
+        for (int k = 0; k < 3 && oks[side]; k++) {
+            float base = RouteDistance(routeXZ, nodes, px[k], pz[k]);
+            float moved = RouteDistance(routeXZ, nodes, px[k] + nx * s * depth, pz[k] + nz * s * depth);
+            if (!std::isfinite(base) || !std::isfinite(moved)) return false;
+            if (moved < base - 1e-3f && moved < kClearDist) oks[side] = false;
+            gain = std::fmin(gain, moved - base);
+        }
+        gains[side] = gain;
+    }
+    // Both sides gaining alike means the route runs in the card's own plane (a card on the
+    // centreline, or straight ahead in line with the road): no away side, stay flat.
+    if (oks[0] && oks[1] && std::fabs(gains[0] - gains[1]) < kWideMinGain && std::fmin(gains[0], gains[1]) > kWideMinGain) return false;
+    float bestSide = 0;
+    if (oks[0] && (!oks[1] || gains[0] >= gains[1] - 1e-4f)) bestSide = 1;
+    else if (oks[1]) bestSide = -1;
+    if (bestSide == 0) return false;
+    away[0] = nx * bestSide; away[1] = 0; away[2] = nz * bestSide;
+    return true;
+}
+
 struct Vertex {
     float x, y, z;          // displaced position
     float u, v;             // sheet UV

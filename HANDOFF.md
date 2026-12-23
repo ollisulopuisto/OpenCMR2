@@ -1,3 +1,30 @@
+# Generic strips: nearly every strip and hedge quad gets a body (23 December 2026)
+
+`--generic-strips 1` (default off, not in all-mods; flag unchanged) covered about half the
+strip quads. New tools/scenery-patch/strip_inventory.py mirrors the runtime rules offline over
+every stage (numbers only) and found why the rest stayed flat: (1) strip_rollout.py's stage
+pattern was `[a-z]{3}\d\d`, so uk01-uk11 had no kGenericStrips rows (only cha08 used UK cards);
+(2) fin02-10 `tresbg1*/tresfg1*` forest strips and `bsht1a-e` brush rows were not strip cutouts;
+(3) ~30% of quads are trapezoids (bottom edge follows the ground; four corners on one vertical
+plane but not an affine parallelogram), which ScenerySourceFit refused; (4) Australian hedges
+are 1.0-1.5 units tall (min was 1.5); (5) the strict 60-unit facing test left far and side-on
+cards flat. Fixes: regex `[a-z]{2,3}\d\d`, tresbg/tresfg in EXISTING_STRIP, 'fin' bsht1a-e
+in REVIEWED (215 generic rows, 91 stage rows); FitQuad takes both vertical edges, min height 0.9,
+bottom corners within 0.25 x width of the top edge's vertical plane; new
+BrushRelief::AwayFromRoadClear (strict, wide, then any side whose middle and ends never come
+nearer a road point or stay >= 25 units from all of them; a road close on both sides, or the
+route in the card's own plane (equal gain both ways), declines).
+Offline, hi archives: per country 92-100% of strip quads get a body (before 22-65%, UK 0%).
+Tests red first: strip_volume (far, side-on, trapezoid, bent, 1-unit hedge accepted; folded,
+leaning, roads on both sides refused; no body vertex nearer the road than the card),
+brush_relief (AwayFromRoadClear), stage_gates (uk01/uk11/UK07 rows), test_uprez_prepare,
+new test_strip_inventory (mirror = C++ cases). ctest 245/245 on macOS arm64.
+VERIFIED natively (Metal, attract capture, scratch user dir, `--asset-upgrades --generic-strips 1`):
+swe01 254/254 strip parts with volume, 827 quads; ken03 233/233 parts, 697 quads; both equal the
+offline mirror's counts exactly. Sweden forest looks layered, no floating layers seen in 7 shots.
+UNVERIFIED: FPS (another agent was measuring on the machine), UK/Australia/Italy/Finland 02-10/
+Greece/Japan look (no demo replay), floating layer bottoms on ground falling away behind sparse cards.
+Software contact sheets (scratch only) reviewed for uk01, aus03, fin03, gre04, ken04.
 # GPU encoder names in video.gpu_pass_log and Metal labels (23 December 2026)
 
 Goal: name every encoder Metal System Trace shows (~22 per France race frame: B0, R1-R8 small,

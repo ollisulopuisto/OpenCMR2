@@ -20,17 +20,17 @@ class Tests(unittest.TestCase):
   import re,collections
   root=Path(__file__).resolve().parents[2]
   generic=[r for r in u.INDEX if r.get('stage')=='generic']
-  self.assertEqual(len(generic),205)
+  self.assertEqual(len(generic),215)   # + Finland fin02-10 bsht1a-e hedge rows (hi and lo)
   self.assertTrue(all(r['kind']=='full-canvas-cutout'and r['repeat']==[False,False]and r['category']in('hedge-strip','multi-tree-strip')for r in generic))
   self.assertEqual(len({r['sha256']for r in generic}),len(generic))   # Japan's shared bytes recorded once
   self.assertFalse({r['sha256']for r in generic}&{r['sha256']for r in REVIEWED})
   self.assertFalse([r for r in generic if r['member'].startswith(('pal_','tre_fal','tre_stp','tre_sd','tre_3','bsh_40','shr_lf4'))])
   table=(root/'game/StripCutoutSources.inc').read_text()
   actual=re.findall(r'\{"([0-9a-f]{64})","([^"]+)","([0-9a-f]{64})"\}',table)
-  existing=[r for r in REVIEWED if r.get('kind')=='full-canvas-cutout'and re.match(r'^(tresh|tre_w2|tre_wl|bsh_st1|bsh_sh1|tre_s1_[abcz])',r['member'])]
+  existing=[r for r in REVIEWED if r.get('kind')=='full-canvas-cutout'and re.match(r'^(tresh|tresbg|tresfg|tre_w2|tre_wl|bsh_st1|bsh_sh1|tre_s1_[abcz])',r['member'])]
   self.assertEqual(actual,[(r['sha256'],r['output'],r['output_sha256'])for r in existing+generic])
   counts=collections.Counter(r['archive'][:3] for r in generic)
-  self.assertEqual(sorted(counts),['aus','gre','ita','ken','swe','ukh','ukl'])   # Japan's strips are byte-identical to UK/Greece cards
+  self.assertEqual(sorted(counts),['aus','fin','gre','ita','ken','swe','ukh','ukl'])   # Japan's strips are byte-identical to UK/Greece cards
  def test_fixed_trackside_coverage(self):
   counts={}
   for r in REVIEWED:

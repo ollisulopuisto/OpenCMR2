@@ -44,7 +44,8 @@ int main(){
  for(const char*s:{"fin1","swe99","",(const char*)nullptr}){CHECK(!StageGates::TextureStageKnown(s,true));CHECK(!StageGates::TextureSourceAccepted(s,true,"f07641014a56442aae606f6148d5f9575005e1fd460c562ef751f79db42e2aed"));}
  // Generic strip rows (StageGenericRows.inc): uprez only, nothing but kGenericStrips,
  // and only for their own recorded temp.c3d.
- for(const char*s:{"fin10","swe01","aus05","ita01","ken03","jap11","cha08","fra02","gre11"}){
+ // UK stages have a two-letter country code (uk01..uk11) and were missed by the first rollout.
+ for(const char*s:{"fin10","swe01","aus05","ita01","ken03","jap11","cha08","fra02","gre11","uk01","uk11","UK07"}){
   CHECK(StageGates::TextureStageKnown(s,true)&&!StageGates::TextureStageKnown(s,false));
   const StageGates::TextureStage*row=StageGates::FindTextureStage(s,true);CHECK(row->features==StageGates::kGenericStrips&&row->c3d[0]);
   CHECK(StageGates::StageFeatures(s,true,row->c3d[0])==StageGates::kGenericStrips);
@@ -56,7 +57,7 @@ int main(){
  CHECK(StageGates::TextureStageKnown(".\\Game\\Tracks\\SWEDEN\\SWE01",true)&&!StageGates::FindRoadStage("Game/Tracks/Finland/FIN01"));
  CHECK(!StageGates::TextureStageKnown(".\\Game\\Tracks\\SWEDEN\\",true)&&!StageGates::TextureStageKnown("SWE01\\x",true));
  int rows=0;for(auto&r:StageGates::textureStages){rows++;for(auto&o:StageGates::textureStages)CHECK(&r==&o||!StageGates::SameStage(r.stage,o.stage));}
- CHECK(rows>=80);
+ CHECK(rows>=91);   // 80 generic rows + 11 UK stages
  CHECK(!StageGates::TextureSourceAccepted("gre01",true,nullptr));
  // Per-stage feature masks (#424 table): what each recorded stage may enable.
  // No behaviour change: the masks are exactly the features that were wired to

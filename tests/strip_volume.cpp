@@ -67,14 +67,40 @@ int main() {
     const float other[] = {-50, 10, 0, 10, 50, 10};
     StripVolume::Quad q2;
     CHECK(StripVolume::FitQuad(c, ids, other, 3, q2) && q2.away[2] < -0.99f);
-    // Refusals: route too far, cropped UVs, lying flat, too short, upside down.
+    // Far out in the scenery (100 units): still extruded, away from the road.
     const float far[] = {-50, -100, 50, -100};
-    CHECK(!StripVolume::FitQuad(c, ids, far, 2, q2));
+    CHECK(StripVolume::FitQuad(c, ids, far, 2, q2) && q2.away[2] > 0.99f);
+    // Side-on card (the road runs past its end, along its normal): the body runs
+    // along the road and never comes nearer it.
+    const float past[] = {20, -60, 20, 60};
+    CHECK(StripVolume::FitQuad(c, ids, past, 2, q2) && std::fabs(q2.away[0]) < 1e-4f && std::fabs(std::fabs(q2.away[2]) - 1) < 1e-4f);
+    // Roads close on both sides: each side approaches one of them, so it stays flat.
+    const float both[] = {-50, -6, 50, -6, 50, 7, -50, 7};
+    CHECK(!StripVolume::FitQuad(c, ids, both, 4, q2));
+    // The route in the card's own plane (the card stands on the centreline): no away side.
+    const float inPlane[] = {-50, 0, 50, 0};
+    CHECK(!StripVolume::FitQuad(c, ids, inPlane, 2, q2));
+    // Trapezoid (the bottom edge follows a slope; the four corners are on one
+    // vertical plane but not an affine parallelogram): accepted, away side as the plain card.
+    MeshVertexF trap[4] = {corner(0, 4, 0, 0, 0), corner(8, 4, 0, 1, 0), corner(0, 0, 0, 0, 1), corner(8, -1.5f, 0, 1, 1)};
+    CHECK(StripVolume::FitQuad(trap, ids, route, 3, q2) && q2.away[2] > 0.99f);
+    // Bent a little in plan (bottom corners 0.6 units off the top edge's plane): accepted.
+    MeshVertexF bent[4] = {corner(0, 4, 0, 0, 0), corner(8, 4, 0, 1, 0), corner(0, 0, 0.6f, 0, 1), corner(8, 0, -0.6f, 1, 1)};
+    CHECK(StripVolume::FitQuad(bent, ids, route, 3, q2) && q2.away[2] > 0.99f);
+    // Folded (bottom corner 3 units off the plane) or with a leaning edge: refused.
+    MeshVertexF fold[4] = {corner(0, 10, 0, 0, 0), corner(8, 10, 0, 1, 0), corner(0, 0, 0, 0, 1), corner(8, 0, 3, 1, 1)};
+    CHECK(!StripVolume::FitQuad(fold, ids, route, 3, q2));
+    MeshVertexF lean[4] = {corner(0, 4, 0, 0, 0), corner(8, 4, 0, 1, 0), corner(0, 0, 0, 0, 1), corner(12, 1, 0, 1, 1)};
+    CHECK(!StripVolume::FitQuad(lean, ids, route, 3, q2));
+    // A hedge row one unit tall is extruded; half a unit is not.
+    MeshVertexF low[4] = {corner(0, 1, 0, 0, 0), corner(8, 1, 0, 1, 0), corner(0, 0, 0, 0, 1), corner(8, 0, 0, 1, 1)};
+    CHECK(StripVolume::FitQuad(low, ids, route, 3, q2) && q2.away[2] > 0.99f && std::fabs(q2.depth - StripVolume::kDepthMin) < 1e-4f);
+    // Refusals: cropped UVs, lying flat, too short, upside down.
     MeshVertexF bad[4];
     memcpy(bad, c, sizeof c); bad[1].textureCoordinates[0][0] = 0.5f; CHECK(!StripVolume::FitQuad(bad, ids, route, 3, q2));
     MeshVertexF flat[4] = {corner(0, 0, 0, 0, 0), corner(8, 0, 0, 1, 0), corner(0, 0, 4, 0, 1), corner(8, 0, 4, 1, 1)};
     CHECK(!StripVolume::FitQuad(flat, ids, route, 3, q2));
-    MeshVertexF small[4] = {corner(0, 1, 0, 0, 0), corner(8, 1, 0, 1, 0), corner(0, 0, 0, 0, 1), corner(8, 0, 0, 1, 1)};
+    MeshVertexF small[4] = {corner(0, 0.5f, 0, 0, 0), corner(8, 0.5f, 0, 1, 0), corner(0, 0, 0, 0, 1), corner(8, 0, 0, 1, 1)};
     CHECK(!StripVolume::FitQuad(small, ids, route, 3, q2));
     MeshVertexF flip[4] = {corner(0, 0, 0, 0, 0), corner(8, 0, 0, 1, 0), corner(0, 4, 0, 0, 1), corner(8, 4, 0, 1, 1)};
     CHECK(!StripVolume::FitQuad(flip, ids, route, 3, q2));
@@ -90,6 +116,20 @@ int main() {
             CHECK(o.x >= -1e-4f && o.x <= 8 + 1e-4f && o.y >= -1e-4f && o.y <= 4 + 1e-4f);
             CHECK(routeDistance(route, 3, o.x, o.z) >= 10 - 1e-3f);
             CHECK((o.diffuse >> 24) == 0xff && (o.specular >> 24) == 0x40);   // alpha and fog kept
+        }
+    }
+    // Every accepted shape: no body vertex comes nearer the road than the card.
+    struct Case { const MeshVertexF *q; const float *r; int n; };
+    const Case cases[] = {{trap, route, 3}, {bent, route, 3}, {low, route, 3}, {c, far, 2}, {c, past, 2}};
+    for (auto &k : cases) {
+        StripVolume::Quad qq;
+        CHECK(StripVolume::FitQuad(k.q, ids, k.r, k.n, qq));
+        float card = 1e30f;
+        for (int j = 0; j < 4; j++) card = std::fmin(card, routeDistance(k.r, k.n, k.q[j].x, k.q[j].z));
+        for (auto *t : {&td, &ts}) {
+            std::vector<GfxVertex> out(t->v.size());
+            StripVolume::Expand(*t, qq, k.q, out.data());
+            for (auto &o : out) CHECK(std::isfinite(o.y) && routeDistance(k.r, k.n, o.x, o.z) >= card - 1e-3f);
         }
     }
     // Wide sparse card: blades clamp at the probe depth.
