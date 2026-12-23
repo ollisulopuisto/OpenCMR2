@@ -70,10 +70,16 @@ int WindshieldGlass_DrawDirtPane(int, GfxTexture *tex) {
     return 1;
 }
 CarPartSet *StageTiming_GetCarReplayRecord(int) {return nullptr;}
+#include "touch_input_stub.cpp"   // shared: a new input function is added in one place
 void TouchOverlay_RecordFrame(int,int,bool) {}
 int WindshieldGlass_ApplyDamageState(int,int) {return 0;}
 int WindshieldGlass_DrawSidePanes(int,int,int) {return 0;}
 int WindshieldGlass_DrawCrackPane(int,int) {return 0;}
+// No wiper model here: the production code then keeps the plain picture, without swept fans.
+bool CarInterior_PoseWiper(int, int, float) {return false;}
+int WindshieldGlass_WiperPointsInGlassSpace(int, int, float *, int, float *) {return 0;}
+int StageTiming_GetClockTime(void) {return 0;}
+unsigned char CGameInfo::GetConfiguredGameMode() {return 0;}
 
 // Stubs for WindshieldDirt.cpp's game-side externs (unused by the draw path).
 StageBlock g_stageBlock;
@@ -108,7 +114,7 @@ static void putQuad()
     Gfx_UnlockVertexBuffer(vb);
 }
 
-static void drawAndRead(DWORD *pixels, bool withOverlay, bool poisoned = false)
+static void drawFrame(DWORD *pixels, bool withOverlay, bool poisoned)
 {
     Gfx_Clear(GFX_CLEAR_TARGET | GFX_CLEAR_ZBUFFER, 0xff181c20, 1.0f);
     Gfx_SetTexture(0, whiteTex);
@@ -129,6 +135,14 @@ static void drawAndRead(DWORD *pixels, bool withOverlay, bool poisoned = false)
     (void)Gfx_ReadBackBuffer(0, 0, W, H, dummy);
     Gfx_Present(0);
     require(Gfx_ReadBackBuffer(0, 0, W, H, pixels), "readback");
+}
+// What a player sees once the picture has settled: the dirt is repainted at most every fourth frame.
+static void drawAndRead(DWORD *pixels, bool withOverlay, bool poisoned = false)
+{
+    for (int frame = 0; frame < 5; frame++) {
+        putQuad();
+        drawFrame(pixels, withOverlay, poisoned);
+    }
 }
 
 // Pixel of a glass-local uv on the stand-in glass (the trapezoid's bounding box).

@@ -10,9 +10,10 @@ in-race strings are lowercase. That is what removed the H and O from the
 port's old "Human operator: On" label. The font loader, the glyph table and
 the distance-field path were not at fault.
 
-Reads only the char-map presence table of the user's own install (pass the
-folder in OPENCMR2_DATA or CMR2_DATA). Without data the test is skipped
-(exit 77). No game data is stored in the repository.
+The labels are always checked against DRAWABLE, the ASCII characters all four
+original archives map. With an owned install in OPENCMR2_DATA or CMR2_DATA the
+archives' own presence tables are read too, which also proves DRAWABLE. No game
+data is stored in the repository.
 """
 import gzip
 import os
@@ -21,16 +22,13 @@ import re
 import struct
 import sys
 
-SKIP = 77
+# Checked against com640, com640C, com1024 and com1024C (24 December 2026).
+DRAWABLE = set("'+-./0123456789:=abcdefghijklmnopqrstuvwxyz")
 root = pathlib.Path(__file__).resolve().parents[1]
 data = os.environ.get('OPENCMR2_DATA') or os.environ.get('CMR2_DATA')
-if not data:
-    print('SKIP: set OPENCMR2_DATA to an owned game folder')
-    sys.exit(SKIP)
-archives = sorted(p for p in pathlib.Path(data).glob('Game/Bigfiles/com*.bfl') if p.name != 'common.bfl')
-if not archives:
-    print(f'SKIP: no Game/Bigfiles/com640/com1024 archives under {data}')
-    sys.exit(SKIP)
+archives = sorted(p for p in pathlib.Path(data).glob('Game/Bigfiles/com*.bfl') if p.name != 'common.bfl') if data else []
+if data and not archives:
+    raise SystemExit(f'FAIL: no Game/Bigfiles/com640/com1024 archives under {data}')
 
 
 def char_map(path, font):
@@ -60,10 +58,21 @@ gameinfo = (root / 'game/GameInfo.cpp').read_text()
 labels += re.findall(r'Menu_AddItemType\d\(&g_menu0x0052a870,\s*\(char \*\)"([^"]*)"', gameinfo)
 
 failures = 0
+if len(labels) < 3:   # the two operator labels and at least one menu row
+    raise SystemExit(f'FAIL: only {len(labels)} in-race labels found; the source moved')
+for text in labels:
+    missing = sorted(set(text) - DRAWABLE - {' '})
+    if missing:
+        print(f'FAIL: "{text}" loses {missing}')
+        failures += 1
 for archive in archives:
     mapped = char_map(archive, 'hel_20pt.pcf')
     upper = [chr(c) for c in range(ord('A'), ord('Z') + 1) if c in mapped]
     print(f'{archive.name}: hel_20pt maps {len(mapped)} codes, uppercase: {"".join(upper) or "none"}')
+    wrong = sorted(ch for ch in DRAWABLE if ord(ch) not in mapped)
+    if wrong:
+        print(f'FAIL: DRAWABLE lists {wrong}, which {archive.name} does not map')
+        failures += 1
     for text in labels:
         missing = sorted({ch for ch in text if ch != ' ' and ord(ch) not in mapped})
         if missing:
@@ -71,4 +80,4 @@ for archive in archives:
             failures += 1
 if failures:
     sys.exit(1)
-print(f'PASS: {len(labels)} in-race labels fully drawable in {len(archives)} archives')
+print(f'PASS: {len(labels)} in-race labels drawable; {len(archives)} archives read')
