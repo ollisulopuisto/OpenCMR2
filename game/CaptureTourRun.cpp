@@ -12,6 +12,7 @@
 #include "port/sys.h"
 #pragma push_macro("rand")
 #undef rand
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>

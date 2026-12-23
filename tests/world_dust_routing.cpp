@@ -2,6 +2,7 @@
 #include "DustPlume.h"
 #include "Graphics.h"
 #include "Texture.h"
+#include <cmath>
 #include <cstring>
 #include "port/gfx.h"
 #include <cstdio>

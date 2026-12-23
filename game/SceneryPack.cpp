@@ -143,6 +143,12 @@ bool Read(const std::string &path,std::string &out) {
     DWORD n=Sys_GetFileSize(f);if(n>16*1024*1024){Sys_CloseFile(f);return false;}
     out.resize(n);bool ok=Sys_ReadFile(f,out.data(),n)==n;Sys_CloseFile(f);return ok;
 }
+// The pack tools write text with the system's own line ends: \r\n on Windows. A left-over \r made every source hash one
+// character too long there, so no pack entry was accepted and the scenery stayed flat.
+bool ReadText(const std::string &path,std::string &out) {
+    if(!Read(path,out))return false;
+    out.erase(std::remove(out.begin(),out.end(),'\r'),out.end());return true;
+}
 std::string Dir(const std::string &s){auto at=s.find_last_of('/');return at==s.npos?"":s.substr(0,at+1);}
 PackTexture *Load(const std::string &relative,bool tree=false){
     const std::string cacheKey=(tree?"tree:":"atlas:")+relative;
@@ -172,7 +178,7 @@ PackTexture *Load(const std::string &relative,bool tree=false){
 void Init(){
     if(loaded)return;loaded=true;atlasRouted=atlasDeclined=0;
     root=Sys_GetOptionText("video.scenery_pack","scenery-pack");if(!root.empty()&&root.back()!='/')root+='/';
-    std::string text;if(!Read(root+"manifest.tsv",text))return;
+    std::string text;if(!ReadText(root+"manifest.tsv",text))return;
     std::istringstream in(text);std::string line;
     while(std::getline(in,line)) { SceneryFormat::Entry e;if(ParseEntry(line,e)){
         // A multi-tree card has one tree-atlas row per tree; any other repeat of a card is a duplicate.
@@ -180,7 +186,7 @@ void Init(){
         if(duplicate){Sys_Log("scenery pack: duplicate mapping rejected %s/%s",e.archive.c_str(),e.source.c_str());assets.clear();return;}
         if(assets.size()>=2048)return;Asset a;a.entry=e;assets.push_back(std::move(a));
     }}
-    if(Read(root+"source-identities.tsv",text)) {
+    if(ReadText(root+"source-identities.tsv",text)) {
         identityContract=true;
         std::istringstream rows(text);
         while(std::getline(rows,line)) {auto p=Split(line,'\t');
@@ -189,7 +195,7 @@ void Init(){
             auto slash=p[0].find('/');identities.push_back({p[0].substr(0,slash),Stem(p[0].substr(slash+1)),p[2]});
         }
     }
-    if(Read(root+"tree-wind-identities.tsv",text)){
+    if(ReadText(root+"tree-wind-identities.tsv",text)){
         std::istringstream rows(text);while(std::getline(rows,line)){auto p=Split(line,'\t');
             if(p.size()!=3||p[2].size()!=64||p[2].find_first_not_of("0123456789abcdef")!=p[2].npos)continue;
             auto slash=p[0].find('/');if(slash!=p[0].npos)windIdentities[Stem(p[0].substr(slash+1))].insert(p[2]);
@@ -229,7 +235,7 @@ bool Prepare(Asset &a){
             if(t->width!=w||t->height!=h)return Reject(a,"spectator raised frame dimensions disagree");a.raised=t;}
         return a.ready=!a.frames.empty();
     }
-    std::string text;if(!Read(root+a.entry.asset,text))return Reject(a,"tree OBJ missing or unreadable");
+    std::string text;if(!ReadText(root+a.entry.asset,text))return Reject(a,"tree OBJ missing or unreadable");
     // Legacy cylindrical/repeat assets are deliberately rejected: they must
     // be regenerated with the source-canvas contract, not silently distorted.
     { std::istringstream header(text);std::string hash,version;
@@ -238,7 +244,7 @@ bool Prepare(Asset &a){
     std::vector<Group> groups;if(!ParseOBJ(text,groups))return Reject(a,"tree OBJ geometry invalid");
     std::istringstream obj(text);std::string line,tag,mtl;
     while(std::getline(obj,line)){std::istringstream in(line);in>>tag;if(tag=="mtllib")in>>mtl;}
-    if(!SafePath(mtl)||!Read(root+Dir(a.entry.asset)+mtl,text))return Reject(a,"tree material missing, unreadable or unsafe path");
+    if(!SafePath(mtl)||!ReadText(root+Dir(a.entry.asset)+mtl,text))return Reject(a,"tree material missing, unreadable or unsafe path");
     std::map<std::string,std::string> maps;std::string material;
     std::istringstream input(text);
     while(std::getline(input,line)){std::istringstream in(line);in>>tag;
@@ -290,7 +296,7 @@ void SceneryPack_LogStatus(){
         Sys_Log("options: scenery=original (invalid relative pack root)");return;
     }
     std::string text;
-    if(!Read(folder+"/manifest.tsv",text)){
+    if(!ReadText(folder+"/manifest.tsv",text)){
         Sys_Log("options: scenery=original (manifest missing/unreadable)");return;
     }
     std::istringstream input(text);std::string line;unsigned count=0;

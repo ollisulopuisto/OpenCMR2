@@ -3,6 +3,9 @@
 // neither in the ini nor on the command line. Explicit flags and saved settings always win.
 // Only keys whose tuned value differs from the old built-in default are listed.
 #include <cstring>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 struct TunedDefault { const char *key; int value; };
 static const TunedDefault kTunedDefaults[] = {
     {"video.speed_fov", 100}, {"video.dof_blur", 100}, {"video.dof_blur_max_px", 16},
@@ -16,8 +19,23 @@ static const TunedDefault kTunedDefaults[] = {
     {"video.camera_roll", 100}, {"video.drone_distance", 150}, {"video.drone_height", 60},
     {"video.drone_lateral", 70}, {"video.drone_spring", 150}, {"video.drone_speed_drop", 150},
 };
-inline int TunedDefault_Or(const char *key, int fallback)
+// Visual upgrades that are on by default on macOS and Windows (owner, 23 Dec 2026). iPhone/iPad and Android stay
+// off until those builds are known to work and their frame rate has been seen; Linux has not been looked at either.
+// Drawing only, each still has its own option. generic_strips also needs the prepared textures (--textures uprez).
+static const TunedDefault kDesktopDefaults[] = {
+    {"video.road_crest_rounding", 1}, {"video.cockpit_cabin_hull", 1}, {"video.cockpit_full_interior", 1},
+    {"video.generic_strips", 1}, {"video.spectator_react", 1}, {"video.particle_light", 1},
+};
+#if defined(_WIN32) || (defined(__APPLE__) && !(defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE))
+constexpr bool kDesktopLook = true;
+#else
+constexpr bool kDesktopLook = false;
+#endif
+inline int TunedDefault_Or(const char *key, int fallback, bool desktop = kDesktopLook)
 {
+    if (desktop)
+        for (const TunedDefault &d : kDesktopDefaults)
+            if (std::strcmp(d.key, key) == 0) return d.value;
     for (const TunedDefault &d : kTunedDefaults)
         if (std::strcmp(d.key, key) == 0) return d.value;
     return fallback;

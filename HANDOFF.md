@@ -1,3 +1,13 @@
+# Desktop look on by default on macOS and Windows (23 December 2026)
+
+Owner decision: the visual upgrades already used in the owner's own launch line are defaults on macOS and
+Windows: road_crest_rounding, cockpit_cabin_hull, cockpit_full_interior, generic_strips, spectator_react,
+particle_light. Table kDesktopDefaults in src/platform/tuned_defaults.h; the ini and the command line win.
+iPhone/iPad and Android: off for now, wanted on once working builds exist and their frame rate has been seen
+(flip kDesktopLook). Linux: off, not looked at. Drawing only; the parity proof is tests/road_crest_parity.py,
+which now asks for crests off explicitly, as does stage_lighting.py. --roads round is NOT part of this: it stays
+in the --all-mods and --asset-upgrades sets, so a plain Windows start has rounded crests but original corners, and
+no 3D strips without prepared textures. Not run on Windows.
 # Cockpit view costs about a third less GPU time (23 December 2026)
 
 Same picture, no new options. What changed and what one frame of it costs (M2, 2214x1440, real cockpit frames, offline Metal timing):
