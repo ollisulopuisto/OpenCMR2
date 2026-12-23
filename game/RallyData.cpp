@@ -6196,6 +6196,8 @@ void View_SwitchCamera(BYTE view, int type, int param, BYTE target, int blend);
 int View_FindFreeModeSlot(unsigned char view);
 ReplayStream *Race_GetPlayerRecordPointer(int index);
 static ReplayControls g_replayControls;
+static ReplayPacketClock g_replayPacketClock;
+void ReplayControls_ResetPacketClock() { g_replayPacketClock.Reset(); }
 static TuningEdges g_replayEdges;
 bool ReplayControls_Active(void) { return Race_GetPlayerRecordField4(0) != 0; }
 BYTE InRaceMenu_IsOpening(void);
@@ -6267,17 +6269,15 @@ void ReplayControls_Draw(void)
     clock[0] = 0;
     ReplayStream *stream = Race_GetPlayerRecordPointer(0);
     if (stream != NULL && stream->type == 0 && stream->pFrames != NULL && stream->pLaneSamples != NULL && stream->lane >= 0 && stream->lane < stream->laneCount) {
-        // Elapsed and total from the recorded control packets (steps), not the stage clock, so both use one unit. Total is cached per lane.
-        static ReplayStream *cachedStream = NULL; static int cachedLane = -1, cachedPackets = -1; static long cachedTotal = 0;
+        // Both times use recorded input steps, not the stage clock.
         const unsigned char *packets = (const unsigned char *)stream->pFrames + stream->samplesPerLane * stream->lane * 4;
         int count = stream->pLaneSamples[stream->lane];
-        if (cachedStream != stream || cachedLane != stream->lane || cachedPackets != count) { cachedStream = stream; cachedLane = stream->lane; cachedPackets = count; cachedTotal = ReplayStepsTotal(packets, count); }
-        int frame = stream->frame < 0 ? 0 : stream->frame > count ? count : stream->frame;
         float rate = Car_Get(0)->simulationRateHz;
         if (rate > 1.0f && count > 0) {
+            const auto steps = g_replayPacketClock.Read(packets, count, stream->frame, stream->field_0x21);
             char a[16], b[16];
-            ReplayClock_FormatCentiseconds((int)(ReplayStepsBefore(packets, frame, stream->field_0x21) * 100.0f / rate), a, sizeof a);
-            ReplayClock_FormatCentiseconds((int)(cachedTotal * 100.0f / rate), b, sizeof b);
+            ReplayClock_FormatCentiseconds((int)(steps.elapsed * 100.0f / rate), a, sizeof a);
+            ReplayClock_FormatCentiseconds((int)(steps.total * 100.0f / rate), b, sizeof b);
             snprintf(clock, sizeof clock, "%s / %s", a, b);
         }
     }
