@@ -80,6 +80,42 @@ int main() {
         }
         CHECK(i == 2 || before > 0.3f);   // the plain box floated here
     }
+    // Ragged foliage only past ends where nothing goes on, on the ground, and never nearer a close road.
+    {
+        CHECK(b0.fringe[0][0] > 0.4f && b0.fringe[0][0] <= StripVolume::kFringeMax && b0.fringe[0][1] > 0.4f && b0.fringe[1][0] == 0 && b0.fringe[1][1] == 0);
+        CHECK(b1.fringe[0][0] == 0 && b1.fringe[1][0] == 0 && b2.fringe[0][0] == 0 && b2.fringe[1][0] > 0);
+        CHECK(b3.fringe[0][0] > 0 && b2.fringeDrop[1][0] > 0.05f);
+        // A row that bends away is an outline too, seen along the road: one piece at that post, by one of the
+        // two cards, out of the bend and never close to the road. A straight post gets none.
+        const std::vector<float> wide = {-60, -20, 0, -20, 60, -20}; Site w; CHECK(w.Load(road.data(), road.size(), sht.data(), sht.size(), none));
+        StripVolume::Body w0, w1, w2; w.Join(wide.data(), 3);
+        CHECK(w.Shape(card, 0.9f, true, wide.data(), 3, w0) && w.Shape(card + 4, 0.9f, true, wide.data(), 3, w1) && w.Shape(card + 8, 0.9f, true, wide.data(), 3, w2));
+        CHECK(!w1.open[1] && w1.fringe[1][0] > 0.4f && w1.fringe[1][1] == 0 && w2.fringe[0][0] == 0 && w0.fringe[1][0] == 0 && w1.fringe[0][0] == 0);
+        CHECK(w1.fringeDir[1][0][1] < -0.7f && w1.fringeDir[1][0][0] > 0.2f);
+        // An upper row whose own cards hang over the ground: the piece hangs with them, not left out as at a cliff.
+        Cards up; up.add(-10, 0, 0, 0, 7, 7, 5); up.add(0, 0, 7, 7, 7, 7, 5); const auto tier = model(up.v, up.ix, up.tex, 0x9f4, {"tre_a.dds"}); StripVolume::Body u0;
+        const auto plain = model({mv(-90, 0, -90), mv(90, 0, -90), mv(-90, 0, 90), mv(90, 0, 90)}, {0, 1, 2, 1, 3, 2}, {0, 0}, 0x9f4, {"grass.dds"});
+        CHECK(w.Load(plain.data(), plain.size(), tier.data(), tier.size(), none)); w.Join(wide.data(), 3);
+        CHECK(w.Shape(up.v.data(), 0.9f, true, wide.data(), 3, u0) && u0.fringe[1][0] > 0.4f && u0.fringeDrop[1][0] < 0.1f);
+        // A row that bends towards its road and is seen from behind, from another leg of it: at the back layer's corner.
+        Cards hollow; hollow.add(-10, 0, 0, 0, 0, 0, 5); hollow.add(0, 0, 8, -6, 0, 0, 5); const auto rear = model(hollow.v, hollow.ix, hollow.tex, 0x9f4, {"tre_a.dds"});
+        const std::vector<float> legs = {-60, -30, 60, -30, 120, 0, 120, 40, 40, 60, -60, 60}; Site h; CHECK(h.Load(road.data(), road.size(), rear.data(), rear.size(), none)); h.Join(legs.data(), 6);
+        StripVolume::Body h0; CHECK(h.Shape(hollow.v.data(), 0.9f, true, legs.data(), 6, h0) && !h0.open[1]);
+        CHECK(h0.fringe[1][0] == 0 && h0.fringe[1][1] > 0.4f && h0.fringeDir[1][1][1] > 0.7f);
+        // The road bends round and passes just beyond the free end: the piece is left out there, not at the other end.
+        const std::vector<float> bend = {-60, -10, 0, -10, 34, -10, 34, 60};
+        Cards one; one.add(20, 0, 30, 0, 0, 0, 5); const auto file = model(one.v, one.ix, one.tex, 0x9f4, {"tre_a.dds"});
+        Site e; CHECK(e.Load(road.data(), road.size(), file.data(), file.size(), none)); e.Join(bend.data(), 4); StripVolume::Body f;
+        CHECK(e.Shape(one.v.data(), 0.9f, true, bend.data(), 4, f) && f.open[1] && f.fringe[1][0] == 0 && f.fringe[0][0] > 0);
+        StripVolume::Quad q; CHECK(StripVolume::FitQuad(one.v.data(), ids, bend.data(), 4, q)); q.body = f;
+        GfxVertex out[StripVolume::kFringeMost]; StripVolume::ExpandFringe(t, q, one.v.data(), out);
+        for (size_t k = 0; k < StripVolume::FringeCount(t, q); k++) CHECK(distance(bend, out[k].x, out[k].z) >= 4 - 1e-3f);
+        // Two rows with their bodies on opposite sides meet at a post: both open, nothing pokes through the other card.
+        const std::vector<float> weave = {-60, -10, -1, -10, 1, 10, 60, 10};
+        Cards two; two.add(-20, 0, 0, 0, 0, 0, 5); two.add(0, 0, 20, 0, 0, 0, 5); const auto pair = model(two.v, two.ix, two.tex, 0x9f4, {"tre_a.dds"});
+        CHECK(e.Load(road.data(), road.size(), pair.data(), pair.size(), none)); e.Join(weave.data(), 4); StripVolume::Body l;
+        CHECK(e.Shape(two.v.data(), 0.9f, true, weave.data(), 4, l) && l.open[1] && l.fringe[1][0] == 0 && l.fringe[1][1] == 0);
+    }
     // A cliff right behind: the body gets thinner instead of growing legs, and what is left is bounded.
     {
         std::vector<MeshVertexF> cl = {mv(-60, 0, -20), mv(60, 0, -20), mv(-60, 0, .4f), mv(60, 0, .4f), mv(-60, -30, 3), mv(60, -30, 3)};
