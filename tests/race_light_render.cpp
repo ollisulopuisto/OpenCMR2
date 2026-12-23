@@ -358,12 +358,10 @@ int main(int argc, char **argv)
     if (int code = OpenRenderer(argc, argv, "race light")) return code;
     MakeLeavesAndStage();
     const bool gpu = !strcmp(renderer, "sdl_gpu");
-    if (gpu) {   // OpenGL draws no shadow at all: its light looks the wrong way (gfx_gl.cpp, BuildLightMatrices). See HANDOFF.
-        ShadowCase("a slab", SLAB, true, kX1);
-        ShadowCase("stage geometry", SLAB_IN_A_BUFFER, true, kX1);
-        ShadowCase("leaves with holes", LEAVES, true, (kX0 + kX1) / 2);
-        ShadowCase("a pane of glass", GLASS, false, kX1);
-    }
+    ShadowCase("a slab", SLAB, true, kX1);
+    ShadowCase("stage geometry", SLAB_IN_A_BUFFER, true, kX1);
+    ShadowCase("leaves with holes", LEAVES, true, (kX0 + kX1) / 2);
+    ShadowCase("a pane of glass", GLASS, false, kX1);
     SunEffects();
     Bloom();
     Grades();

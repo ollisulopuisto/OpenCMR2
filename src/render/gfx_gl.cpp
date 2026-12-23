@@ -533,12 +533,12 @@ struct Executor : GfxExecutor {
         sx /= sl; sy /= sl; sz /= sl;
         float u2x = sy * fz - sz * fy, u2y = sz * fx - sx * fz, u2z = sx * fy - sy * fx;
         memset(&lightView, 0, sizeof(lightView));
-        lightView._11 = sx; lightView._12 = u2x; lightView._13 = -fx; lightView._14 = 0.0f;
-        lightView._21 = sy; lightView._22 = u2y; lightView._23 = -fy; lightView._24 = 0.0f;
-        lightView._31 = sz; lightView._32 = u2z; lightView._33 = -fz; lightView._34 = 0.0f;
+        lightView._11 = sx; lightView._12 = u2x; lightView._13 = fx; lightView._14 = 0.0f;
+        lightView._21 = sy; lightView._22 = u2y; lightView._23 = fy; lightView._24 = 0.0f;
+        lightView._31 = sz; lightView._32 = u2z; lightView._33 = fz; lightView._34 = 0.0f;
         lightView._41 = -sx * ex - sy * ey - sz * ez;
         lightView._42 = -u2x * ex - u2y * ey - u2z * ez;
-        lightView._43 = fx * ex + fy * ey + fz * ez;
+        lightView._43 = -fx * ex - fy * ey - fz * ez;
         lightView._44 = 1.0f;
         float l = -150.0f, r = 150.0f, b = -150.0f, t = 150.0f, n = 1.0f, f = 500.0f;
         memset(&lightProj, 0, sizeof(lightProj));

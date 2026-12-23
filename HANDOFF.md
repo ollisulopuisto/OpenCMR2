@@ -2,7 +2,7 @@
 
 Made-up scenes, no game data; each check was seen failing with the game code broken on purpose.
 - race_light_render (ctest race_light_sdl_gpu, race_light_opengl): pixels of the real renderers. Shadows where the sun geometry says
-  (slab, stage vertex buffer, leaves with holes, none from glass; SDL_GPU only), god rays, sun glare, bloom, vapour trails (SDL_GPU only),
+  (slab, stage vertex buffer, leaves with holes, none from glass), god rays, sun glare, bloom, vapour trails (SDL_GPU only),
   the grade recorded with its frame, the contrast curve, and bloom + dark corners + streak + grade together. race_frame_harness.h is the
   shared window and readback: use it for further pixel tests.
 - particle_draw: lamps on dust, spray, chips, dust volume, rain and snow up to the drawn vertices; wheel specks along their motion.
@@ -14,10 +14,11 @@ Made-up scenes, no game data; each check was seen failing with the game code bro
 - race_grade: day, evening, rain and snow reach the race's world; the menus get theirs back after each view.
 - snow_material_scene, replay_export_hooks (real mixer on SDL's dummy device, race clock, frame and menu hooks, exit codes).
 - capture_executor.h also keeps 2D vertices, what was drawn after the world, world markers and dust lobes. test_mesh.h: made-up meshes.
+FOUND AND FIXED (own commit, look change on OpenGL only): OpenGL drew no shadows although it made the shadow map. gfx_gl.cpp
+BuildLightMatrices had the light's forward axis negated, SDL_GPU's copy not, so every depth was negative and fixed.frag took each point
+as lit. Not seen in a real stage yet.
 FOUND, NOT CHANGED:
-- OpenGL draws no shadows at all: gfx_gl.cpp BuildLightMatrices negates the light's forward axis (SDL_GPU's copy does not), so every depth
-  is negative and fixed.frag takes the point as unshadowed. The look of the OpenGL renderer would change, so this is for the owner.
-- SDL_GPU: flat lit ground shadows itself in faint grains (up to a third of a full shadow) with the bias (5) and softness (25) the game sets.
+- Both renderers: flat lit ground shadows itself in faint grains (up to a third of a full shadow) with the bias (5) and softness (25) the game sets.
 - With video.windshield_crack_overlay 0, a cockpit without interior glass (the Subaru) loses windscreen dirt and wiping too, not only the
   cracks: WindshieldGlass_SetupCar marks the car unresolved.
 STILL TEXT ONLY: rain lit by lamps in the renderers' own overlay, the SDL_GPU pass/attachment audit (renderpass_wiring), the draw order of
