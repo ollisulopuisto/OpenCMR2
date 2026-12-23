@@ -13,6 +13,7 @@
 //
 // Pure byte-buffer/geometry code, no game state: tests and the offline probe
 // run exactly the code the game runs.
+#include <cmath>
 #include "RoadRounding.h"
 
 namespace RoadCrest {

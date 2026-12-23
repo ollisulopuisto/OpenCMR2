@@ -196,3 +196,24 @@ independent of output row. Compute them once per glyph while keeping the
 original zero padding and summation order. Synthetic 64-glyph atlas builds
 at 2x, 3x and 4x dropped about 35-37% in median time, with identical BGRA
 output. This measures uncached bitmap font construction, not frame rate.
+
+## 2026-12-23 - Reuse the replay HUD's packet prefix
+
+The type-0 replay HUD used to count every packet before the current frame
+on every draw. Keep one lane's running prefix and count only newly passed
+packets. Rewinds recompute the prefix, lane changes rebuild the total, and
+starting player 0 playback clears the cursor even when storage is reused.
+On Linux (GCC 11.4, `-O3`, AMD EPYC 9655), the median packet-to-clock work
+across a synthetic 10,000-packet playback with 29,141 HUD samples fell
+from 33.91 ms to 0.074 ms over ten paired runs. Clock values matched. This
+is the packet-counting cost, not replay simulation time or game FPS.
+
+## 2026-12-23 - Build the windscreen dirt ridge in two axis passes
+
+Find each row's nearest swept texel first. For each pixel, compare only
+those horizontal distances from rows within seven texels. The radius,
+128 threshold, and opacity math are unchanged. On a synthetic 384×256
+two-wiper mask, median ridge generation took 5.14 to 0.53 ms; the two
+sweeps, softening and ridge together took 27.90 to 23.42 ms (12 paired
+runs, Linux x86-64, GCC 11.4). The ridge and full BGRA dirt texture matched
+byte for byte. This helps initial cockpit dirt setup; it is not an FPS result.

@@ -1,3 +1,6 @@
+# Release-type builds define NDEBUG, which turns every assert() into nothing: a test built that way cannot fail.
+add_compile_options(-UNDEBUG)
+
 # These isolation tests interpose platform symbols - GNU ELF --wrap or
 # multiple-definition override - and use Itanium C++ symbol names.
 # Compiler brand is not the capability: Windows Clang uses COFF/lld-link and
@@ -357,6 +360,8 @@ if(OPENCMR2_SHADER_PIXEL_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/shadow_shader.py)
     add_test(NAME spatial_aa_pixels COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/spatial_aa_shader.py)
+    add_test(NAME fullscreen_uv_pixels COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/fullscreen_uv_shader.py)
 endif()
 
 # Optional diagnostic only. OBJCXX is enabled in the top-level directory.
@@ -767,7 +772,7 @@ if(Python3_Interpreter_FOUND)
  add_test(NAME stage1_factor_fast_path COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/stage1_factor_fast_path.py WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 endif()
 if(Python3_Interpreter_FOUND)
- add_test(NAME france1_prepare_recipe COMMAND ${Python3_EXECUTABLE} -m unittest test_france1_prepare test_uprez_prepare test_integer_filter test_road_periodic test_strip_sources test_export_tree_inventory test_export_brush_placement test_finland_tree_placement test_strip_inventory WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools/scenery-patch)
+ add_test(NAME france1_prepare_recipe COMMAND ${Python3_EXECUTABLE} -m unittest test_france1_prepare test_uprez_prepare test_integer_filter test_road_periodic test_strip_sources test_export_tree_inventory test_export_brush_placement test_finland_tree_placement test_strip_inventory test_export test_export_greece_trees WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools/scenery-patch)
 endif()
 add_executable(cockpit_wipers_test cockpit_wipers.cpp)
 target_link_libraries(cockpit_wipers_test PRIVATE opencmr2_platform)
@@ -782,9 +787,8 @@ add_executable(camera_operator_label_test camera_operator_label.cpp)
 target_link_libraries(camera_operator_label_test PRIVATE opencmr2_platform)
 add_test(NAME camera_operator_label COMMAND camera_operator_label_test)
 if(Python3_EXECUTABLE)
- # Owned-data glyph check (OPENCMR2_DATA): in-race font slot 1 maps no capitals. Skips without data.
+ # In-race font slot 1 maps no capitals. Reads the fonts too when OPENCMR2_DATA names an owned install.
  add_test(NAME inrace_font_glyphs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/inrace_font_glyphs.py)
- set_tests_properties(inrace_font_glyphs PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 if(OPENCMR2_TEST_ELF_WRAP)
  add_executable(wiper_menu_layout_test wiper_menu_layout.cpp)
@@ -1024,6 +1028,46 @@ if(OPENCMR2_RENDERER_GL AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
  add_test(NAME gl_effects_runtime COMMAND gl_effects_runtime_test)
  set_tests_properties(gl_effects_runtime PROPERTIES ENVIRONMENT SDL_VIDEODRIVER=offscreen)
 endif()
+# Each compiles the real GL renderer and checks the pixels it draws. They had .py drivers only, so nothing ran them and
+# they broke unseen more than once. On a Mac they open hidden windows, so there they are asked for.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+ set(OPENCMR2_GL_RENDER_TESTS_DEFAULT ON)
+else()
+ set(OPENCMR2_GL_RENDER_TESTS_DEFAULT OFF)
+endif()
+option(OPENCMR2_GL_RENDER_TESTS "Tests that render through OpenGL and check the pixels" ${OPENCMR2_GL_RENDER_TESTS_DEFAULT})
+if(OPENCMR2_RENDERER_GL AND OPENCMR2_GL_RENDER_TESTS)
+ foreach(render cockpit_cabin_hull cockpit_window dust_plume fog_beam offscreen_cull particle_light particle_rate
+                snow_material stage1_factor windshield_crack windshield)
+  add_executable(${render}_render_test ${render}_render.cpp)
+  add_dependencies(${render}_render_test opencmr2_platform)
+  target_include_directories(${render}_render_test PRIVATE $<TARGET_PROPERTY:opencmr2_platform,INCLUDE_DIRECTORIES>)
+  target_compile_definitions(${render}_render_test PRIVATE $<TARGET_PROPERTY:opencmr2_platform,COMPILE_DEFINITIONS>)
+  target_compile_options(${render}_render_test PRIVATE $<TARGET_PROPERTY:opencmr2_platform,COMPILE_OPTIONS>)
+  target_link_libraries(${render}_render_test PRIVATE SDL3::SDL3)
+  add_test(NAME ${render}_render COMMAND ${render}_render_test)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+   set_tests_properties(${render}_render PROPERTIES ENVIRONMENT SDL_VIDEODRIVER=offscreen)
+  endif()
+ endforeach()
+endif()
 add_executable(distance_field_test distance_field.cpp ${PROJECT_SOURCE_DIR}/src/render/distance_field.cpp)
 target_include_directories(distance_field_test PRIVATE ${PROJECT_SOURCE_DIR}/src/render)
 add_test(NAME distance_field COMMAND distance_field_test)
+
+if(Python3_EXECUTABLE)
+ # Written, then never registered: they passed or failed without anyone seeing it.
+ foreach(wiring body_dirt_mapping gfx_menu_speed_toggles wheel_speck_streak windshield_reset)
+  add_test(NAME ${wiring}_wiring COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/${wiring}_wiring.py)
+ endforeach()
+ add_test(NAME driver_name_install COMMAND ${Python3_EXECUTABLE} -m unittest test_install WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools/driver-name-patch)
+ add_test(NAME uprez_tool COMMAND ${Python3_EXECUTABLE} -m unittest test_uprez WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools/uprez)
+ execute_process(COMMAND ${Python3_EXECUTABLE} -c "import yaml" RESULT_VARIABLE OPENCMR2_NO_YAML OUTPUT_QUIET ERROR_QUIET)
+ if(OPENCMR2_NO_YAML)
+  message(STATUS "PyYAML not found: workflow_policy is not tested here (CI does)")
+ else()
+  add_test(NAME workflow_policy COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/test_workflow_policy.py)
+ endif()
+ # Keeps it that way: a test file nothing runs fails here.
+ add_test(NAME all_tests_registered COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/all_tests_registered.py)
+endif()

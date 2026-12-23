@@ -1,3 +1,62 @@
+# Ragged ends for rows of trees and hedges (23 December 2026)
+
+A tall row showed a dead straight vertical edge against the sky. Two causes, only the first was expected:
+- Free ends whose texture is cut straight at the side. Many rows end in their own `_a`/`_z` art, which is left alone.
+- Bends: most of the walls seen in the tours (Greece 6, Greece 4) are not ends. The row goes on, but turns out of sight.
+Now a narrow piece stands there, textured with the card's own top edge turned 90 degrees (StripVolume::ExpandFringe;
+where and how wide: StripSite::Fringe, MarkOn, MarkBends). Width 12% of the height, at most 1.5 units, dark and narrow at the
+trunks. Free end: one piece on along the row, one at the back layer turned away from the road. Bend: one piece
+out of the bend, only if some route node within 250 units sees one card from the front and the other from behind.
+Left out or narrowed where its tip would be nearer the route than its post and within 12 units of the centreline, over a steep
+fall, and where another card goes on from the post. The wrap face between card and back layer is unchanged.
+8 vertices a piece, stored only for cards that have one: Greece 6 2,952, Greece 4 10,520 (about 15% more strip
+vertices), 0:4 8,224, 3:5 1,784, 7:4 5,800, 2:2 7,136. Game log: "ragged ends N vertices".
+VERIFIED natively (Metal, M2, stage tours before/after): 1:5 and 7:4 clearly better, 1:3 modestly (a far forest: the cliff
+is ragged but still steep); 0:4, 3:5 and 2:2 not worse, hardly any piece in view. ctest passes (inrace_font_glyphs skipped).
+Frame times, Sweden 3:0 demo (2,472 extra vertices), four alternating pairs, base / new: mean 56.1-56.2 / 56.2 fps, interval
+median 16.67 / 16.67 ms (60 Hz cap, so GPU headroom is not measured), p95 17.1-17.8 / 17.1-19.0 ms. The two higher new
+values came in the first two pairs only; the last two pairs are equal. No difference beyond the noise.
+UNVERIFIED: Windows and Linux builds, moving pictures, cockpit view, night, other stages, the 12 unit limit against the real road
+width on every stage. fin01, fra01 and gre01 use their own strip paths and get no ragged ends.
+# Every test file is run; Windows on every change (24 December 2026)
+
+33 test files were run by nobody. Now: the 11 GL pixel tests (tests/*_render.cpp) are ctest targets on Linux and with
+`-DOPENCMR2_GL_RENDER_TESTS=ON` elsewhere (they pass on Apple GL 4.1); the moderngl shader tests run in Linux CI
+(`OPENCMR2_SHADER_PIXEL_TESTS`); the forgotten wiring tests and tool suites are registered. `all_tests_registered`
+fails when a test file is not run by anything. verify-main.yml builds and tests Windows on pull requests and main.
+Found broken when first run: four pixel tests lacked Input_SetTouchPicture (all use touch_input_stub.cpp now);
+windshield_render lacked four functions and read one frame although the dirt is repainted every fourth;
+test_export_greece_trees had a stale count, rewrote the repository's uprez-textures.json while running, and took
+macOS's /private path for leaked data; test_workflow_policy described an older workflow. The game code was right each time.
+Tests keep assert() (-UNDEBUG in tests/CMakeLists.txt): release-type builds removed it, so tree_wind_radius checked nothing.
+An audit of the 74 tests that only read source text: 15 right as they are, 6 redundant, 53 would pass with the feature
+broken. Two of them demanded a faulty line (touch pads never drawn; OpenGL ignores video.speed_lines). Prefer a test that
+runs the code; if a text test is all there is, say so in it.
+macOS runs are red on main when GitHub never provides a runner ("not acquired"): run the full ctest on a Mac before a merge.
+
+# Rounded road corners on by default on macOS and Windows (23 December 2026)
+
+`video.road_round` joined kDesktopDefaults (tuned_defaults.h); it needs no prepared pack. Any other named `--roads`
+value now sets it to 0, so `--roads original` still gives the original corners and the prepared road sets stay alone.
+# Fog light of a car far to the side (23 December 2026)
+
+A stage tour of Italy 4 showed a white wedge in the sky: the fog light of the parked car, 784 units away and 89 degrees
+off the view. FixMatrix_ProjectToScreen wraps past |x/z| ~ 20. FogBeam_ProjectLights now drops such lamps, or starts
+their beam where it first comes near the view. Race cars beside the player could flash the same way. Test:
+tests/fog_beam_scene_matrix.cpp (red before). Known and unchanged: a beam starting beyond |x/z| ~ 5 beside the
+camera is still dropped by the older run clamp.
+Tours of Kenya 1, Sweden 3, Greece 4, France 2, UK 4, Italy 4 (12 pictures each): no holes in road or ground.
+
+# Desktop look on by default on macOS and Windows (23 December 2026)
+
+Owner decision: the visual upgrades already used in the owner's own launch line are defaults on macOS and
+Windows: road_crest_rounding, cockpit_cabin_hull, cockpit_full_interior, generic_strips, spectator_react,
+particle_light. Table kDesktopDefaults in src/platform/tuned_defaults.h; the ini and the command line win.
+iPhone/iPad and Android: off for now, wanted on once working builds exist and their frame rate has been seen
+(flip kDesktopLook). Linux: off, not looked at. Drawing only; the parity proof is tests/road_crest_parity.py,
+which now asks for crests off explicitly, as does stage_lighting.py. --roads round is NOT part of this: it stays
+in the --all-mods and --asset-upgrades sets, so a plain Windows start has rounded crests but original corners, and
+no 3D strips without prepared textures. Not run on Windows.
 # Cockpit view costs about a third less GPU time (23 December 2026)
 
 Same picture, no new options. What changed and what one frame of it costs (M2, 2214x1440, real cockpit frames, offline Metal timing):

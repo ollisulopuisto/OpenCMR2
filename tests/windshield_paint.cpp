@@ -1,5 +1,7 @@
 // The windscreen dirt picture (game/WindshieldPaint.h): splashes over a film, light where the wipers reach.
 #include "WindshieldPaint.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); std::exit(1); } } while (0)
@@ -18,6 +20,23 @@ static double Mean(const std::vector<unsigned char> &px, int x0, int y0, int x1,
     double s = 0;
     for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) s += px[(y * W + x) * 4 + 3];
     return s / ((x1 - x0) * (y1 - y0));
+}
+// Reference the original 2D search, including the exact edge cutoff and alpha.
+static std::vector<unsigned char> RidgeReference(const std::vector<unsigned char> &mask)
+{
+    std::vector<unsigned char> ridge(W * H, 0);
+    if (mask.empty()) return ridge;
+    for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+        if (mask[y * W + x] >= 128) continue;
+        int best = 50;
+        for (int dy = -7; dy <= 7; ++dy) for (int dx = -7; dx <= 7; ++dx) {
+            const int yy = y + dy, xx = x + dx, d2 = dx * dx + dy * dy;
+            if (yy >= 0 && yy < H && xx >= 0 && xx < W && d2 < best && mask[yy * W + xx] >= 128)
+                best = d2;
+        }
+        if (best <= 49) ridge[y * W + x] = (unsigned char)(255.0f * (1.0f - sqrtf((float)best) / 8));
+    }
+    return ridge;
 }
 int main()
 {
@@ -42,6 +61,22 @@ int main()
         WindshieldPaint_Sweep(swept, 0.6f, &a, &b);
     }
     const auto ridge = WindshieldPaint_Ridge(swept);
+    CHECK(ridge == RidgeReference(swept));
+    CHECK(WindshieldPaint_Ridge(none) == RidgeReference(none));
+    std::vector<unsigned char> mask(W * H, 127);
+    CHECK(WindshieldPaint_Ridge(mask) == RidgeReference(mask));
+    mask.front() = 128; mask.back() = 255;
+    mask[10 * W + 16] = 128; mask[14 * W + 12] = 129;
+    CHECK(WindshieldPaint_Ridge(mask) == RidgeReference(mask));
+    for (unsigned seed : {1U, 23U, 97U, 173U}) {
+        for (auto &v : mask) {
+            seed = seed * 1664525U + 1013904223U;
+            v = (seed >> 24) > 247 ? 128 : 127;
+        }
+        CHECK(WindshieldPaint_Ridge(mask) == RidgeReference(mask));
+    }
+    std::fill(mask.begin(), mask.end(), 128);
+    CHECK(WindshieldPaint_Ridge(mask) == RidgeReference(mask));
     const auto at = [](const std::vector<unsigned char> &m, float u, float v) { return m[(int)(v * H) * W + (int)(u * W)]; };
     CHECK(at(swept, .3f, .7f) == 255);       // inside the fan
     CHECK(at(swept, .5f, .95f) == 0);        // below the rubber

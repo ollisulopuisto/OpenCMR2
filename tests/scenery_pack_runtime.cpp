@@ -175,8 +175,10 @@ static int GenericIntegration(){
   std::vector<MeshVertexF> card(v,v+4),land(8);const float lp[8][3]={{-30,0,-9},{30,0,-9},{-30,0,10.1f},{30,0,10.1f},{-30,-1,10.2f},{30,-1,10.2f},{-30,-1,40},{30,-1,40}};for(int i=0;i<8;i++){land[i]={};land[i].x=lp[i][0];land[i].y=lp[i][1];land[i].z=lp[i][2];}
   auto sht=pp(card,{0,1,3,0,3,2},"tre_sh6a.dds"),road=pp(land,{0,1,2,1,3,2,2,3,4,3,5,4,4,5,6,5,7,6},"grass.dds");
   genericMode=0;SceneryPack_SetStripStage(road.data(),road.size(),sht.data(),sht.size());genericMode=1;CHECK(!draw()&&captured.size()==flat.size());for(size_t i=0;i<flat.size();i++)CHECK(captured[i].y==flat[i].y&&captured[i].x==flat[i].x); // options off while loading: plain boxes
-  SceneryPack_Clear();SceneryPack_SetStripStage(road.data(),road.size(),sht.data(),sht.size());CHECK(!draw()&&captured.size()==flat.size());
-  float low=9,left=9,wide=0;for(size_t i=0;i<captured.size();i++){auto&x=captured[i];CHECK(x.z>=10-1e-5f&&x.z<=14+1e-4f&&x.x>=-1e-4f&&x.x<=8+1e-4f&&x.y<=4+1e-4f);low=std::min(low,x.y);if(x.z>10.7f){left=std::min(left,x.x);wide=std::max(wide,x.x);}}
+  SceneryPack_Clear();SceneryPack_SetStripStage(road.data(),road.size(),sht.data(),sht.size());CHECK(!draw()&&captured.size()==flat.size()+32);
+  // The ragged pieces past the two free ends follow the body in the buffer: a little past the card, never on its road side.
+  float past=0;for(size_t i=flat.size();i<captured.size();i++){auto&x=captured[i];CHECK(x.z>=10-1e-5f&&x.x>-.5f&&x.x<8.5f&&x.y>-1.6f&&x.y<=4+1e-4f);past=std::max(past,x.x);}CHECK(past>8.3f);
+  float low=9,left=9,wide=0;for(size_t i=0;i<flat.size();i++){auto&x=captured[i];CHECK(x.z>=10-1e-5f&&x.z<=14+1e-4f&&x.x>=-1e-4f&&x.x<=8+1e-4f&&x.y<=4+1e-4f);low=std::min(low,x.y);if(x.z>10.7f){left=std::min(left,x.x);wide=std::max(wide,x.x);}}
   CHECK(low<-1&&low>-1.1f&&left>.3f&&wide<7.7f);
   auto placed=captured;crestOffsets=kCrest;SceneryPack_Clear();SceneryPack_SetStripStage(road.data(),road.size(),sht.data(),sht.size());CHECK(!draw()&&captured.size()==placed.size());for(size_t i=0;i<placed.size();i++)CHECK(std::fabs(captured[i].y-placed[i].y-(.05f-.03f*placed[i].x/8))<2e-3f);crestOffsets=nullptr;
   SceneryPack_Clear();CHECK(!draw()&&captured.size()==flat.size());for(size_t i=0;i<flat.size();i++)CHECK(captured[i].y==flat[i].y&&captured[i].x==flat[i].x);}
@@ -271,7 +273,8 @@ static int AtlasIntegration(const char*fixture){
   o<<"tree-atlas\titahit.bfl\ttre_3ab.dds\tleft.obj\t256,256,0,0,128,256,8,4,120,256\t1\n";
   o<<"tree-atlas\titahit.bfl\ttre_3ab.dds\tright.obj\t256,256,128,0,256,256,136,0,250,256\t1\n";
   o<<"tree\tfrahit.bfl\ttre_md1.dds\ttree.obj\t256,256,0,0,256,256,30,0,226,256\t1\n";}
- {std::ofstream o(temp/"source-identities.tsv");o<<"itahit.bfl/tre_3ab.dds\t3\t"<<SceneryIdentity::SHA256("abc",3)<<"\nfrahit.bfl/tre_md1.dds\t3\t"<<SceneryIdentity::SHA256("def",3)<<"\n";}
+ // Line ends as the pack tools write them on Windows, on every system.
+ {std::ofstream o(temp/"source-identities.tsv",std::ios::binary);o<<"itahit.bfl/tre_3ab.dds\t3\t"<<SceneryIdentity::SHA256("abc",3)<<"\r\nfrahit.bfl/tre_md1.dds\t3\t"<<SceneryIdentity::SHA256("def",3)<<"\r\n";}
  D3DTextureManager manager={};SceneryPackTestAccess::Set(&manager,1);
  Texture source={};source.width=source.height=256;strcpy(source.name,"tre_3ab.dds");manager.textureBuffer[0]=&source;
  MeshTriangle tris[2]={};tris[0].vertexIndex[0]=0;tris[0].vertexIndex[1]=1;tris[0].vertexIndex[2]=2;tris[1].vertexIndex[0]=0;tris[1].vertexIndex[1]=2;tris[1].vertexIndex[2]=3;

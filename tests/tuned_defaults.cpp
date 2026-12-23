@@ -4,6 +4,7 @@
 #include "TuningPanel.h"
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 int main()
 {
     int fails = 0, count = 0;
@@ -15,6 +16,16 @@ int main()
         if (!found) { std::printf("FAIL %s not a panel row\n", d.key); ++fails; }
     }
     if (TunedDefault_Or("video.fog_amount", 65) != 20 || TunedDefault_Or("video.fog_cull", 0) != 1 || TunedDefault_Or("video.fog_lights", 100) != 200 || TunedDefault_Or("video.camera_roll", 0) != 100 || TunedDefault_Or("video.drone_distance", 50) != 150 || TunedDefault_Or("video.drone_height", 100) != 60 || TunedDefault_Or("video.drone_lateral", 100) != 70 || TunedDefault_Or("video.drone_spring", 100) != 150 || TunedDefault_Or("video.drone_speed_drop", 100) != 150 || TunedDefault_Or("video.unlisted_key", 7) != 7) { std::puts("FAIL lookup"); ++fails; }
+    // The desktop look: on for macOS and Windows, untouched elsewhere; the ordinary table applies to both.
+    for (const char *key : {"video.road_crest_rounding", "video.cockpit_cabin_hull", "video.cockpit_full_interior",
+                            "video.generic_strips", "video.spectator_react", "video.particle_light", "video.road_round"})
+        if (TunedDefault_Or(key, 0, true) != 1 || TunedDefault_Or(key, 0, false) != 0) { std::printf("FAIL desktop %s\n", key); ++fails; }
+    if (TunedDefault_Or("video.fog_amount", 65, true) != 20 || TunedDefault_Or("video.unlisted_key", 7, true) != 7) { std::puts("FAIL desktop lookup"); ++fails; }
+#if defined(_WIN32) || (defined(__APPLE__) && !TARGET_OS_IPHONE)
+    if (!kDesktopLook) { std::puts("FAIL desktop platform"); ++fails; }
+#elif defined(__linux__)   // Android included
+    if (kDesktopLook) { std::puts("FAIL not a desktop-look platform"); ++fails; }
+#endif
     if (!fails) std::puts("tuned_defaults ok");
     return fails;
 }

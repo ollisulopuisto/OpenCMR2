@@ -43,6 +43,31 @@ inline long ReplayStepsBefore(const unsigned char *packets, int packetIndex, int
     return steps + (counter > 0 ? counter : 0);
 }
 inline long ReplayStepsTotal(const unsigned char *packets, int packetCount) { return ReplayStepsBefore(packets, packetCount, 0); }
+// HUD-only cursor over an immutable, non-empty playback lane. Totals are
+// computed once; repeated draws and forward playback only scan new packets.
+class ReplayPacketClock {
+    const unsigned char *lane = nullptr;
+    int packetCount = 0;
+    int nextPacket = 0;
+    long prefix = 0, total = 0;
+public:
+    struct Steps { long elapsed, total; };
+    void Reset() { lane = nullptr; }  // a replay buffer can be reused at the same address
+    Steps Read(const unsigned char *packets, int count, int frame, int counter) {
+        if (lane != packets || packetCount != count) {
+            lane = packets;
+            packetCount = count;
+            nextPacket = 0;
+            prefix = 0;
+            total = ReplayStepsTotal(packets, count);
+        }
+        frame = frame < 0 ? 0 : frame > count ? count : frame;
+        if (frame < nextPacket) { nextPacket = 0; prefix = 0; }
+        for (; nextPacket < frame; ++nextPacket)
+            prefix += ReplayPacketSteps(packets + nextPacket * 4);
+        return {prefix + (counter > 0 ? counter : 0), total};
+    }
+};
 inline void ReplayClock_FormatCentiseconds(int cs, char *out, size_t n)
 {
     if (cs < 0) cs = 0;

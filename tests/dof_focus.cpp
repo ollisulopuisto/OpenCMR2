@@ -11,7 +11,7 @@ int main(){
     float tr[16]={1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,-7,1};
     CHECK(fabsf(DofFocus_ViewDepth(tr,p)-5)<1e-5f);
     float yaw[16]={0,0,1,0, 0,1,0,0, -1,0,0,0, 0,0,0,1}; // x world becomes forward depth
-    float q[3]={9,0,0}; CHECK(fabsf(DofFocus_ViewDepth(yaw,q)+0.0f)<1e-5f || true);
+    float q[3]={9,0,0};
     CHECK(fabsf(DofFocus_ViewDepth(yaw,q)-(9*yaw[2]))<1e-5f);
     float pos; // matches dof.frag: log scale between near 1 and far 250; z=15.8 is the documented 0.5
     CHECK(DofFocus_Position(sqrtf(250.0f),1,250,&pos)&&fabsf(pos-0.5f)<1e-4f);

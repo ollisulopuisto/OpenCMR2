@@ -318,6 +318,34 @@ int main() {
             memcpy(prev, fl, sizeof fl); memcpy(ptax, tax, sizeof tax); memcpy(ptay, tay, sizeof tay); prevN = n;
         }
     }
+    // A car far to the side (Italy 4's tour: 784 units away, 89 degrees off the view) is not on screen, whatever its
+    // lamps point at. The fixed-point projection wraps there and showed its light in the sky.
+    for (double dist : {30.0, 60.0, 200.0, 784.0, 1500.0})
+        for (double off = 60; off <= 90; off += 0.25)
+            for (int side : {-1, 1})
+                for (double up : {-0.4, 0.0, 0.4}) {
+                    SceneNode view = {}; matFromYPR(&view.world, 0, 0, 0, 0, 0);
+                    const double a = off * M_PI / 180;
+                    FixVector pos = {(int)(side * dist * sin(a) * 65536), (int)(up * dist * 65536), (int)(dist * cos(a) * 65536)};
+                    FixVector dir = {0, 0, 65536};
+                    LightField_Clear(); LightField_Add(&pos, &dir, 65536, 65536, 65536, 65536);
+                    GfxFogLight fl[LIGHT_FIELD_MAX];
+                    if (FogBeam_ProjectLights(fl, LIGHT_FIELD_MAX, &view, 1920.0f, 1080.0f, (float)P33, (float)P43) != 0) {
+                        if (fl[0].x > -0.25f && fl[0].x < 1.25f) {
+                            if (failures < 20) printf("FAIL far car: %.0f units, %.2f degrees off, lamp shown at %.2f,%.2f\n", dist, off * side, fl[0].x, fl[0].y);
+                            failures++;
+                        }
+                    }
+                }
+    // A lamp close beside the camera still lights the view its beam crosses.
+    {   SceneNode view = {}; matFromYPR(&view.world, 0, 0, 0, 0, 0);
+        FixVector pos = {-5 * 65536, 0, 65536 + 32768}, dir = {(int)(0.7071 * 65536), 0, (int)(0.7071 * 65536)};
+        LightField_Clear(); LightField_Add(&pos, &dir, 65536, 65536, 65536, 65536);
+        GfxFogLight fl[LIGHT_FIELD_MAX];
+        if (FogBeam_ProjectLights(fl, LIGHT_FIELD_MAX, &view, 1920.0f, 1080.0f, (float)P33, (float)P43) != 1 || fl[0].x > 0.0f || fl[0].beamX <= 0.9f) {
+            printf("FAIL lamp beside the camera: beam lost or turned\n"); failures++;
+        }
+    }
     printf(failures==0 ? "SWEEP CLEAN\n" : "SWEEP: %d failures\n", failures);
     return failures != 0;
 }

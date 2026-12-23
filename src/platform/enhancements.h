@@ -307,7 +307,8 @@ struct EnhancementOptions {
     void Apply(){
         if(!textures.empty())overrides["video.texture_uprez"]=textures=="uprez";
         // round needs no prepared pack: the game rounds each stage's own render model at load.
-        if(roads=="round")overrides["video.road_round"]=1;
+        // Any other named road set turns it off, also where it is a default (tuned_defaults.h).
+        if(!roads.empty())overrides["video.road_round"]=roads=="round";
         ApplyTestPreset();
         if(!trees.empty()&&!overrides.count("video.tree_wind"))overrides["video.tree_wind"]=trees!="original";
         if(!carNames.empty())overrides["video.skin_car_names"]=carNames=="skin";
@@ -339,11 +340,13 @@ inline const char *EnhancementHelp(){return
 "                              uprez: Finland1/France1 ground + forest/hedge/fence cutout2x; no new detail\n"
 "                              Other stages stay original; native unverified\n"
 "  --roads original|curved|finland1|round  round: every stage, road corners rounded at load (visual only,\n"
-"                              original contact/physics/route); finland1: Finland1 only, prepared pack\n"
+"                              original contact/physics/route; default on macOS and Windows, original = off);\n"
+"                              finland1: Finland1 only, prepared pack\n"
 "                              Exact original source only; others stay original\n"
 "                              curved: legacy Ballon paired research; FIN unchanged; native unverified\n"
 "  --road-crest-rounding 0|1   Visual only: rounded road crests and dips, at most 10 cm off the original\n"
-"                              height; collision and physics unchanged, cars and marks drawn to fit; default 0\n"
+"                              height; collision and physics unchanged, cars and marks drawn to fit;\n"
+"                              default 1 on macOS and Windows, 0 elsewhere\n"
 "  --road-round-variation 0..100  --roads round: natural variation of the rounded road, shoulder and verge\n"
 "                              edges (per-corner shape, gentle wobble, worn inside verges; default 60, 0 = plain)\n"
 "                              Requires Python3.10+ with numpy; no auto download\n"
@@ -382,7 +385,7 @@ inline const char *EnhancementHelp(){return
 "  --speed-fov-cockpit 0..100  Cockpit camera: share of --speed-fov it uses, percent (default 25; overrides opencmr2.ini)\n"
 "  --tunnel-vision 0..200      Tunnel vision strength, percent (default 130; overrides opencmr2.ini; --test-preset overdo sets 130 too)\n"
 "  --strip-hedge 0|1          Finland1 forest-strip hedge body (default 0; all-mods enables 1; needs verified uprez textures); 0 = previous relief\n"
-"  --generic-strips 0|1       Forest-strip / hedge-row volume on every other stage (default 0; needs verified uprez textures)\n"
+"  --generic-strips 0|1       Forest-strip / hedge-row volume on every other stage (default 1 on macOS and Windows, 0 elsewhere; needs verified uprez textures)\n"
 "  --brush-volume 0|1          EXPERIMENTAL Greece1 roadside brush walls get depth away from the road (visual only, collision unchanged, needs --textures uprez/asset pack; default 0 = original flat quads; real-stage direction not yet verified)\n"
 "  --tunnel-lines 0|1          Radial lines inside the tunnel-vision zone (default 1; overrides opencmr2.ini)\n"
 "  --tunnel-track 0|1          Tunnel vision + streak centre follows the road ahead, cockpit only (default 1)\n"
@@ -404,7 +407,7 @@ inline const char *EnhancementHelp(){return
 "  --tree-rustle 0..300         Leaf rustle on the 3D replacement trees (percent, default 100, 0 = off): the crown texture shifts a little in gusts while the geometry is unchanged; needs --tree-wind on and --trees shell or crossed; the 2D original trees are not affected\n"
 "  --tree-match-lighting 0|1    1 (default): the 3D replacement trees take the colour (baked lighting) of the original card they replace, slightly darker low and inside the crown; 0 = previous unlit white trees; needs --trees shell or crossed, applies from the next stage load\n"
 "  --spectator-irregular 0|1    1 (default) varies crowd sway tempo and phase along each card and per placement instead of one tempo; 0 = previous uniform sway; needs --spectators animated\n"
-"  --spectator-react 0|1        1 = heads follow the passing car, hands up and hops on fast close passes (2D cards, any car, split screen too); default 0; needs --spectators animated; not native-verified\n"
+"  --spectator-react 0|1        1 = heads follow the passing car, hands up and hops on fast close passes (2D cards, any car, split screen too); default 1 on macOS and Windows, 0 elsewhere; needs --spectators animated; not native-verified\n"
 "  --dirt-cone 0..300    Dirt cone / rooster tail behind spinning wheels on dirt and gravel, percent (default 100, 0 = off; visual only)\n"
 "  --tail-light-beam 0..300  Rear lamps light the ground close behind the car (short, wide, dimmer) instead of a headlight-style beam; percent of a 6 unit run (default 100, 0 = the old long beam; fog lights only)\n"
 "  --tail-light-amount 0..200  How strongly rear lamps light fog, motes, glints and particles (default 40; 100 = same as headlights, 0 = off)\n"
@@ -418,12 +421,12 @@ inline const char *EnhancementHelp(){return
 "  --fog-lights 0..200         Fog brightening inside head/rear light beams, percent (default 100)\n"
 "  --fog-probe 0|1             One-shot fog depth readback diagnostic on the next fogged frame (SDL_GPU only; logs depth vs expected fog vs actual shift with a verdict; default 0)\n"
 "  --snow-glint 0..200         Ice-crystal glints on snowbanks and falling snow, percent (default 100)\n"
-"  --particle-light 0|1        Rain, dust plumes, wheel spray/splash and tyre chips brighten in head/rear light beams (default 0)\n"
+"  --particle-light 0|1        Rain, dust plumes, wheel spray/splash and tyre chips brighten in head/rear light beams (default 1 on macOS and Windows, 0 elsewhere)\n"
 "  --dump-interior 0|1       One-shot: write the cockpit model to <user dir>/interior_dump.obj as a scaffold for modelling add-on pieces (default 0)\n"
 "  --cockpit-mesh 0|1        Draw the add-on mesh <user dir>/cockpit_mesh.obj in the cockpit; reloads when the file changes (default 0)\n"
 "  --windshield-dirt-fine 0|1  Windscreen dirt as small splashes over a thin film, left where the car's own wipers do not reach (default 1; 0 = old soft blobs)\n"
-"  --cockpit-full-interior 0|1  Cockpit: add the missing passenger door, pillar and roof edge (mirrored from the driver's side) and continue doors, roof and floor rearward; every car (default 0; visual only)\n"
-"  --cockpit-cabin-hull 0|1  Cockpit: fill the interior model's open edges (roof, pillars, rear doors, floor) with the car's own body seen from inside, dark tinted, windows left open; every car (default 0; visual only)\n"
+"  --cockpit-full-interior 0|1  Cockpit: add the missing passenger door, pillar and roof edge (mirrored from the driver's side) and continue doors, roof and floor rearward; every car (default 1 on macOS and Windows, 0 elsewhere; visual only)\n"
+"  --cockpit-cabin-hull 0|1  Cockpit: fill the interior model's open edges (roof, pillars, rear doors, floor) with the car's own body seen from inside, dark tinted, windows left open; every car (default 1 on macOS and Windows, 0 elsewhere; visual only)\n"
 "  --diag-replay-glass 0|1   Diagnostic: in replays, log part break-flag transitions and the saved-damage restore (default 0; log only, no behaviour change)\n"
 "  --windshield-dirt-fade-cracked 0|1\n                             Dim the windshield dirt film to half strength on cracked (state 1) glass (default 0; broken glass always hides the dirt)\n"
 "  --wiper-geometry 0|1        Wipers clean the real blade sweep of each car's cockpit wipers (default 1; 0 = old fixed-pivot approximation)\n"

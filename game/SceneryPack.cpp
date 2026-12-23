@@ -117,13 +117,13 @@ std::map<const MeshPart*,BrushPart> brushParts;
 // quads and one static vertex buffer. Colours are compared with the live card on every draw:
 // a relit card is drawn from the shared scratch until its colours settle, then written once.
 struct StripTemplate {const unsigned char*alpha=nullptr;bool ok=false;StripVolume::Template tpl;};
-struct GenericPart {bool ready=false;const RallyRouteNode*route=nullptr;int routeCount=0;std::vector<StripVolume::Quad> quads;std::vector<std::array<DWORD,8>> colours;unsigned settled=0;GfxVertexBuffer*vb=nullptr;float center[3]={},radius=0;};
+struct GenericPart {bool ready=false;size_t fringe=0;const RallyRouteNode*route=nullptr;int routeCount=0;std::vector<StripVolume::Quad> quads;std::vector<std::array<DWORD,8>> colours;unsigned settled=0;GfxVertexBuffer*vb=nullptr;float center[3]={},radius=0;};
 std::map<const MeshPart*,GenericPart> genericParts;
 std::map<const Texture*,StripTemplate> stripTemplates;
 std::vector<GfxVertex> stripScratch;std::vector<WORD> stripIndices;
 // Free ends, shared posts and the ground behind the strips of this stage (StripSite.h).
 StripSite::Site stripSite;const RallyRouteNode*stripSiteRoute=nullptr;int stripSiteCount=0;std::vector<float> stripRoute;
-unsigned stripsPlaced=0,stripsOpen=0;
+unsigned stripsPlaced=0,stripsOpen=0;size_t stripsFringe=0;
 unsigned genericQuadsDrawn=0;bool genericLogged=false;
 bool loaded=false,identityContract=false;
 bool treeLogged=false,spectatorLogged=false;
@@ -142,6 +142,12 @@ bool Read(const std::string &path,std::string &out) {
     if(!f)return false;
     DWORD n=Sys_GetFileSize(f);if(n>16*1024*1024){Sys_CloseFile(f);return false;}
     out.resize(n);bool ok=Sys_ReadFile(f,out.data(),n)==n;Sys_CloseFile(f);return ok;
+}
+// The pack tools write text with the system's own line ends: \r\n on Windows. A left-over \r made every source hash one
+// character too long there, so no pack entry was accepted and the scenery stayed flat.
+bool ReadText(const std::string &path,std::string &out) {
+    if(!Read(path,out))return false;
+    out.erase(std::remove(out.begin(),out.end(),'\r'),out.end());return true;
 }
 std::string Dir(const std::string &s){auto at=s.find_last_of('/');return at==s.npos?"":s.substr(0,at+1);}
 PackTexture *Load(const std::string &relative,bool tree=false){
@@ -172,7 +178,7 @@ PackTexture *Load(const std::string &relative,bool tree=false){
 void Init(){
     if(loaded)return;loaded=true;atlasRouted=atlasDeclined=0;
     root=Sys_GetOptionText("video.scenery_pack","scenery-pack");if(!root.empty()&&root.back()!='/')root+='/';
-    std::string text;if(!Read(root+"manifest.tsv",text))return;
+    std::string text;if(!ReadText(root+"manifest.tsv",text))return;
     std::istringstream in(text);std::string line;
     while(std::getline(in,line)) { SceneryFormat::Entry e;if(ParseEntry(line,e)){
         // A multi-tree card has one tree-atlas row per tree; any other repeat of a card is a duplicate.
@@ -180,7 +186,7 @@ void Init(){
         if(duplicate){Sys_Log("scenery pack: duplicate mapping rejected %s/%s",e.archive.c_str(),e.source.c_str());assets.clear();return;}
         if(assets.size()>=2048)return;Asset a;a.entry=e;assets.push_back(std::move(a));
     }}
-    if(Read(root+"source-identities.tsv",text)) {
+    if(ReadText(root+"source-identities.tsv",text)) {
         identityContract=true;
         std::istringstream rows(text);
         while(std::getline(rows,line)) {auto p=Split(line,'\t');
@@ -189,7 +195,7 @@ void Init(){
             auto slash=p[0].find('/');identities.push_back({p[0].substr(0,slash),Stem(p[0].substr(slash+1)),p[2]});
         }
     }
-    if(Read(root+"tree-wind-identities.tsv",text)){
+    if(ReadText(root+"tree-wind-identities.tsv",text)){
         std::istringstream rows(text);while(std::getline(rows,line)){auto p=Split(line,'\t');
             if(p.size()!=3||p[2].size()!=64||p[2].find_first_not_of("0123456789abcdef")!=p[2].npos)continue;
             auto slash=p[0].find('/');if(slash!=p[0].npos)windIdentities[Stem(p[0].substr(slash+1))].insert(p[2]);
@@ -229,7 +235,7 @@ bool Prepare(Asset &a){
             if(t->width!=w||t->height!=h)return Reject(a,"spectator raised frame dimensions disagree");a.raised=t;}
         return a.ready=!a.frames.empty();
     }
-    std::string text;if(!Read(root+a.entry.asset,text))return Reject(a,"tree OBJ missing or unreadable");
+    std::string text;if(!ReadText(root+a.entry.asset,text))return Reject(a,"tree OBJ missing or unreadable");
     // Legacy cylindrical/repeat assets are deliberately rejected: they must
     // be regenerated with the source-canvas contract, not silently distorted.
     { std::istringstream header(text);std::string hash,version;
@@ -238,7 +244,7 @@ bool Prepare(Asset &a){
     std::vector<Group> groups;if(!ParseOBJ(text,groups))return Reject(a,"tree OBJ geometry invalid");
     std::istringstream obj(text);std::string line,tag,mtl;
     while(std::getline(obj,line)){std::istringstream in(line);in>>tag;if(tag=="mtllib")in>>mtl;}
-    if(!SafePath(mtl)||!Read(root+Dir(a.entry.asset)+mtl,text))return Reject(a,"tree material missing, unreadable or unsafe path");
+    if(!SafePath(mtl)||!ReadText(root+Dir(a.entry.asset)+mtl,text))return Reject(a,"tree material missing, unreadable or unsafe path");
     std::map<std::string,std::string> maps;std::string material;
     std::istringstream input(text);
     while(std::getline(input,line)){std::istringstream in(line);in>>tag;
@@ -290,7 +296,7 @@ void SceneryPack_LogStatus(){
         Sys_Log("options: scenery=original (invalid relative pack root)");return;
     }
     std::string text;
-    if(!Read(folder+"/manifest.tsv",text)){
+    if(!ReadText(folder+"/manifest.tsv",text)){
         Sys_Log("options: scenery=original (manifest missing/unreadable)");return;
     }
     std::istringstream input(text);std::string line;unsigned count=0;
@@ -318,8 +324,8 @@ static void DestroyPartBuffers(){
 static void LogGenericSummary(){
  if(genericParts.empty())return;size_t parts=0,quads=0;for(auto&g:genericParts)if(g.second.ready){parts++;quads+=g.second.quads.size();}
  Sys_Log("scenery: generic strip volume stage summary: %zu of %zu strip parts drawn with volume, %zu quads extruded, %u quad draws; %zu textures",parts,genericParts.size(),quads,genericQuadsDrawn,stripTemplates.size());
- Sys_Log("scenery: strip bodies placed in the stage: %u of their cards known, %u free ends closed (%zu strips, %zu ground triangles kept)",stripsPlaced,stripsOpen,stripSite.Strips().size(),stripSite.Land().Size());
- genericQuadsDrawn=stripsPlaced=stripsOpen=0;
+ Sys_Log("scenery: strip bodies placed in the stage: %u of their cards known, %u free ends closed (%zu strips, %zu ground triangles kept), ragged ends %zu vertices",stripsPlaced,stripsOpen,stripSite.Strips().size(),stripSite.Land().Size(),stripsFringe);
+ genericQuadsDrawn=stripsPlaced=stripsOpen=0;stripsFringe=0;
 }
 static void LogStackedSummary(){
     if(stackedMeshes.empty())return;unsigned n=0;for(auto &m:stackedMeshes)n+=m.second;
@@ -1065,6 +1071,10 @@ static void DrawGenericStrip(Mesh *mesh,MeshPart *part,Texture *source,bool both
    if(!data.quads.empty()){
     float r2=0;for(int a=0;a<3;a++){data.center[a]=(lo[a]+hi[a])*.5f;r2+=(hi[a]-lo[a])*(hi[a]-lo[a])*.25f;}
     data.radius=std::sqrt(r2)+StripVolume::kDepthMax*2;data.ready=true;
+    // Ragged ends, unless this part would outgrow its 16-bit indices with them.
+    for(auto&k:data.quads)data.fringe+=StripVolume::FringeCount(st.tpl,k);
+    if(data.quads.size()*st.tpl.v.size()+data.fringe>65535){data.fringe=0;for(auto&k:data.quads)for(auto&end:k.body.fringe)end[0]=end[1]=0;}
+    stripsFringe+=data.fringe;
    }
   }
   found=genericParts.emplace(part,std::move(data)).first;
@@ -1081,16 +1091,16 @@ static void DrawGenericStrip(Mesh *mesh,MeshPart *part,Texture *source,bool both
   for(auto&q:gp.quads){
    if(crest){   // rounded crests: the body moves with its card
     MeshVertexF moved[4];StripVolume::Quad at=q;for(int k=0;k<4;k++){moved[k]=v[q.ids[k]];moved[k].y+=crest[q.ids[k]];at.ids[k]=(unsigned short)k;}
-    StripVolume::Expand(tpl,at,moved,out);
-   }else StripVolume::Expand(tpl,q,v,out);
-   out+=nv;
+    StripVolume::Expand(tpl,at,moved,out);StripVolume::ExpandFringe(tpl,at,moved,out+nv);
+   }else{StripVolume::Expand(tpl,q,v,out);StripVolume::ExpandFringe(tpl,q,v,out+nv);}
+   out+=nv+StripVolume::FringeCount(tpl,q);
   }
  };
  // Relit since the buffer was written? Then this draw uses the scratch; settled colours are written again.
  if(gp.colours.size()!=gp.quads.size()){gp.colours.assign(gp.quads.size(),{});gp.settled=0;}
  bool relit=false;
  for(size_t i=0;i<gp.quads.size();i++)for(int k=0;k<4;k++){const auto&c=v[gp.quads[i].ids[k]];auto*w=&gp.colours[i][k*2];if(w[0]!=c.diffuseColour||w[1]!=c.specularColour){w[0]=c.diffuseColour;w[1]=c.specularColour;relit=true;}}
- const size_t total=gp.quads.size()*nv;if(total>65535)return;
+ const size_t total=gp.quads.size()*nv+gp.fringe;if(total>65535)return;
  if(relit)gp.settled=gp.vb?1:0;
  if(!gp.vb||(gp.settled&&++gp.settled>8)){
   if(!gp.vb)gp.vb=Gfx_CreateVertexBuffer((DWORD)total);
@@ -1100,8 +1110,8 @@ static void DrawGenericStrip(Mesh *mesh,MeshPart *part,Texture *source,bool both
  stripIndices.clear();size_t base=0;
  for(auto&q:gp.quads){
   const MeshVertexF&a=v[q.ids[0]],&d=v[q.ids[3]];const float dx=(a.x+d.x)*.5f-eye[0],dy=(a.y+d.y)*.5f-eye[1],dz=(a.z+d.z)*.5f-eye[2],away2=dx*dx+dy*dy+dz*dz;
-  if(!(radius>0)||away2<=r2){const float thin=std::max(StripVolume::kLayerView*q.depth,q.width);StripVolume::Emit(tpl,q,base,away2>thin*thin,bothFaces,stripIndices);++genericQuadsDrawn;}
-  base+=nv;
+  if(!(radius>0)||away2<=r2){const float thin=std::max(StripVolume::kLayerView*q.depth,q.width);StripVolume::Emit(tpl,q,base,away2>thin*thin,bothFaces,stripIndices);StripVolume::EmitFringe(tpl,q,base+nv,away2>thin*thin,bothFaces,stripIndices);++genericQuadsDrawn;}
+  base+=nv+StripVolume::FringeCount(tpl,q);
  }
  if(stripIndices.empty())return;
  if(gp.settled){stripScratch.resize(total);expand(stripScratch.data());Gfx_DrawIndexedPrimitive(GFX_TRIANGLELIST,stripScratch.data(),(DWORD)total,stripIndices.data(),(DWORD)stripIndices.size());}
