@@ -79,7 +79,9 @@ struct TextureStage{const char*stage;bool uprezOnly;const char*c3d[2];unsigned f
 inline const TextureStage textureStages[]={
  {"fra01",false,{"a78fbf25efcecb20a0cd7360c2bfc28e24ba040a028f6225a0d1f690f9eed8d0","f5331c231abc299df2b2a42c9b0c2bb8e69ac79526a5c21f5550ed7311157c36"},kTextures|kFixedStrips},
  {"fin01",true,{"ecfd29aac42deb799d798fa8ce2a5db840147f77a3d49c80276f93d0e8a3157b","b613c03d3c3cd7e0e6cf14c99be09e9ace96863af520e350f0cf215176a89c35"},kTextures|kFixedStrips|kStripHedge|kTreeRows},
- {"gre01",true,{"f07641014a56442aae606f6148d5f9575005e1fd460c562ef751f79db42e2aed","5d07fa23a2454bbe950233d61b4378144a47dc247c3e6f659f52b91a113e19c5"},kTextures|kFixedStrips|kBrushWalls},
+ // gre01: the 38 hashed brush walls keep their own path (video.brush_volume); every other
+ // bsh_sh1/tre_s1 strip there (about 700 parts) gets the generic body (video.generic_strips).
+ {"gre01",true,{"f07641014a56442aae606f6148d5f9575005e1fd460c562ef751f79db42e2aed","5d07fa23a2454bbe950233d61b4378144a47dc247c3e6f659f52b91a113e19c5"},kTextures|kFixedStrips|kBrushWalls|kGenericStrips},
 #include "StageGenericRows.inc"
 };
 inline const TextureStage*FindTextureStage(const char*stage,bool uprez){

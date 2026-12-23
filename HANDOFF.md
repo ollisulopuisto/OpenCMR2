@@ -1,3 +1,24 @@
+# Finland1 and Greece1 leftover strips (23 December 2026)
+
+Stacked on the generic-strips coverage PR. strip_inventory.py plus a per-part hash check found:
+fin01 temp.sht holds only hashed `tresh*` strips (786 parts, all in FixedStripSources), handled
+by the strip hedge (`--strip-hedge`, all-mods): 2,209 quads extruded with the wide side test,
+222 far/side-on left as relief. gre01: Gre01BrushSources pins 38 parts, but only 17 are single
+quads (the brush path declines the 21 with 8-24 vertices), and ~700 more `bsh_sh1*`/`tre_s1_*`
+parts (1,846 quads) are unhashed and matched no path at all, so most of gre01's roadside brush
+was flat in every mode. Changes: strip hedge and brush volume use AwayFromRoadClear (fin01
+2,431/2,432 quads; gre01 walls 13 -> 17); gre01's row gains kGenericStrips; France1Textures
+marks a ground-row source as a strip cutout when its hash and output are in
+StripCutoutSources; SceneryPack_DrawFixedPart runs generic-only on stages without kBrushWalls,
+and on gre01 adds the generic body to any strip cutout part the reviewed fixed/brush paths
+did not draw. Tests red first: scenery_strip_integration (hedge 500 units from the route is
+extruded, away from it), new scenery_gre01_generic_integration (hashed strip keeps its relief
+on a stage with both rows; unhashed bsh_sh1a/tre_s1_b get the body; gates), stage_gates (gre01
+features). ctest 246/246 on macOS arm64.
+VERIFIED natively: gre01 attract capture (`1:0`, demo ends at once) logs `generic strip volume
+active bsh_sh1a`, 12/12 strip parts drawn with volume in the frames it rendered, so the strip
+marking of gre01's own sources works. UNVERIFIED: fin01/gre01 look and FPS (no demo replay),
+the all-mods look change on both stages.
 # Generic strips: nearly every strip and hedge quad gets a body (23 December 2026)
 
 `--generic-strips 1` (default off, not in all-mods; flag unchanged) covered about half the

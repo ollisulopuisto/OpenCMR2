@@ -112,6 +112,11 @@ static int FixedIntegration(){
  SceneryPack_Clear();route[0].position.z=route[1].position.z=10*65536;
  CHECK(draw());CHECK(captured.size()==54); // ambiguous centreline, same pointer/count
  SceneryPack_Clear();route[0].position.z=route[1].position.z=0;CHECK(draw());CHECK(captured.size()==grown);
+ // Far out (500 units from the route, Finland1 leftovers): the every-card side test
+ // still extrudes the hedge, away from the road.
+ SceneryPack_Clear();route[0].position.z=route[1].position.z=-490*65536;CHECK(draw());CHECK(captured.size()>54);
+ for(auto&x:captured)CHECK(x.z>=10-1e-5);
+ SceneryPack_Clear();route[0].position.z=route[1].position.z=0;
  // Clear also prevents a previous verified part being reused for changed stage geometry.
  SceneryPack_Clear();v[0].x=.5f;CHECK(!draw());v[0].x=0;
  verifiedFixed=false;CHECK(!draw());verifiedFixed=true;
@@ -153,6 +158,35 @@ static int GenericIntegration(){
  CHECK(!memcmp(v,saved,sizeof v)&&ix[0]==0&&ix[5]==2);
  SceneryPack_Clear();g_routeNodes=nullptr;g_routeNodeCount=0;genericMode=-1;stageMask=~StageGates::kGenericStrips;stripCutout=false;Gfx_Shutdown();
  puts("SceneryPack generic strip volume: default off, stage/texture/world/route gates, away-only body, live colours, cropped refusal, stage reload pass");return 0;
+}
+
+// gre01 carries both its hand-reviewed rows (fixed strips, brush walls) and the
+// generic strip row. The reviewed paths keep priority; the generic body takes only
+// the strips they leave (the ~700 unhashed bsh_sh1/tre_s1 parts there).
+static int GreeceIntegration(){
+ fixedMode=true;stripCutout=true;memset(fixedAlpha,255,sizeof fixedAlpha);CHECK(Gfx_SetVideoMode(640,480,FALSE));
+ const unsigned gre01=StageGates::kTextures|StageGates::kFixedStrips|StageGates::kBrushWalls|StageGates::kGenericStrips;stageMask=gre01;
+ GfxMatrix identity={};identity._11=identity._22=identity._33=identity._44=1;Gfx_SetTransform(GFX_TRANSFORM_WORLD,&identity);
+ Texture tex={};strcpy(tex.name,"tresh_test.dds");tex.pSurface=Gfx_CreateTexture(8,8,GFX_FORMAT_BGRA8,1,0);
+ D3DTextureManager manager={};manager.textureBuffer[0]=&tex;SceneryPackTestAccess::Set(&manager,1);
+ MeshVertexF v[4]={};float p[4][3]={{0,4,10},{8,4,10},{0,0,10},{8,0,10}};
+ for(int i=0;i<4;i++){v[i].x=p[i][0];v[i].y=p[i][1];v[i].z=p[i][2];v[i].diffuseColour=0xff808080;v[i].textureCoordinates[0][0]=i%2;v[i].textureCoordinates[0][1]=i/2;}
+ unsigned short ix[]={0,1,3,0,3,2};MeshPart part={};part.texture=0;part.indexCount=6;part.pData=ix;
+ Mesh mesh={};mesh.flags=0x801;mesh.pVertexData=(DWORD*)v;mesh.field_0x10=4;
+ RallyRouteNode route[2]={};route[0].position.x=-20*65536;route[1].position.x=20*65536;g_routeNodes=route;g_routeNodeCount=2;
+ auto draw=[&](){captured.clear();bool ok=SceneryPack_DrawFixedPart(&mesh,&part);Gfx_Present(FALSE);return ok;};
+ // A hashed fixed strip keeps its reviewed relief (drawn here, returns true), generic on or off.
+ genericMode=1;CHECK(draw()&&captured.size()==54);genericMode=0;SceneryPack_Clear();CHECK(draw()&&captured.size()==54);
+ // An unhashed brush strip: the generic body behind the card, the game draws the card.
+ strcpy(tex.name,"bsh_sh1a.dds");v[1].x=8.5f;v[3].x=8.5f;SceneryPack_Clear();
+ genericMode=0;CHECK(!draw()&&captured.empty());
+ genericMode=1;CHECK(!draw()&&!captured.empty());for(auto&x:captured)CHECK(x.z>=10-1e-5f&&x.z<=14+1e-4f);
+ strcpy(tex.name,"tre_s1_b.dds");SceneryPack_Clear();CHECK(!draw()&&!captured.empty());
+ // Not a strip cutout, or no generic row: nothing.
+ stripCutout=false;SceneryPack_Clear();CHECK(!draw()&&captured.empty());stripCutout=true;
+ stageMask=gre01&~StageGates::kGenericStrips;SceneryPack_Clear();CHECK(!draw()&&captured.empty());stageMask=gre01;
+ SceneryPack_Clear();g_routeNodes=nullptr;g_routeNodeCount=0;genericMode=-1;stageMask=~StageGates::kGenericStrips;stripCutout=false;Gfx_Shutdown();
+ puts("SceneryPack gre01 generic strips: reviewed strip keeps priority, unhashed brush/shrub strips get the body, gates pass");return 0;
 }
 
 static int RowIntegration(const char*fixture){
@@ -395,6 +429,7 @@ static int StackedIntegration(const char*fixture){
 int main(int argc,char **argv){
  if(argc>2&&!strcmp(argv[2],"fixed"))return FixedIntegration();
  if(argc>2&&!strcmp(argv[2],"generic"))return GenericIntegration();
+ if(argc>2&&!strcmp(argv[2],"greece"))return GreeceIntegration();
  if(argc>2&&!strcmp(argv[2],"rows"))return RowIntegration(argv[1]);
  if(argc>2&&!strcmp(argv[2],"atlas"))return AtlasIntegration(argv[1]);
  if(argc>2&&!strcmp(argv[2],"shade"))return ShadeIntegration(argv[1]);

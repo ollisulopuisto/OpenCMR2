@@ -515,7 +515,10 @@ Reviewed on a software contact sheet only; native appearance is unverified.
 
 `--generic-strips 1` (with `--textures uprez`, so also `--asset-upgrades`)
 adds volume behind the flat forest-strip and hedge-row cards on every stage
-except fin01, fra01 and gre01, which keep their reviewed per-part paths.
+except fin01 and fra01, which keep their reviewed per-part paths. gre01 keeps
+its 38 hashed brush walls (`--brush-volume`) and the generic body takes every
+strip those leave: the 21 multi-quad walls the brush path cannot fit and about
+700 unhashed `bsh_sh1*`/`tre_s1_*` parts.
 `strip_rollout.py --input-dir <owned data>` records the metadata: 205 reviewed
 cards (SHA-256, size, 2x integer-filter output digest) and the `temp.c3d`
 hash of all 80 other stage archives. `--check-only` confirms the committed
