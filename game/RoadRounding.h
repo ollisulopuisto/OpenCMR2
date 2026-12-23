@@ -82,10 +82,14 @@ inline const char*RoadPattern(const char*stage){
   {"swe","^(s|sl|sd|i)_[0-9]|^(sl2s|sl2l|s2sd|s2i)[0-9]|^layby|^drive[sme]$|^s_lk[0-9]"},
   {"ita","^(t[0-9]|tl[0-9])|^g[0-9]($|_t)|_tc|^gr_tc"},
   {"aus","^(rg_([0-9]|jn|j[a-d]$)|rg[0-9]_rg[0-9]|rd_dst|t_([0-9]|jn|dst))"},
-  {"ken","^rd_|^rdkn_"},
+  // Also ken03's mud road MR_ (16) and tarmac T_ (0).
+  {"ken","^rd_|^rdkn_|^mr_[0-9]|^t_[0-9]"},
   {"jap","^(j_tm|jl_tm|t_[0-9]|tj_[0-9]|g_1|g_md)"},
-  // Tarmac (collision surface 0), gravel G_ (15), mud road M_<digit>/M_so (20).
-  {"uk","^(t_[0-9]|tl_|tlj_|tj_|t32t|t_m[0-9]|g2t_|tc_[0-9]|tsr_|g_|m_[0-9]|m_so)"},
+  // Tarmac (collision surface 0), gravel G_ (15), mud road M_<digit>/M_so (20),
+  // and the dirt roads (19) M_Gr4/M_GrT4 (uk01, uk04) and Dt_ (uk06, uk08) with
+  // their joints M3_Gr3 and G2M. M_Gr is a 9.5 m wide road between grass
+  // verges, not a field, despite its name.
+  {"uk","^(t_[0-9]|tl_|tlj_|tj_|t32t|t_m[0-9]|g2t_|tc_[0-9]|tsr_|g_|m_[0-9]|m_so|m_gr|dt_[0-9]|m3_gr|g2m)"},
  };
  if(!stage)return nullptr;
  for(auto&p:patterns){bool same=true;for(int i=0;p.first[i];i++)if(!stage[i]||std::tolower((unsigned char)stage[i])!=p.first[i]){same=false;break;}if(same)return p.second;}

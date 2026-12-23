@@ -217,12 +217,15 @@ int main(){
  CHECK(RoadRounding::RoadPattern("fin01")&&RoadRounding::RoadPattern("ITA-ch")&&!RoadRounding::RoadPattern("cha01")&&!RoadRounding::RoadPattern("fi"));
  // UK: uk01..uk11 and challenge cha08 ("uki-ch"): tarmac (T_, TL_, TLJ_, TJ_,
  // T32T, T_M, G2T_, tc_, tsr_), gravel (G_) and mud road (M_<digit>, M_so)
- // match; the grass verges (Gr_G, Gr_M, tw_), mud-grass fields (M_Gr) and
- // lakes (Lk_) never do (collision surface ids 0/15/20 vs 19/21-24).
+ // match, and so do the dirt roads of uk01/uk04 (M_Gr4, M_GrT4) and uk06/uk08
+ // (Dt_, joints M3_Gr3 and G2M): 9.5 m wide between grass, collision surface
+ // 19. The grass verges (Gr_G, Gr_M, tw_) and lakes (Lk_) never do (21-24).
  for(const char*stage:{"uk01","UK11","uki-ch"}){const char*p=RoadRounding::RoadPattern(stage);CHECK(p);
   std::regex rx(p,std::regex::icase);
-  for(const char*n:{"T_1a","T_3b","TL_1b","TLJ_1a","TJ_1a","T32T1b","T_M1b","G2T_M1a","g2t_m3a","tc_1c","tsr_1a","TL_slo1a","G_1a","G_1ajcn","G_GM1c","g_gr1c","G_LM1a","M_1a","M_1b","M_so1a"})CHECK(std::regex_search(std::string(n),rx));
-  for(const char*n:{"Gr_G1a","Gr_M1a","Gr_1a","Gr_4a","M_Gr4a","M_GrT4c","Lk_1b","Lk_e1c","tw_gr1a","Stn_1b","Rnd_bt1a","K_1b","Wal_si2t","GL_1a"})CHECK(!std::regex_search(std::string(n),rx));}
+  for(const char*n:{"T_1a","T_3b","TL_1b","TLJ_1a","TJ_1a","T32T1b","T_M1b","G2T_M1a","g2t_m3a","tc_1c","tsr_1a","TL_slo1a","G_1a","G_1ajcn","G_GM1c","g_gr1c","G_LM1a","M_1a","M_1b","M_so1a","M_Gr4a","M_Gr4d","M_GrT4c","Dt_1b","M3_Gr3mg","G2M4amg"})CHECK(std::regex_search(std::string(n),rx));
+  for(const char*n:{"Gr_G1a","Gr_M1a","Gr_1a","Gr_4a","Gr3_LM1b","Gr_MP4d","Lk_1b","Lk_e1c","tw_gr1a","Stn_1b","Rnd_bt1a","K_1b","Wal_si2t","GL_1a"})CHECK(!std::regex_search(std::string(n),rx));}
+ // Kenya: ken03 also runs on mud (MR_) and tarmac (T_); its grass (mrg_) is not road.
+ {std::regex rx(RoadRounding::RoadPattern("ken03"),std::regex::icase);for(const char*n:{"rd_ga","rdkn_t1","mr_1a","t_1b"})CHECK(std::regex_search(std::string(n),rx));for(const char*n:{"mrg_kn1","mrg_egB","tre_1a"})CHECK(!std::regex_search(std::string(n),rx));}
  CHECK(!RoadRounding::RoadPattern("u")&&!RoadRounding::RoadPattern("")&&!RoadRounding::RoadPattern("k01"));
  puts("road rounding: bend rounded, inside the real road, stitched, on original ground, originals kept, refusals untouched");
  return 0;
