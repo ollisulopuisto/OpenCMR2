@@ -271,7 +271,8 @@ static int AtlasIntegration(const char*fixture){
   o<<"tree-atlas\titahit.bfl\ttre_3ab.dds\tleft.obj\t256,256,0,0,128,256,8,4,120,256\t1\n";
   o<<"tree-atlas\titahit.bfl\ttre_3ab.dds\tright.obj\t256,256,128,0,256,256,136,0,250,256\t1\n";
   o<<"tree\tfrahit.bfl\ttre_md1.dds\ttree.obj\t256,256,0,0,256,256,30,0,226,256\t1\n";}
- {std::ofstream o(temp/"source-identities.tsv");o<<"itahit.bfl/tre_3ab.dds\t3\t"<<SceneryIdentity::SHA256("abc",3)<<"\nfrahit.bfl/tre_md1.dds\t3\t"<<SceneryIdentity::SHA256("def",3)<<"\n";}
+ // Line ends as the pack tools write them on Windows, on every system.
+ {std::ofstream o(temp/"source-identities.tsv",std::ios::binary);o<<"itahit.bfl/tre_3ab.dds\t3\t"<<SceneryIdentity::SHA256("abc",3)<<"\r\nfrahit.bfl/tre_md1.dds\t3\t"<<SceneryIdentity::SHA256("def",3)<<"\r\n";}
  D3DTextureManager manager={};SceneryPackTestAccess::Set(&manager,1);
  Texture source={};source.width=source.height=256;strcpy(source.name,"tre_3ab.dds");manager.textureBuffer[0]=&source;
  MeshTriangle tris[2]={};tris[0].vertexIndex[0]=0;tris[0].vertexIndex[1]=1;tris[0].vertexIndex[2]=2;tris[1].vertexIndex[0]=0;tris[1].vertexIndex[1]=2;tris[1].vertexIndex[2]=3;
