@@ -35,7 +35,9 @@ int main()
     CHECK(Hit(r.tris, .3f, -.2f, -.7f));                    // passenger door
     CHECK(Hit(r.tris, .4f, .34f, -.65f));                   // passenger pillar
     CHECK(Hit(r.tris, -1, -.2f, .7f) && Hit(r.tris, -1, -.2f, -.7f));     // both doors go on
-    CHECK(Hit(r.tris, -1, .6f, 0) && Hit(r.tris, -1, -.5f, 0));           // roof and floor go on
+    CHECK(Hit(r.tris, -1, .6f + kRoofRise, 0) && Hit(r.tris, -1, -.5f, 0));   // roof (stepped up) and floor go on
+    CHECK(!Hit(r.tris, -1, .6f, 0));                        // no flat panel right above the eye
+    CHECK(Hit(r.tris, -1, .66f, .6f) && Hit(r.tris, -1, .66f, -.6f));     // the step is closed at the sides
     CHECK(!Hit(r.tris, -.3f, .3f, .65f) && !Hit(r.tris, -.3f, .3f, -.65f));   // side windows stay open
     CHECK(!Hit(r.tris, 0, 0, 0));                           // nothing inside the cabin
     for (const Tri &t : r.tris) {

@@ -36,6 +36,7 @@ struct Tri {
 
 const float kOutboard = 0.6f;       // share of the half width that counts as side trim
 const float kCovered = 0.06f;       // an existing surface this near makes a new piece redundant
+const float kRoofStep = 0.08f, kRoofRise = 0.12f;   // the roof continues this much higher
 const float kRearLength = 1.6f;     // how far behind the wheel the cabin is continued
 
 // Node types (scene node flags, low byte) that are never cabin trim: wipers,
@@ -165,11 +166,28 @@ inline void ExtendRear(const std::vector<Tri> &tris, float wheelX, float wheelY,
                 continued = Near(tris, behind, 0.03f);
             }
             if (continued) continue;
-            Vertex ra = a, rb = b;
-            ra.p[0] = rb.p[0] = xRear;
             Tri q = t;
-            q.v[0] = b; q.v[1] = a; q.v[2] = ra; out.push_back(q);
-            q.v[0] = b; q.v[1] = ra; q.v[2] = rb; out.push_back(q);
+            auto quad = [&](const Vertex &v0, const Vertex &v1, const Vertex &v2, const Vertex &v3) {
+                q.v[0] = v0; q.v[1] = v1; q.v[2] = v2; out.push_back(q);
+                q.v[0] = v0; q.v[1] = v2; q.v[2] = v3; out.push_back(q);
+            };
+            Vertex fa = a, fb = b;
+            if (mid[1] > yMax - 0.25f && std::fabs(n[1]) > 0.7f) {
+                // Roof: some cameras sit so close under it that the near plane would cut a flat
+                // panel open. Step it up first, with walls down to the rail at the outer ends.
+                fa.p[0] -= kRoofStep; fb.p[0] -= kRoofStep; fa.p[1] += kRoofRise; fb.p[1] += kRoofRise;
+                quad(b, a, fa, fb);
+                for (int e = 0; e < 2; e++) {
+                    const Vertex &low = e ? b : a, &high = e ? fb : fa;
+                    if (std::fabs(low.p[2]) < 0.5f * halfWidth || std::fabs(low.p[2]) < std::fabs(mid[2])) continue;
+                    Vertex lowRear = low, highRear = high;
+                    lowRear.p[0] = highRear.p[0] = xRear;
+                    quad(low, high, highRear, lowRear);
+                }
+            }
+            Vertex ra = fa, rb = fb;
+            ra.p[0] = rb.p[0] = xRear;
+            quad(fb, fa, ra, rb);
         }
     }
 }
