@@ -155,6 +155,10 @@ int main(){
   CHECK(RoadRounding::Apply(in.data(),in.size(),"fra03",plain,nullptr,o));o.variation=60;
   CHECK(RoadRounding::Apply(in.data(),in.size(),"fra03",v60,nullptr,o)&&RoadRounding::Apply(in.data(),in.size(),"fra03",v60b,nullptr,o)&&v60==v60b);
   CHECK(RoadRounding::Apply(in.data(),in.size(),"FRA03",v60up,nullptr,o)&&v60up==v60);
+  // The attract demo passes the stage path, not the bare id: only the last component counts.
+  {std::vector<u8> demo,slash;
+   CHECK(RoadRounding::Apply(in.data(),in.size(),".\\Game\\Tracks\\FRANCE\\FRA03",demo,nullptr,o)&&demo==v60);
+   CHECK(RoadRounding::Apply(in.data(),in.size(),"Game/Tracks/FRANCE/fra03",slash,nullptr,o)&&slash==v60);}
   CHECK(RoadRounding::Apply(in.data(),in.size(),"fra04",other,nullptr,o)&&other!=v60&&v60!=plain);
   o.variation=0;o.corridorRings=0;RoadRounding::Stats so;std::vector<u8> outline;
   CHECK(RoadRounding::Apply(in.data(),in.size(),"fra03",outline,&so,o)&&so.corridorEdges==0&&so.corridorRounded==0&&so.roundedEdges==12);}
