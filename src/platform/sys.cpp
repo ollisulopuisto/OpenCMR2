@@ -32,6 +32,7 @@
 #include <set>
 #include <string>
 #include <vector>
+#include <unordered_map>
 
 #ifndef _WIN32
 #include "opencmr2_icon.h"
@@ -228,8 +229,14 @@ bool MatchPattern(const std::string &name, const std::string &pattern)
 
 // ---- settings ----------------------------------------------------------------
 
+// Generation of everything Sys_GetOption reads (s_settings and s_enhancements.overrides). Bumped by
+// every write to either, so the per-thread lookup cache in Sys_GetOption never serves a stale value.
+static std::atomic<unsigned> s_optionGeneration{1};
+static void OptionsChanged() { s_optionGeneration.fetch_add(1, std::memory_order_relaxed); }
+
 void LoadSettings(const std::string &file)
 {
+    OptionsChanged();
     char *contents = (char *)SDL_LoadFile(file.c_str(), NULL);
     if (contents == NULL)
         return;
@@ -258,6 +265,7 @@ void LoadSettings(const std::string &file)
         value.erase(0, value.find_first_not_of(' '));
         s_settings[section + "." + Lower(key)] = value;
     }
+    OptionsChanged();
 }
 
 // Sets "key = value" in [section] of the settings file: the first such line
@@ -319,6 +327,7 @@ bool SaveSetting(const std::string &file, const std::string &section, const std:
         return SDL_SetError("%s", error.c_str());
     }
     s_settings[section + "." + key] = value;
+    OptionsChanged();
     return true;
 }
 
@@ -665,6 +674,7 @@ void UpdateMenuShortcut(const std::string &settingsFile)
         if (!SaveSetting(settingsFile, "install", "menu_shortcut", choice == 1 ? "1" : "0"))
             Sys_Log("could not save install.menu_shortcut: %s", SDL_GetError());
         s_settings["install.menu_shortcut"] = choice == 1 ? "1" : "0";
+        OptionsChanged();
         if (choice == 1 && !Shortcut_Update(true)) {
             const std::string error = std::string("OpenCMR2 could not be added to ") + Shortcut_MenuName() +
                                       ".\n\n" + SDL_GetError();
@@ -753,6 +763,7 @@ bool Platform_Init(int argc, char **argv)
     s_keyRemapping=KeyRemappingOptions{};
     for(int i=1;i<argc;i++){std::string error;if(s_keyRemapping.Consume(i,argc,argv,error)&&!error.empty()){fprintf(stderr,"%s\n",error.c_str());return false;}}
     {std::string error;if(!s_keyRemapping.Validate(error)){fprintf(stderr,"%s\n",error.c_str());return false;}}
+    OptionsChanged();
     s_enhancements=EnhancementOptions{};s_carDir.clear();s_roadDir.clear();s_textureDir.clear();s_carNames={};
     s_dataDir.clear();
     s_sceneryDir.clear();
@@ -869,6 +880,7 @@ bool Platform_Init(int argc, char **argv)
         return false;
     }
     s_enhancements.Apply();
+    OptionsChanged();
     Sys_Log("effective speed-feel settings: speed_motes=%d amount=%d stretch=%d size=%d speed_fov=%d dof=%d dof_blur=%d tunnel_vision=%d speed_streak=%d motion_blur=%d speed_hold=%d dof_focus_car=%d dof_blur_max_px=%d preset=%s (CLI overrides win over opencmr2.ini)",
         Sys_GetOption("video.speed_motes",0),Sys_GetOption("video.speed_motes_amount",100),Sys_GetOption("video.speed_motes_stretch",0),Sys_GetOption("video.speed_motes_size",100),Sys_GetOption("video.speed_fov",0),
         Sys_GetOption("video.depth_of_field",0),Sys_GetOption("video.dof_blur",30),Sys_GetOption("video.tunnel_vision",130),Sys_GetOption("video.speed_streak",0),Sys_GetOption("video.motion_blur",0),Sys_GetOption("video.speed_fov_hold",0),Sys_GetOption("video.dof_focus_car",0),Sys_GetOption("video.dof_blur_max_px",4),
@@ -1699,7 +1711,7 @@ extern "C" const char *Sys_GetInstallSetting(const char *name)
     return "";
 }
 
-extern "C" int Sys_GetOption(const char *name, int fallback)
+static int GetOptionUncached(const char *name, int fallback)
 {
     std::string key=Lower(name);
     if(key.compare(0,12,"video.drone_")==0&&key!="video.drone_locked"){
@@ -1711,6 +1723,42 @@ extern "C" int Sys_GetOption(const char *name, int fallback)
     }
     auto it=s_enhancements.overrides.find(key);
     return it==s_enhancements.overrides.end()?Platform_GetSettingInt(name, TunedDefault_Or(key.c_str(),fallback)):it->second;
+}
+
+// Sys_GetOption runs thousands of times a frame from draw code (string lowering plus two map
+// lookups each). Answers are cached per thread by call-site string and fallback, checked against
+// the exact name (callers may reuse a buffer), and dropped whenever any option changes.
+static std::atomic<unsigned long long> s_optionCacheHits{0}, s_optionCacheMisses{0};
+extern "C" int Sys_GetOption(const char *name, int fallback)
+{
+    struct Entry { const char *ptr; int fallback; unsigned generation; int value; std::string name; };
+    thread_local std::unordered_map<const char *, std::vector<Entry>> cache;
+    if (name == NULL)
+        return GetOptionUncached(name, fallback);
+    unsigned generation = s_optionGeneration.load(std::memory_order_relaxed);
+    std::vector<Entry> &slot = cache[name];
+    for (Entry &e : slot)
+        if (e.fallback == fallback && e.name == name) {
+            if (e.generation == generation) {
+                s_optionCacheHits.fetch_add(1, std::memory_order_relaxed);
+                return e.value;
+            }
+            e.value = GetOptionUncached(name, fallback);
+            e.generation = generation;
+            s_optionCacheMisses.fetch_add(1, std::memory_order_relaxed);
+            return e.value;
+        }
+    if (slot.size() >= 8)
+        slot.erase(slot.begin());   // a buffer reused for many names: keep it bounded
+    int value = GetOptionUncached(name, fallback);
+    slot.push_back({ name, fallback, generation, value, name });
+    s_optionCacheMisses.fetch_add(1, std::memory_order_relaxed);
+    return value;
+}
+extern "C" void Sys_GetOptionCacheStats(unsigned long long *hits, unsigned long long *misses)
+{
+    if (hits) *hits = s_optionCacheHits.load(std::memory_order_relaxed);
+    if (misses) *misses = s_optionCacheMisses.load(std::memory_order_relaxed);
 }
 
 extern "C" const char *Sys_GetCaptureDir(int *intervalSeconds,int *count){
@@ -1787,7 +1835,7 @@ extern "C" const char *Sys_GetOptionText(const char *name, const char *fallback)
     return Platform_GetSetting(name, fallback);
 }
 
-extern "C" void Sys_SetOptionTemporary(const char *name, int value){s_enhancements.overrides[Lower(name)]=value;}
+extern "C" void Sys_SetOptionTemporary(const char *name, int value){s_enhancements.overrides[Lower(name)]=value;OptionsChanged();}
 
 extern "C" BOOL Sys_SetOption(const char *name, int value)
 {
@@ -1799,11 +1847,12 @@ extern "C" BOOL Sys_SetOption(const char *name, int value)
     // override of the same key; an unchanged value keeps the override as is.
     {auto over = s_enhancements.overrides.find(key);
      if (over != s_enhancements.overrides.end() && over->second != value)
-         s_enhancements.overrides.erase(over);}
+         s_enhancements.overrides.erase(over);OptionsChanged();}
     std::string text = std::to_string(value);
     if (!SaveSetting(s_userDir + "opencmr2.ini", key.substr(0, dot), key.substr(dot + 1), text)) {
         Sys_Log("could not save %s = %s: %s", name, text.c_str(), SDL_GetError());
         s_settings[key] = text;
+        OptionsChanged();
         return FALSE;
     }
     return TRUE;
