@@ -61,17 +61,25 @@ Keep spectators 2D as specified below.
 - Road corner rounding on all tracks: `--roads round` (in `--asset-upgrades`
   and `--all-mods`) rounds the road outline of every stage's own render
   model at load, visual only (game/RoadRounding.h). Offline check over the
-  local install: 164 of 166 hi/lo render models rounded and pass every
-  geometry check; the UK challenge stage (cha08, `uki-ch`) has no road
-  texture pattern yet and stays original. Native look and frame time are
+  local install: all 188 hi/lo render models (every country including the
+  UK stages uk01-uk11 and every challenge stage including cha08 `uki-ch`)
+  are rounded and pass every geometry check. Native look and frame time are
   unverified.
 - Earlier per-stage packs stay available: `--roads finland1` (Finland1,
   visual only) and `--roads curved` (France1 Ballon, paired contact). PR184
   and PR188 to PR189 were Finland1/Greece1 texture work, not road geometry;
   Greece1 had no curved roads before `round`.
-- Next: road surface interior and verge outer edges are still straight
-  between the original cross-section rows (only the road/ground outline is
-  curved), and crests keep their original vertical facets.
+- Shoulder, verge and grass edges next to the road (texture boundaries up
+  to three triangle rings out) and road texture breaks inside the road are
+  rounded too, with per-corner variation and a gentle wobble
+  (`--road-round-variation`, default 60). Split faces are re-cut as
+  polygons or face-pair strips; the cut surface stays within 4.5 cm of the
+  original. Native look unverified.
+- Longitudinal rows inside one road texture (centre and rut lines) bend
+  with the outline too; tile seams across the road and verge stay put, and
+  only longitudinal edges wobble.
+- Next: crests keep their original vertical facets, and corners at a
+  mesh's open edge cannot move.
 
 ## Spectators
 

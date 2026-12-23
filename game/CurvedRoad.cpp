@@ -7,6 +7,10 @@
 #include "FileBuffer.h"
 #include "Game.h"
 #include "port/sys.h"
+#pragma push_macro("rand")
+#undef rand
+#include <algorithm>
+#pragma pop_macro("rand")
 #include <filesystem>
 #include <fstream>
 #include <vector>
@@ -43,14 +47,17 @@ void CurvedRoad_Begin(GenericFile *a,const char*stage){
   // model (RoadRounding.h). Visual only: contact/FIN/route never replaced.
   if(!Sys_GetOption("video.road_round",0))return;
   DWORD n=0;auto*p=(const uint8_t*)CGenericFileLoader::FindFile(a,const_cast<char*>("temp.c3d"),nullptr,&n,0);
-  std::vector<uint8_t> out;RoadRounding::Stats st;
-  if(!p||n>=16*1024*1024||!RoadRounding::Apply(p,n,stage,out,&st)){Sys_Log("roads: round: %s has no road outline to round (or unsupported layout); original render kept",stage?stage:"?");return;}
+  std::vector<uint8_t> out;RoadRounding::Stats st;RoadRounding::Options opt;
+  // Shoulder/verge/grass edges next to the road are rounded too; variation
+  // makes every corner a little different (deterministic per stage).
+  opt.variation=std::max(0,std::min(100,Sys_GetOption("video.road_round_variation",60)));
+  if(!p||n>=16*1024*1024||!RoadRounding::Apply(p,n,stage,out,&st,opt)){Sys_Log("roads: round: %s has no road outline to round (or unsupported layout); original render kept",stage?stage:"?");return;}
   auto*rp=CFileBuffer::AllocateLockedBuffer(out.size());
   if(!rp){Sys_Log("roads: round: allocation failed; original render kept");return;}
   if(CGame::RegisterCallback((void*)Clear,nullptr)<0){CFileBuffer::FreeGenericFileBuffer(rp);Sys_Log("roads: round: no lifecycle callback slot; original render kept");return;}
   memcpy(rp,out.data(),out.size());render=rp;contact=nullptr;selected=true;
-  Sys_Log("roads: round: %s VISUAL-ONLY rounded %d/%d road outline edges (+%d vertices, %d->%d triangles, max %.2fm); ORIGINAL contact/FIN/route/physics; native appearance unverified",
-   stage,st.roundedEdges,st.outlineEdges,st.addedVertices,st.trianglesBefore,st.trianglesAfter,st.maxOffset);
+  Sys_Log("roads: round: %s VISUAL-ONLY rounded %d/%d road outline edges and %d/%d shoulder/verge edges (variation %d, %d wobbling, %d strip pairs; +%d vertices, %d->%d triangles, max %.2fm); ORIGINAL contact/FIN/route/physics; native appearance unverified",
+   stage,st.roundedEdges,st.outlineEdges,st.corridorRounded,st.corridorEdges,opt.variation,st.wobbleEdges,st.mergedPairs,st.addedVertices,st.trianglesBefore,st.trianglesAfter,st.maxOffset);
   return;
  }
  // Per-stage exact-source table (StageGates.h): unknown stages keep originals.
