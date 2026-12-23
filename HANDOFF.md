@@ -1,3 +1,26 @@
+# Tests that run the game's code instead of reading it (24 December 2026)
+
+What a player would notice first is now run, not searched for as text. No window or game data unless said; each was seen failing
+with the game code broken on purpose.
+- race_frame_effects_render (ctest race_frame_effects_sdl_gpu and _opengl): the same frame as a race and as a menu through the REAL
+  renderers, pixels read back. Fog, depth blur, streak and tunnel vision show in the race and never in a menu or over the HUD; the radial
+  lines follow their setting; the drone's view drops the speed effects at once. First test that runs gfx_gpu.cpp. Hidden window on a Mac
+  (Metal), SDL's offscreen driver on Linux with Mesa's software Vulkan (mesa-vulkan-drivers). Without a device it is skipped, unless
+  OPENCMR2_REQUIRE_GPU_TESTS is set, as in the linux jobs of both workflows. Add further pixel checks of the default renderer there.
+- cockpit_draw: a made-up car through the game's cockpit drawing. The windscreen found late, dirt and cracks on the pane, the exterior
+  window writes no depth in the cockpit, hull colour / interior / completed half / hull depth in that order.
+- shared_vertex_buffers (450 meshes), frontend_real_menus (What's new, quit question), graphics_menu_saves (menu and startup),
+  race_fresh_start (replay from an intact car, clean glass and cold brakes on a restart), race_speed_effects_feed (which view gets what),
+  replay_controls_runtime (keys kept from the game, the race clock stops), cockpit_wipers (key dead in a replay).
+- tests/capture_executor.h keeps what the game draws, for tests that link opencmr2_platform. Gfx_UseExecutor (gfx_internal.h) installs it;
+  the game never calls it.
+Found on the way: OpenGL drew the radial speed lines with their setting off (fixed); tree_wind_radius tested its own copy of the falloff
+curve, on a vertex without rustle (now SceneryMotion::WindScale, used by both).
+STILL TEXT ONLY, most noticeable first: particles lit by car lights (the game's draw), SDL_GPU shadows, sun glare, bloom and vapour
+trails, F10 panel and replay HUD in front of the scene, the wipers' real blade geometry, body dirt on the paint, the Finland pack leaving
+collisions alone, grade per weather, sparkling snow, wheel specks, replay export hooks. Then diagnostics and options off by default.
+The restart test has no cars on the grid (that needs a stage); the ghost's lane start is a text check in windshield_reset_wiring.
+
 # Ragged ends for rows of trees and hedges (23 December 2026)
 
 A tall row showed a dead straight vertical edge against the sky. Two causes, only the first was expected:
