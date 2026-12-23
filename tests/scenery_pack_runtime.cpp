@@ -37,7 +37,7 @@ static int rowMode=-1;static bool fixedMode=false,verifiedFixed=true;
 static int genericMode=-1;static unsigned stageMask=~StageGates::kGenericStrips;static bool stripCutout=false;
 static unsigned lodOptionReads=0;
 static int matchLighting=-1;static bool capturedLit=false;static DWORD capturedFactor=0;static int capturedStage1=0;
-static bool separate=false,legacy=false,windEnabled=true;static std::string base; static unsigned draws; static GfxMatrix world;static GfxTexture *bound;static std::vector<GfxVertex> captured;
+static bool separate=false,legacy=false,windEnabled=true;static int reactEnabled=0;static std::string base; static unsigned draws; static GfxMatrix world;static GfxTexture *bound;static std::vector<GfxVertex> captured;
 #include "RallyRoute.h"
 // SceneryPack.cpp reads the stage route (brush extrusion); this test has no route, so define empty globals.
 RallyRouteNode *g_routeNodes=nullptr;int g_routeNodeCount=0;
@@ -56,7 +56,7 @@ extern "C" SysFile *Sys_OpenSceneryFile(const char*p){return Sys_OpenFile((base+
 extern "C" void Sys_CloseFile(SysFile *f){fclose(f->file);delete f;}
 extern "C" DWORD Sys_GetFileSize(SysFile *f){fseek(f->file,0,SEEK_END);long n=ftell(f->file);rewind(f->file);return n;}
 extern "C" DWORD Sys_ReadFile(SysFile *f,void *b,DWORD n){return fread(b,1,n,f->file);}
-extern "C" int Sys_GetOption(const char *key,int f){if(fixedMode){if(!strcmp(key,"video.texture_uprez"))return 1;if(!strcmp(key,"video.strip_hedge"))return hedgeMode<0?f:hedgeMode;if(!strcmp(key,"video.tree_rows"))return rowMode<0?f:rowMode;if(!strcmp(key,"video.generic_strips"))return genericMode<0?f:genericMode;}if(!strcmp(key,"video.tree_3d_radius"))++lodOptionReads;if(!strcmp(key,"video.tree_match_lighting")&&matchLighting>=0)return matchLighting;return !strcmp(key,"video.tree_wind")?int(windEnabled):f;}
+extern "C" int Sys_GetOption(const char *key,int f){if(fixedMode){if(!strcmp(key,"video.texture_uprez"))return 1;if(!strcmp(key,"video.strip_hedge"))return hedgeMode<0?f:hedgeMode;if(!strcmp(key,"video.tree_rows"))return rowMode<0?f:rowMode;if(!strcmp(key,"video.generic_strips"))return genericMode<0?f:genericMode;}if(!strcmp(key,"video.tree_3d_radius"))++lodOptionReads;if(!strcmp(key,"video.tree_match_lighting")&&matchLighting>=0)return matchLighting;if(!strcmp(key,"video.spectator_react"))return reactEnabled;return !strcmp(key,"video.tree_wind")?int(windEnabled):f;}
 extern "C" double Sys_GetTicksPrecise(void){return 0;}
 extern "C" const char *Sys_GetOptionText(const char*,const char*){return base.c_str();}
 static std::string logs;
@@ -426,6 +426,19 @@ if(argc<2)return 0;base=argv[1];legacy=argc>2&&!strcmp(argv[2],"legacy");separat
    for(int i=0;i<25;i++)SceneryPack_Advance(65536);
    CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);CHECK(SceneryPack_GetAnimationStatus(&tick,&frame,&changes)&&tick==30&&changes>1);
    CHECK(logs.find("bound-frame-changes=")!=std::string::npos);
+   // Raised-arm cheer frame (video.spectator_react): a fast car at the card makes it bind the atlas's raised
+   // frame (synthetic r.tga, 10/20/30), never part of the idle cycle; flag off or no car: the cycle frame.
+   {auto isRaised=[&](){if(!bound||bound->levels[0][0].size()<4)return false;auto &px=bound->levels[0][0];
+     return px[1]==20&&((px[0]==10&&px[2]==30)||(px[0]==30&&px[2]==10));};
+    auto draw=[&](){bound=nullptr;bool ok=SceneryPack_Draw(&object,(float*)&billboard);Gfx_Present(FALSE);return ok;};
+    for(int i=0;i<12;i++){SceneryPack_Advance(65536);CHECK(draw());CHECK(!isRaised());}
+    SceneryPack_SetReactionSource(0,object.position.x,object.position.z,65536*6/5,true);
+    CHECK(draw());CHECK(!isRaised()); // flag off
+    reactEnabled=1;CHECK(draw());CHECK(isRaised());
+    for(int i=0;i<12;i++){SceneryPack_Advance(65536);SceneryPack_SetReactionSource(0,object.position.x,object.position.z,65536*6/5,true);CHECK(draw());CHECK(isRaised());} // held
+    SceneryPack_SetReactionSource(0,object.position.x,object.position.z,30*65536,false);CHECK(draw());CHECK(!isRaised());
+    SceneryPack_SetReactionSource(0,object.position.x,object.position.z,65536/5,true);CHECK(draw());CHECK(!isRaised()); // 0.2 units per tick (5 a second): watched, no cheer
+    SceneryPack_SetReactionSource(0,0,0,0,false);reactEnabled=0;}
    strcpy(source.name,"tre_unknown.dds");source.pSurface=bound;SceneryPack_RegisterSource(&source,"ghi",3);
    CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);auto beforeWind=captured;auto originalX=verts[1].x;
    for(int i=0;i<20;i++)SceneryPack_Advance(65536);
