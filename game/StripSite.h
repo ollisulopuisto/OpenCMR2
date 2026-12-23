@@ -26,6 +26,9 @@ constexpr float kSink = 0.03f;        // body feet end just under the ground
 constexpr float kMiter = 1.5f;        // longest joint offset, times the body depth
 constexpr float kMaxStep = 1.6f;      // steepest drop followed: units down per unit back
 constexpr float kMaxDrop = 5.0f;      // deepest foot below the card's own
+constexpr float kFringeClear = 12.0f; // from here on a ragged end may lie nearer the route than its post
+constexpr float kBendMin = 0.12f;     // sine of the smallest bend that hides the next card like a cut
+constexpr float kBendSeen = 250.0f;   // from this far along the road
 constexpr float kNoGround = -1e30f;
 
 inline uint32_t U32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
@@ -133,6 +136,8 @@ struct Strip {
     int texture = -1; bool scene = false;   // texture index in temp.sht, or in temp.c3d
     bool body = false;           // gets a 3D body at all
     int next[2] = {-1, -1};      // strip * 2 + end sharing the post, -1: free
+    float bend[2][2] = {};       // x, z out of the bend at a shared post the row turns out of sight at; the first of the two cards has it
+    bool on[2] = {false, false}; // free, but another card goes on from there (or back along this one)
 };
 
 class Site {
@@ -246,6 +251,42 @@ public:
             int &a = strips[p.a / 2].next[p.a & 1], &b = strips[p.b / 2].next[p.b & 1];
             if (a < 0 && b < 0) { a = p.b; b = p.a; }
         }
+        MarkOn(); MarkBends(routeXZ, nodes);
+    }
+    // Shared posts that are an outline from somewhere on the road: one card seen from its front, the other from behind.
+    void MarkBends(const float *routeXZ, int nodes) {
+        for (size_t i = 0; i < strips.size(); i++) for (int e = 0; e < 2; e++) {
+            Strip &s = strips[i]; s.bend[e][0] = s.bend[e][1] = 0;
+            if (!s.body || s.next[e] < int(i) * 2) continue;
+            const Strip &o = strips[s.next[e] / 2]; float x, z, in[2], on[2]; Post(s, e, x, z); Into(s, e, in); Into(o, s.next[e] & 1, on);
+            const float m[2] = {s.away[0] + o.away[0], s.away[2] + o.away[2]}, l = std::hypot(m[0], m[1]);
+            const float ab = in[0] * o.away[0] + in[1] * o.away[2], ba = on[0] * s.away[0] + on[1] * s.away[2];
+            if (l < 0.5f || std::min(std::fabs(ab), std::fabs(ba)) < kBendMin || ab * ba < 0) continue;   // straight on
+            const float side = ab > 0 ? -1.f : 1.f;   // bends out towards the road, or away from it
+            for (int n = 0; n < nodes; n++) {
+                const float dx = routeXZ[n * 2] - x, dz = routeXZ[n * 2 + 1] - z, d = std::hypot(dx, dz); if (d > kBendSeen || d < 1) continue;
+                const float a = (dx * s.away[0] + dz * s.away[2]) / d, b = (dx * o.away[0] + dz * o.away[2]) / d;
+                if (std::min(a, b) < -0.02f && std::max(a, b) > 0) { s.bend[e][0] = side * m[0] / l; s.bend[e][1] = side * m[1] / l; break; }
+            }
+        }
+    }
+    // Free ends that some card, with or without a body, goes on from: nothing may stick out there.
+    void MarkOn() {
+        std::unordered_map<uint64_t, std::vector<int>> posts;
+        for (size_t i = 0; i < strips.size(); i++) for (int e = 0; e < 2; e++) { float x, z; Post(strips[i], e, x, z); posts[Cell(x, z, 1)].push_back(int(i) * 2 + e); strips[i].on[e] = false; }
+        for (size_t i = 0; i < strips.size(); i++) for (int e = 0; e < 2; e++) {
+            Strip &s = strips[i]; if (!s.body || s.next[e] >= 0) continue;
+            float x, z, d[2]; Post(s, e, x, z); Into(s, e, d);
+            for (int gx = -1; gx <= 1; gx++) for (int gz = -1; gz <= 1; gz++) {
+                auto it = posts.find(Cell(double(x) + gx, double(z) + gz, 1)); if (it == posts.end()) continue;
+                for (int other : it->second) {
+                    if (other / 2 == int(i)) continue;
+                    const Strip &o = strips[other / 2]; const int f = other & 1; float ox, oz, od[2]; Post(o, f, ox, oz); Into(o, f, od);
+                    if ((ox - x) * (ox - x) + (oz - z) * (oz - z) > kPost * kPost || d[0] * od[0] + d[1] * od[1] > 0.7f) continue;
+                    if (std::min(s.c[e].y, o.c[f].y) - std::max(s.c[2 + e].y, o.c[2 + f].y) >= 0.25f * (s.c[e].y - s.c[2 + e].y)) s.on[e] = true;
+                }
+            }
+        }
     }
     bool Joined() const { return joined; }
     const Strip *Find(const MeshVertexF c[4]) const {
@@ -311,7 +352,34 @@ public:
             const float most = std::min(kMaxDrop, s.c[e].y - s.c[2 + e].y);
             for (int r = 0; r < StripVolume::kRowCount; r++) out.drop[e][r] = std::max(0.f, std::min(most, std::max(0.f, out.drop[e][r]) + sag[r] + kSink));
         }
+        for (int e = 0; e < 2; e++) if (out.open[e] ? !s.on[e] : s.bend[e][0] != 0 || s.bend[e][1] != 0) Fringe(s, e, depth, width, routeXZ, nodes, out);
         return true;
+    }
+    // Room for the ragged piece past a free end (StripVolume::ExpandFringe): narrower or left out
+    // where it would come nearer a close road or hang over a steep fall.
+    void Fringe(const Strip &s, int e, float depth, float width, const float *routeXZ, int nodes, StripVolume::Body &out) const {
+        const MeshVertexF &foot = s.c[2 + e]; const float height = s.c[e].y - foot.y;
+        float in[2], on[2]; Into(s, e, in); on[0] = -in[0]; on[1] = -in[1];
+        StripVolume::Quad q = {}; q.body = out; q.depth = depth; q.width = std::max(width, 1e-3f);
+        const float post = BrushRelief::RouteDistance(routeXZ, nodes, foot.x, foot.z), inset = StripVolume::DrawIn(q, e, 2) * width;
+        for (int l = 0; l < 2; l++) {
+            if (!out.open[e] && (l == 1) != (s.bend[e][0] * s.away[0] + s.bend[e][1] * s.away[2] > 0)) continue;
+            const double x = foot.x + (l ? out.reach[e][0] + in[0] * inset : 0), z = foot.z + (l ? out.reach[e][1] + in[1] * inset : 0);
+            const float back = l ? out.drop[e][StripVolume::kBackRow] : 0, row = 1; float *dir = out.fringeDir[e][l];
+            if (out.open[e]) StripVolume::FringeDir(on, s.away, l, dir); else { dir[0] = s.bend[e][0]; dir[1] = s.bend[e][1]; }
+            // Upper rows hang over the drawn ground with their own cards: their pieces hang as high, only a further fall counts.
+            float hangs = 0; double land = 0;
+            if (ground.At(x, z, foot.y - back, land) && foot.y - back - land > 0.5) hangs = float(foot.y - back - land);
+            for (float shrink : {1.f, 0.6f, 0.35f}) {
+                const float w = std::min(StripVolume::kFringeMax, StripVolume::kFringeShare * height) * shrink, reach[2] = {dir[0] * w, dir[1] * w};
+                const float there = BrushRelief::RouteDistance(routeXZ, nodes, float(x + reach[0]), float(z + reach[1]));
+                if (there < post - 1e-3f && there < kFringeClear) continue;
+                float drop = 0; Walk(x, foot.y - back, z, reach, &row, 1, &drop);
+                drop = std::max(0.f, back + drop - hangs + kSink);
+                if (drop - back > 0.3f + kMaxStep * w || drop > std::min(kMaxDrop, height)) continue;
+                out.fringe[e][l] = w; out.fringeDrop[e][l] = drop; break;
+            }
+        }
     }
 };
 

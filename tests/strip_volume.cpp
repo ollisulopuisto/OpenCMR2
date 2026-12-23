@@ -185,6 +185,41 @@ int main() {
         CHECK(std::fabs(round[3].y + 3) < 1e-4f && std::fabs(round[0].y - (4 - 2)) < 1e-4f);      // back layer
         CHECK(std::fabs(round[7].y + 0.5f) < 1e-4f && std::fabs(round[4].y - 4) < 1e-4f);         // first layer: stretched by an eighth only
     }
+    // Ragged ends: past a free end the card's own top edge, turned on its side, is the outer edge.
+    {
+        using namespace StripVolume;
+        CHECK(td.ragged.ok && td.ragged.outer < td.ragged.inner && td.ragged.inner < 0.6f && td.ragged.s1 - td.ragged.s0 > 0.9f);
+        CHECK(td.ragged.top[0] > 0.1f && td.ragged.top[0] < 0.15f && td.ragged.foot[0] == 1 && td.ragged.top[1] > 0.35f && td.ragged.top[1] < 0.4f);
+        CHECK(!ts.ragged.ok || (ts.ragged.foot[0] == 0 && ts.ragged.foot[1] == 0));   // the artist ended these with sky: left alone
+        std::vector<GfxVertex> out(kFringeMost); std::vector<unsigned short> ix;
+        CHECK(FringeCount(td, q) == 0);                                              // unknown place, or a joined end: nothing
+        Quad p = q; p.body.placed = true; p.body.open[1] = true; CHECK(FringeCount(td, p) == 0);
+        p.body.fringe[1][0] = 0.5f; p.body.fringe[1][1] = 0.4f; p.body.fringeDrop[1][0] = 0.2f;
+        const float on[2] = {1, 0}; FringeDir(on, p.away, 0, p.body.fringeDir[1][0]); FringeDir(on, p.away, 1, p.body.fringeDir[1][1]);
+        const float before[2] = {-1, 0}; FringeDir(before, p.away, 0, p.body.fringeDir[0][0]);
+        CHECK(FringeCount(td, p) == 16 && FringeCount(ts, p) == 0 && kFringeMost == 32);
+        ExpandFringe(td, p, c, out.data());
+        float far0 = 0, far1 = 0;
+        for (int i = 0; i < 16; i++) {
+            const GfxVertex &o = out[i];
+            CHECK(std::isfinite(o.y) && o.x > 8 - 1.f && o.x <= 8.5f + 1e-4f && o.z >= -1e-4f && o.y <= 4 * (1 - td.ragged.top[1]) + 1e-3f && o.y >= -0.2f - 1e-4f);
+            CHECK(routeDistance(route, 3, o.x, o.z) >= 10 - 1e-3f && (o.diffuse >> 24) == 0xff && (o.specular >> 24) == 0x40);
+            CHECK(o.u0 >= td.ragged.s0 - 1e-4f && o.u0 <= td.ragged.s1 + 1e-4f);
+            CHECK(std::fabs(o.v0 - (i % 2 ? td.ragged.outer : td.ragged.inner)) < 1e-4f);   // ragged alpha outwards
+            if (i < 8) far0 = std::fmax(far0, o.x); else far1 = std::fmax(far1, o.z);
+        }
+        CHECK(far0 > 8.4f && far1 > q.depth + 0.2f);   // the back piece turns away from the road, seen from beyond the end
+        CHECK(out[1].x < out[5].x && (out[7].diffuse & 0xff) < (out[1].diffuse & 0xff));   // narrow at the top, dark at the trunks
+        EmitFringe(td, p, 100, false, false, ix); CHECK(ix.size() == 36); for (auto i : ix) CHECK(i >= 100 && i < 116);
+        ix.clear(); EmitFringe(td, p, 100, true, true, ix); CHECK(ix.size() == 36); for (auto i : ix) CHECK(i >= 100 && i < 108);   // far away the card's own only
+        p.body.open[1] = false; p.body.fringe[1][0] = 0; ix.clear(); EmitFringe(td, p, 100, true, true, ix); CHECK(ix.size() == 36);   // a bend seen from behind has only the back piece: kept
+        p.body.open[1] = true; p.body.fringe[1][0] = 0.5f;
+        // The other end goes the other way; a card whose edge column is sky keeps the artist's end.
+        p.body.open[0] = true; p.body.fringe[0][0] = 0.5f; CHECK(FringeCount(td, p) == 24);
+        ExpandFringe(td, p, c, out.data()); CHECK(out[5].x < -0.4f && out[5].z > 0);
+        auto ended = dense; for (int y = 0; y < 32; y++) for (int x = 0; x < 3; x++) ended[y * 64 + x] = 0;
+        Template tn; CHECK(BuildTemplate(ended.data(), 64, 32, tn) && tn.dense && FringeCount(tn, p) == 16);
+    }
     // Source vertices are never written.
     CHECK(c[0].x == 0 && c[3].y == 0 && c[1].diffuseColour == 0xff808080u);
     printf("strip volume: dense %zu verts, sparse %d trees %zu verts\n", td.v.size(), ts.trees, ts.v.size());

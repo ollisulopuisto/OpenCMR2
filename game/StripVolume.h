@@ -21,6 +21,13 @@
 // shared post both bodies turn along the same line, and every foot follows the
 // ground behind the card.
 //
+// Past a free end where nothing goes on, a narrow piece carries the row on: the
+// card's own top edge turned on its side, so its ragged alpha is the outer edge
+// instead of the straight side of the texture (ExpandFringe). One at the card
+// and one at the back layer, turned away from the road. A post where the row bends
+// back out of sight is such an outline too: one piece there, out of the bend, at
+// the card or, where the bend is seen from behind, at the back layer.
+//
 // Memory stays small: one template per texture (u, v, offset space), per quad
 // its ids, away direction, sizes and Body. The expanded vertices of a part are
 // kept in one static vertex buffer and only rewritten when its card is relit.
@@ -46,18 +53,30 @@ constexpr float kStretch = 0.25f;      // a foot that drops further than this ta
 
 constexpr float kLayerView = 45.0f;    // further than this many body depths away the layers in between are left out
 
+constexpr float kFringeShare = 0.12f, kFringeMax = 1.5f;   // width of the ragged piece: share of the height, units
+constexpr float kFringeEdge = 0.35f;   // a side cut straight over less of the height than this needs none
+constexpr float kFringeTurn[2] = {0.25f, 1.f};   // how far the piece at the card / at the back layer turns away from the road
+constexpr int kFringeRows = 4, kFringeMost = 2 * 2 * kFringeRows * 2;   // vertices of one card with both ends free
+constexpr float kFringeAt[kFringeRows] = {0, 0.3f, 0.7f, 1};
+constexpr float kFringeWidth[kFringeRows] = {0.15f, 0.8f, 1, 0.35f}, kFringeShade[kFringeRows] = {0.95f, 0.88f, 0.65f, 0.35f};   // crowns wide, trunks dark
+
 enum Kind : unsigned char { kLayer = 0, kBlade = 1, kWrap = 2 };
 enum Normal : unsigned char { kCard = 0, kUp = 1, kSide = 2 };
 // kLayer: off = depth fraction. kBlade: off = card width fraction. kWrap: row of
 // the layer it meets (0 = the card, 1..3), u = the end it closes.
 struct TVertex { float u, v, off, s, t, shade; unsigned char kind, normal; };
 struct Range { unsigned short first = 0, count = 0; };
+// The strip of texture that makes a ragged end: columns s0..s1 of the top edge,
+// from solid foliage (row inner) out to sky (row outer), and where the two sides
+// of the card are cut straight (top..foot; foot 0: that side has its own outline).
+struct Ragged { bool ok = false; float s0 = 0, s1 = 0, inner = 0, outer = 0, top[2] = {}, foot[2] = {}; };
 struct Template {
     std::vector<TVertex> v;
     std::vector<unsigned short> i;   // one winding; Emit adds the other one where faces are culled
     Range back, layers, blades, wrap[2];
     bool dense = false;
     int trees = 0;   // sparse: tree segments found
+    Ragged ragged;
 };
 // Shape of one card's body, from StripSite.h. The default is a plain box:
 // straight back, feet at the card's own height, nothing at the ends.
@@ -66,8 +85,48 @@ struct Body {
     float drop[2][kRowCount] = {};     // how far each row's foot goes down there
     bool open[2] = {false, false};     // a free end: rounded and closed
     bool placed = false;
+    float fringe[2][2] = {};           // width of the ragged piece past a free end: at the card, at the back layer
+    float fringeDir[2][2][2] = {};     // x, z: which way it goes
+    float fringeDrop[2][2] = {};       // how far its outer foot goes down
 };
 struct Quad { unsigned short ids[4]; float away[3]; float depth, width; Body body; };
+
+inline Ragged FindRagged(const unsigned char *alpha, int aw, int ah) {
+    Ragged r;
+    // Rows of sky over every column, and how they are spread: outer = nearly the highest crown,
+    // inner = under nearly every dip.
+    std::vector<int> sky(aw, ah), rows(ah + 1, 0);
+    for (int x = 0; x < aw; x++) { for (int y = 0; y < ah; y++) if (alpha[y * aw + x] >= 128) { sky[x] = y; break; } rows[sky[x]]++; }
+    int outer = 0, inner = 0, seen = 0;
+    for (int y = 0; y <= ah; y++) {
+        if (seen <= aw / 50) outer = y;
+        if (seen < aw * 0.92f) inner = y;
+        seen += rows[y];
+    }
+    r.outer = std::fmax(0.f, float(outer) / ah - 0.02f); r.inner = float(inner) / ah + 0.03f;
+    // The longest run of columns that are solid there.
+    for (int x = 0; x < aw;) {
+        if (sky[x] > inner) { x++; continue; }
+        const int x0 = x;
+        while (x < aw && sky[x] <= inner) x++;
+        if (float(x - x0) / aw > r.s1 - r.s0) { r.s0 = float(x0) / aw; r.s1 = float(x) / aw; }
+    }
+    r.ok = r.inner < 0.6f && r.s1 - r.s0 >= 0.25f;
+    const int edge = aw / 32 > 0 ? aw / 32 : 1, gap = ah / 16;
+    for (int e = 0; e < 2; e++) {
+        int best0 = 0, best1 = 0, start = -1, last = 0;
+        for (int y = 0; y < ah; y++) {
+            bool on = false;
+            for (int k = 0; k < edge; k++) on |= alpha[y * aw + (e ? aw - 1 - k : k)] >= 128;
+            if (!on) continue;
+            if (start < 0 || y - last > gap + 1) start = y;
+            last = y;
+            if (y + 1 - start > best1 - best0) { best0 = start; best1 = y + 1; }
+        }
+        if (best1 - best0 >= kFringeEdge * ah) { r.top[e] = float(best0) / ah; r.foot[e] = float(best1) / ah; }
+    }
+    return r;
+}
 
 inline bool BuildTemplate(const unsigned char *alpha, int aw, int ah, Template &out) {
     out = Template();
@@ -84,6 +143,7 @@ inline bool BuildTemplate(const unsigned char *alpha, int aw, int ah, Template &
     for (int y = ah - bottomRows; y < ah; y++)
         for (int x = 0; x < aw; x++) bottom += alpha[y * aw + x] >= 128;
     out.dense = bottom >= kDenseBottom * bottomRows * aw;
+    out.ragged = FindRagged(alpha, aw, ah);
 
     auto vert = [&](float u, float v, float off, float s, float t, float shade, unsigned char kind, unsigned char nrm) {
         out.v.push_back({u, v, off, s, t, shade, kind, nrm});
@@ -276,6 +336,72 @@ inline void Expand(const Template &tpl, const Quad &q, const MeshVertexF *live, 
             sc[k] = (unsigned char)(sv + 0.5f);
         }
         o.u0 = s; o.v0 = t.t; o.u1 = 0; o.v1 = 0;
+    }
+}
+
+// Ground direction of the ragged piece past an end: on along the row (`on`, unit), turned away from the road.
+inline void FringeDir(const float on[2], const float away[3], int layer, float out[2]) {
+    for (int k = 0; k < 2; k++) out[k] = on[k] + kFringeTurn[layer] * away[k * 2];
+    const float l = std::sqrt(out[0] * out[0] + out[1] * out[1]);
+    if (l > 1e-5f) { out[0] /= l; out[1] /= l; }
+}
+inline bool HasFringe(const Template &tpl, const Quad &q, int end, int layer) {
+    return tpl.ragged.ok && tpl.ragged.foot[end] > 0 && q.body.fringe[end][layer] > 0;
+}
+// Vertices ExpandFringe writes for this card; most cards have no free end and need none.
+inline size_t FringeCount(const Template &tpl, const Quad &q) {
+    size_t n = 0;
+    for (int e = 0; e < 2; e++) for (int l = 0; l < 2; l++) if (HasFringe(tpl, q, e, l)) n += kFringeRows * 2;
+    return n;
+}
+// The pieces at the card come first. Pairs of inner, outer from the top down.
+inline void ExpandFringe(const Template &tpl, const Quad &q, const MeshVertexF *live, GfxVertex *out) {
+    const Ragged &g = tpl.ragged;
+    for (int l = 0; l < 2; l++) for (int e = 0; e < 2; e++) {
+        if (!HasFringe(tpl, q, e, l)) continue;
+        const MeshVertexF &top = live[q.ids[e]], &foot = live[q.ids[2 + e]], &topIn = live[q.ids[1 - e]], &footIn = live[q.ids[3 - e]];
+        const float height = top.y - foot.y, width = q.body.fringe[e][l], inset = l ? DrawIn(q, e, 2) : 0;
+        const float *dir = q.body.fringeDir[e][l];
+        // Texels as large as on the card, from another place for every end.
+        const float run = std::fmin(g.s1 - g.s0, height * (g.foot[e] - g.top[e]) / q.width), at = std::fabs(foot.x * 0.37f + foot.z * 0.73f) + l * 0.5f;
+        const float s0 = g.s0 + (at - std::floor(at)) * (g.s1 - g.s0 - run);
+        const unsigned char *ct = (const unsigned char *)&top.diffuseColour, *cf = (const unsigned char *)&foot.diffuseColour;
+        const float stretch = kStretch * height, back = l ? Drop(q, e, 1) : 0;
+        for (int r = 0; r < kFringeRows; r++) {
+            const float v = g.top[e] + (g.foot[e] - g.top[e]) * kFringeAt[r], shade = kFringeShade[r] * (l ? kBackShade : 1);
+            for (int side = 0; side < 2; side++) {
+                GfxVertex &o = *out++;
+                const float x = top.x * (1 - v) + foot.x * v, y = top.y * (1 - v) + foot.y * v, z = top.z * (1 - v) + foot.z * v;
+                const float xi = topIn.x * (1 - v) + footIn.x * v, yi = topIn.y * (1 - v) + footIn.y * v, zi = topIn.z * (1 - v) + footIn.z * v;
+                // The inner side starts a little inside the row, behind the card, so no crack shows.
+                const float move = side ? width * kFringeWidth[r] : 0, tuck = side ? 0 : std::fmin(0.06f, 0.1f * q.width), drop = side ? q.body.fringeDrop[e][l] : back;
+                o.x = x + (xi - x) * inset + (l ? q.body.reach[e][0] : 0) + dir[0] * (move - tuck) + q.away[0] * tuck * 0.5f;
+                o.z = z + (zi - z) * inset + (l ? q.body.reach[e][1] : 0) + dir[1] * (move - tuck) + q.away[2] * tuck * 0.5f;
+                o.y = y + (yi - y) * inset - (std::fmax(0.f, drop - stretch) * (1 - v) + drop * v);
+                o.nx = -q.away[0]; o.ny = -q.away[1]; o.nz = -q.away[2];
+                unsigned char *dc = (unsigned char *)&o.diffuse, *sc = (unsigned char *)&o.specular;
+                for (int k = 0; k < 4; k++) {
+                    dc[k] = (unsigned char)((ct[k] * (1 - v) + cf[k] * v) * (k < 3 ? shade : 1) + 0.5f);
+                    sc[k] = (unsigned char)(ct[4 + k] * (1 - v) + cf[4 + k] * v + 0.5f);
+                }
+                o.u0 = s0 + run * kFringeAt[r]; o.v0 = side ? g.outer : g.inner; o.u1 = 0; o.v1 = 0;
+            }
+        }
+    }
+}
+// `far`: only one piece an end.
+template<class Indices> inline void EmitFringe(const Template &tpl, const Quad &q, size_t base, bool far, bool both, Indices &out) {
+    for (int l = 0; l < 2; l++) for (int e = 0; e < 2; e++) {
+        if (!HasFringe(tpl, q, e, l)) continue;
+        if (far && l && HasFringe(tpl, q, e, 0)) { base += kFringeRows * 2; continue; }
+        for (int r = 0; r + 1 < kFringeRows; r++, base += 2) {
+            const unsigned short a = (unsigned short)base, f[6] = {a, (unsigned short)(a + 1), (unsigned short)(a + 3), a, (unsigned short)(a + 3), (unsigned short)(a + 2)};
+            for (int k = 0; k < 6; k += 3) {
+                out.push_back(f[k]); out.push_back(f[k + 1]); out.push_back(f[k + 2]);
+                if (both) { out.push_back(f[k]); out.push_back(f[k + 2]); out.push_back(f[k + 1]); }
+            }
+        }
+        base += 2;
     }
 }
 
