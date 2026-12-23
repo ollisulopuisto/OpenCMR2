@@ -302,7 +302,7 @@ static void LogGenericSummary(){
  Sys_Log("scenery: generic strip volume stage summary: %zu of %zu strip parts drawn with volume, %zu quads extruded, %u quad draws; %zu textures",parts,genericParts.size(),quads,genericQuadsDrawn,stripTemplates.size());
  genericQuadsDrawn=0;
 }
-void SceneryPack_Clear(){LogGenericSummary();DestroyPartBuffers();genericParts.clear();stripTemplates.clear();std::vector<GfxVertex>().swap(stripScratch);std::vector<WORD>().swap(stripIndices);genericLogged=false;rowParts.clear();rowVertexCount=0;rowLogged=false;pendingTrees.Clear();fixedParts.clear();brushParts.clear();crowdMeshes.clear();assets.clear();windIdentities.clear();windLogged.clear();treeOriginalLogged.clear();archives.clear();sourceIdentities.clear();identities.clear();unmatched.clear();for(auto t:ownedTextures)Gfx_DestroyTexture(t);ownedTextures.clear();textures.clear();loaded=false;identityContract=false;treeLogged=false;spectatorLogged=false;root.clear();animationTime=0;for(auto &c:reactCars)c=ReactCar();diagnosticObject=nullptr;diagnosticArticulated=false;diagnosticFrame=diagnosticChanges=loggedSecond=treeReplacementDraws=treeWindDraws=0;diagnosticTime=0;treeLodNear.clear();treeLodCardDraws=0;treeLodLogged=false;treeViewCulled=0;}
+void SceneryPack_Clear(){LogGenericSummary();DestroyPartBuffers();genericParts.clear();stripTemplates.clear();std::vector<GfxVertex>().swap(stripScratch);std::vector<GfxVertex>().swap(windScratch);std::vector<WORD>().swap(stripIndices);genericLogged=false;rowParts.clear();rowVertexCount=0;rowLogged=false;pendingTrees.Clear();fixedParts.clear();brushParts.clear();crowdMeshes.clear();assets.clear();windIdentities.clear();windLogged.clear();treeOriginalLogged.clear();archives.clear();sourceIdentities.clear();identities.clear();unmatched.clear();for(auto t:ownedTextures)Gfx_DestroyTexture(t);ownedTextures.clear();textures.clear();loaded=false;identityContract=false;treeLogged=false;spectatorLogged=false;root.clear();animationTime=0;for(auto &c:reactCars)c=ReactCar();diagnosticObject=nullptr;diagnosticArticulated=false;diagnosticFrame=diagnosticChanges=loggedSecond=treeReplacementDraws=treeWindDraws=0;diagnosticTime=0;treeLodNear.clear();treeLodCardDraws=0;treeLodLogged=false;treeViewCulled=0;}
 void SceneryPack_Advance(int step){if(step>0)animationTime+=(unsigned)step;}
 void SceneryPack_SetReactionSource(int slot,int x,int z,int speed,bool valid){if(slot<0||slot>=8)return;reactCars[slot]={x/65536.f,z/65536.f,speed/65536.f,valid,animationTime};}
 static bool treeBatch=false;
@@ -703,7 +703,8 @@ bool SceneryPack_Draw(StageObject *object,const float *billboard){
 
     // Colours from the mesh's own vertex buffer slot, as the card draws them (DrawnVertices), not pVertexData.
     const GfxVertex *drawn=DrawnVertices(CGraphics::m_pTextureManager?CGraphics::m_pTextureManager->pVertexBuffers:nullptr,mesh,mesh->field_0x10);
-    std::vector<GfxVertex> out;
+    // Reused across draws (render thread only; at most 64 triangles): no allocation once warm.
+    auto &out=windScratch;out.clear();
     for(int i=0;i<mesh->triangleCount;i++)for(int j=0;j<3;j++){
         unsigned ix=mesh->pTriangles[i].vertexIndex[j];if(ix>=(unsigned)mesh->field_0x10)return false;
         auto &v=vertices[ix];float motion=SceneryMotion::Offset(v.y,bottom,height,animationTime,(unsigned)(phase*1000),true);
