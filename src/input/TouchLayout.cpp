@@ -7,6 +7,16 @@ namespace {
 float Clamp01(float v) { return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v; }
 float ClampSym(float v, float limit) { return v < -limit ? -limit : v > limit ? limit : v; }
 
+// 0 inside the dead zone, then evenly up to 1 at full deflection.
+float Gradual(float v, float dead, float full)
+{
+    float size = v < 0.0f ? -v : v;
+    if (size <= dead || full <= dead)
+        return 0.0f;
+    float amount = Clamp01((size - dead) / (full - dead));
+    return v < 0.0f ? -amount : amount;
+}
+
 bool InRect(float x, float y, float x0, float y0, float x1, float y1)
 {
     return x >= x0 && x < x1 && y >= y0 && y < y1;
@@ -19,8 +29,65 @@ void TouchControls::SetConfig(const TouchConfig &config)
     m_config = config;
 }
 
+void TouchControls::SetScreen(float width, float height, float x0, float y0, float x1, float y1)
+{
+    if (width <= 0.0f || height <= 0.0f || x1 <= x0 || y1 <= y0)
+        return;
+    float edge = width < height ? width : height;
+    m_unitsX = width / edge;
+    m_unitsY = height / edge;
+    m_x0 = x0;
+    m_y0 = y0;
+    m_x1 = x1;
+    m_y1 = y1;
+}
+
+bool TouchControls::HasPointers() const
+{
+    for (const Pointer &p : m_pointers)
+        if (p.id != -1)
+            return true;
+    return false;
+}
+
+int TouchControls::Buttons(ButtonView out[BUTTON_COUNT]) const
+{
+    if (!m_config.buttons || out == NULL)
+        return 0;
+    // Pause above the driving thumb and camera above the braking one, in the
+    // corners; the gears in reach of the braking thumb.
+    float inset = m_config.buttonReach;
+    float left = m_x0 + inset / m_unitsX, right = m_x1 - inset / m_unitsX;
+    float top = m_y0 + inset / m_unitsY;
+    if (m_config.hand == TOUCH_HAND_LEFT) {
+        float swap = left;
+        left = right;
+        right = swap;
+    }
+    float step = 2.0f * m_config.buttonReach / m_unitsY;
+    const ButtonView all[BUTTON_COUNT] = {
+        {BUTTON_PAUSE, left, top, m_config.buttonRadius, false},
+        {BUTTON_CAMERA, right, top, m_config.buttonRadius, false},
+        {BUTTON_GEAR_UP, right, top + 2.0f * step, m_config.buttonRadius, false},
+        {BUTTON_GEAR_DOWN, right, top + 3.0f * step, m_config.buttonRadius, false},
+    };
+    int count = m_gears ? BUTTON_COUNT : BUTTON_GEAR_UP;
+    for (int i = 0; i < count; i++) {
+        out[i] = all[i];
+        out[i].pressed = Newest((Role)(ROLE_FIRST_SMALL_BUTTON + i)) != NULL;
+    }
+    return count;
+}
+
 TouchControls::Role TouchControls::RoleFor(float x, float y) const
 {
+    ButtonView buttons[BUTTON_COUNT];
+    int count = Buttons(buttons);
+    for (int i = 0; i < count; i++) {
+        float dx = (x - buttons[i].x) * m_unitsX, dy = (y - buttons[i].y) * m_unitsY;
+        if (dx * dx + dy * dy <= m_config.buttonReach * m_config.buttonReach)
+            return (Role)(ROLE_FIRST_SMALL_BUTTON + buttons[i].button);
+    }
     if (m_config.mode == TOUCH_MODE_FLOATING) {
         // The screen halves pick the circle, mirrored for left-handed use.
         bool leftHalf = x < 0.5f;
@@ -101,6 +168,8 @@ void TouchControls::PointerMove(int id, float x, float y)
         p.y = y;
         if (p.role == ROLE_BRAKE_CIRCLE)
             UpdateBrakeState(p);
+        else if (p.role == ROLE_DRIVE)
+            FollowThumb(p);
         return;
     }
 }
@@ -117,6 +186,18 @@ void TouchControls::PointerUp(int id)
     }
 }
 
+// Past full deflection the circle comes along, each axis on its own: turning
+// back works at once, however far the thumb slid.
+void TouchControls::FollowThumb(Pointer &p) const
+{
+    float reachX = m_config.steerFullDeflection / m_unitsX;
+    p.anchorX = p.x - ClampSym(p.x - p.anchorX, reachX);
+    if (m_config.mode == TOUCH_MODE_FLOATING) {
+        float reachY = m_config.driveFullDeflection / m_unitsY;
+        p.anchorY = p.y - ClampSym(p.y - p.anchorY, reachY);
+    }
+}
+
 void TouchControls::UpdateBrakeState(Pointer &p) const
 {
     // Relative, direction-based states (y down): pull down to brake,
@@ -125,7 +206,7 @@ void TouchControls::UpdateBrakeState(Pointer &p) const
     // becomes the handbrake without a neutral stop; the small neutral
     // radius only debounces a fresh touch-down. A single move event can
     // cross more than one threshold, so the states settle in a loop.
-    float dy = p.y - p.anchorY;
+    float dy = (p.y - p.anchorY) * m_unitsY;
     for (int steps = 0; steps < 3; steps++) {
         BrakeState before = p.brakeState;
         switch (p.brakeState) {
@@ -175,14 +256,15 @@ TouchInput TouchControls::Input() const
     // releasing one brake source never cancels another (settled invariant).
     const Pointer *driver = Newest(ROLE_DRIVE);
     if (driver != NULL) {
-        float dx = driver->x - driver->anchorX;
-        out.steer = ClampSym(dx / m_config.steerFullDeflection, 1.0f);
+        float dx = (driver->x - driver->anchorX) * m_unitsX;
+        out.steer = Gradual(dx, m_config.steerDeadZone, m_config.steerFullDeflection);
         if (m_config.mode == TOUCH_MODE_FLOATING) {
-            float dy = driver->y - driver->anchorY;
+            float dy = Gradual((driver->y - driver->anchorY) * m_unitsY, m_config.driveDeadZone,
+                               m_config.driveFullDeflection);
             if (dy < 0.0f)
-                out.accelerate = Clamp01(-dy / m_config.driveFullDeflection);
+                out.accelerate = -dy;
             else
-                out.brake = Clamp01(dy / m_config.driveFullDeflection);
+                out.brake = dy;
         }
     }
     for (const Pointer &p : m_pointers) {
@@ -190,7 +272,7 @@ TouchInput TouchControls::Input() const
             continue;
         switch (p.role) {
         case ROLE_BRAKE_CIRCLE: {
-            float dy = p.y - p.anchorY;
+            float dy = (p.y - p.anchorY) * m_unitsY;
             if (p.brakeState == BRAKE_BRAKING || p.brakeState == BRAKE_BOTH) {
                 float amount = Clamp01(dy / m_config.bothDeflection);
                 if (amount > out.brake)
@@ -211,6 +293,13 @@ TouchInput TouchControls::Input() const
             break;
         default:
             break;
+        }
+        switch ((int)p.role - ROLE_FIRST_SMALL_BUTTON) {
+        case BUTTON_PAUSE: out.pause = true; break;
+        case BUTTON_CAMERA: out.camera = true; break;
+        case BUTTON_GEAR_UP: out.gearUp = true; break;
+        case BUTTON_GEAR_DOWN: out.gearDown = true; break;
+        default: break;
         }
     }
     return out;

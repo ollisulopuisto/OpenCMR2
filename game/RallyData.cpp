@@ -6066,7 +6066,14 @@ static bool g_tuneOpen = false, g_tuneSnapshotTaken = false;
 // F10 cycles (game/TuningMode.h) 0 = debug info only (the start), 1 = debug info and adjustments, 2 = nothing, 3 = frame rate only. g_tuneOpen means "adjustments shown" (mode 1) and is what
 // captures the adjustment keys. g_tuneEngaged is separate: once F10 was pressed, the tuned look stays live (paused scene too) in every mode, so both
 // overlays can be hidden to judge the effects.
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+static int g_tuneMode = 3;   // no key to change it on a tablet: the frame rate only
+#else
 static int g_tuneMode = 0;
+#endif
 static bool g_tuneEngaged = false;
 static int g_tuneRow = 0, g_tuneSnapshot[kTuningMaxRows], g_camMoveSnapshot[16];   // the camera move row edits one camera type: the snapshot holds every type's raw per-type value (kCamMoveUnset = no override)
 void AttractCapture_ViewSignature(int view, int *type, int *drone);
@@ -6245,7 +6252,7 @@ void ReplayControls_Update(void)
     if (ReplayKeyUsable(kReplayKeySlower) && g_replayEdges.Edge(0, Input_IsKeyDown(kReplayKeySlower) != 0)) g_replayControls.Slower();
     if (ReplayKeyUsable(kReplayKeyFaster) && g_replayEdges.Edge(1, Input_IsKeyDown(kReplayKeyFaster) != 0)) g_replayControls.Faster();
     if (ReplayKeyUsable(kReplayKeyPause) && g_replayEdges.Edge(2, Input_IsKeyDown(kReplayKeyPause) != 0)) g_replayControls.TogglePause();
-    if (ReplayKeyUsable(kReplayKeyCamera) && g_replayEdges.Edge(3, Input_IsKeyDown(kReplayKeyCamera) != 0)) ReplayControls_CycleCamera();
+    if (ReplayKeyUsable(kReplayKeyCamera) && g_replayEdges.Edge(3, Input_IsKeyDown(kReplayKeyCamera) != 0 || Input_TouchCameraDown() != 0)) ReplayControls_CycleCamera();
     if(ReplayChaseOrbit::InputCaptured(ReplayMenuOwnsInput(), TuningPanel_IsOpen())){View_ReplayChaseFrame(0,0,0,0,0,0);return;}
     bool cameraReset=g_replayEdges.Edge(4,Input_IsKeyDown(0x13)!=0);
     if(!View_FreeCamActive())View_ReplayChaseFrame(0,Input_IsKeyDown(0xcb)!=0,Input_IsKeyDown(0xcd)!=0,Input_IsKeyDown(0xc8)!=0,Input_IsKeyDown(0xd0)!=0,cameraReset);

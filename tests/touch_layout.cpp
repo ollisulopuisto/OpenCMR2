@@ -13,19 +13,110 @@ namespace {
 
 bool Near(float a, float b) { return std::fabs(a - b) < 1e-5f; }
 
+// An 11-inch iPad on its side: 1180 x 820 points, 5.2 to the millimetre.
+const float kPadW = 1180.0f, kPadH = 820.0f, kMm = 132.0f / 25.4f;
+TouchControls Tablet(const TouchConfig &config = TouchConfig())
+{
+    TouchControls t(config);
+    t.SetScreen(kPadW, kPadH, 0.0f, 0.0f, 1.0f, 1.0f);
+    return t;
+}
+
+int SteeringIsGradualWithADeadZone()
+{
+    // Pushing up for the throttle with the thumb 6 degrees off drives straight.
+    TouchControls t = Tablet();
+    t.PointerDown(1, 0.25f, 0.6f);
+    t.PointerMove(1, 0.25f + 1.5f * kMm / kPadW, 0.6f - 15.0f * kMm / kPadH);
+    CHECK(Near(t.Input().steer, 0.0f) && t.Input().accelerate > 0.7f);
+    // A little is a little, and more is more.
+    t.PointerMove(1, 0.25f + 6.0f * kMm / kPadW, 0.6f);
+    float little = t.Input().steer;
+    t.PointerMove(1, 0.25f + 12.0f * kMm / kPadW, 0.6f);
+    float more = t.Input().steer;
+    CHECK(little > 0.05f && little < 0.4f && more > little + 0.2f && more < 1.0f);
+    // Full lock is inside the drawn circle.
+    CHECK(t.Config().steerFullDeflection < t.Config().circleRadius);
+    t.PointerMove(1, 0.25f + t.Config().circleRadius * kPadH / kPadW, 0.6f);
+    CHECK(Near(t.Input().steer, 1.0f));
+    // The same distance counts the same sideways and upwards.
+    t.PointerUp(1);
+    t.PointerDown(1, 0.25f, 0.6f);
+    t.PointerMove(1, 0.25f + 60.0f / kPadW, 0.6f - 60.0f / kPadH);
+    CHECK(std::fabs(t.Input().steer - t.Input().accelerate) < 0.05f);
+    return 0;
+}
+
+int CircleFollowsTheThumb()
+{
+    TouchControls t = Tablet();
+    t.PointerDown(1, 0.2f, 0.6f);
+    t.PointerMove(1, 0.2f + 40.0f * kMm / kPadW, 0.6f); // slid far past the edge
+    CHECK(Near(t.Input().steer, 1.0f));
+    t.PointerMove(1, 0.2f + 36.0f * kMm / kPadW, 0.6f); // 4 mm back eases at once
+    CHECK(t.Input().steer < 0.9f);
+    t.PointerMove(1, 0.2f + 18.0f * kMm / kPadW, 0.6f); // 22 mm back steers the other way
+    CHECK(t.Input().steer < 0.0f);
+    return 0;
+}
+
+int SmallButtons()
+{
+    TouchConfig cfg;
+    CHECK(!cfg.buttons);
+    TouchControls::ButtonView b[TouchControls::BUTTON_COUNT];
+    CHECK(Tablet().Buttons(b) == 0);
+    cfg.buttons = true;
+    TouchControls t(cfg);
+    t.SetScreen(kPadW, kPadH, 0.0f, 0.1f, 1.0f, 0.9f); // black bars above and below
+    CHECK(t.Buttons(b) == 2);
+    for (int i = 0; i < 2; i++) // whole buttons on the picture
+        CHECK(b[i].y - b[i].radius >= 0.1f && b[i].x * kPadW >= b[i].radius * kPadH);
+    t.PointerDown(1, b[0].x, b[0].y);
+    CHECK(t.Input().pause && !t.Input().camera);
+    CHECK(t.Buttons(b) == 2 && b[0].pressed && !b[1].pressed);
+    t.PointerMove(1, 0.5f, 0.5f); // sliding off a button never drives
+    CHECK(Near(t.Input().steer, 0.0f) && Near(t.Input().accelerate, 0.0f));
+    t.PointerUp(1);
+    CHECK(!t.Input().pause);
+    t.PointerDown(1, b[1].x, b[1].y);
+    CHECK(t.Input().camera);
+    t.PointerUp(1);
+    // The gears come with the manual gearbox, and only then take touches.
+    t.SetGears(true);
+    CHECK(t.Buttons(b) == 4);
+    float x = b[2].x, y = b[2].y;
+    t.PointerDown(1, x, y);
+    t.PointerDown(2, b[3].x, b[3].y);
+    CHECK(t.Input().gearUp && t.Input().gearDown);
+    t.PointerUp(1);
+    t.PointerUp(2);
+    t.SetGears(false);
+    t.PointerDown(1, x, y);
+    CHECK(!t.Input().gearUp);
+    // Buttons change sides with the hands.
+    cfg.hand = TOUCH_HAND_LEFT;
+    TouchControls left(cfg);
+    left.SetScreen(kPadW, kPadH, 0.0f, 0.0f, 1.0f, 1.0f);
+    TouchControls::ButtonView m[TouchControls::BUTTON_COUNT];
+    left.Buttons(m);
+    CHECK(Near(m[0].x, b[1].x) && Near(m[1].x, b[0].x));
+    return 0;
+}
+
 int DrivingCircleSteersAcceleratesBrakes()
 {
     TouchControls t;
     t.PointerDown(1, 0.25f, 0.6f); // driving side for a right-handed layout
-    t.PointerMove(1, 0.35f, 0.6f);
+    t.PointerMove(1, 0.36f, 0.6f);
     CHECK(Near(t.Input().steer, 1.0f));  // full right
-    t.PointerMove(1, 0.20f, 0.6f);
+    t.PointerMove(1, 0.1875f, 0.6f);     // halfway between the dead zone and full
     CHECK(Near(t.Input().steer, -0.5f)); // half left
-    t.PointerMove(1, 0.25f, 0.5f);
+    t.PointerMove(1, 0.25f, 0.49f);
     CHECK(Near(t.Input().steer, 0.0f));
     CHECK(Near(t.Input().accelerate, 1.0f)); // up = accelerate
     CHECK(Near(t.Input().brake, 0.0f));
-    t.PointerMove(1, 0.25f, 0.65f);
+    t.PointerMove(1, 0.25f, 0.661f);
     CHECK(Near(t.Input().brake, 0.5f));      // down = brake
     CHECK(Near(t.Input().accelerate, 0.0f));
     t.PointerUp(1);
@@ -188,6 +279,9 @@ int main()
     if (int r = ClassicModeStaysAvailable()) return r;
     if (int r = LeftHandedClassicMirrorsRegions()) return r;
     if (int r = ClassicRegionsExposeGeometry()) return r;
+    if (int r = SteeringIsGradualWithADeadZone()) return r;
+    if (int r = CircleFollowsTheThumb()) return r;
+    if (int r = SmallButtons()) return r;
     printf("touch layout ok\n");
     return 0;
 }

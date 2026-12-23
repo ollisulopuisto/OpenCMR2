@@ -102,6 +102,11 @@ add_executable(touch_overlay_test touch_overlay_texture.cpp ${PROJECT_SOURCE_DIR
 target_include_directories(touch_overlay_test PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_include_directories(touch_overlay_test PRIVATE ${PROJECT_SOURCE_DIR}/src/render)
 add_test(NAME touch_overlay COMMAND touch_overlay_test)
+add_executable(touch_overlay_frame_test touch_overlay_frame.cpp ${PROJECT_SOURCE_DIR}/src/diagnostics/observer.cpp
+    ${PROJECT_SOURCE_DIR}/src/render/gfx_core.cpp ${PROJECT_SOURCE_DIR}/src/render/touch_overlay.cpp ${PROJECT_SOURCE_DIR}/src/render/touch_overlay_shapes.cpp)
+target_include_directories(touch_overlay_frame_test PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(touch_overlay_frame_test PRIVATE SDL3::SDL3)
+add_test(NAME touch_overlay_frame COMMAND touch_overlay_frame_test)
 
 # gamepad_layout_test removed: it exercised the DirectInput-style
 # Input_ReadJoystick layer that the merged upstream input rewrite

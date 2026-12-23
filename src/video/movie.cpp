@@ -142,7 +142,9 @@ extern "C" void Movie_Present(Movie *movie, int x, int y, int width, int height)
             height = fittedHeight;
         }
     }
-    Input_SetTouchMovieRect(x, y, width, height);
+    GfxViewport screen; // the game sets it to its whole screen for a movie
+    Gfx_GetViewport(&screen);
+    Input_SetTouchMovieRect(x, y, width, height, (int)screen.width, (int)screen.height);
     GfxTLVertex v[4];
     float x0 = (float)x, y0 = (float)y, x1 = (float)(x + width), y1 = (float)(y + height);
 

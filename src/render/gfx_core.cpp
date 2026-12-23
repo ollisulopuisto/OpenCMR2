@@ -547,7 +547,9 @@ static float s_clouds[8]={};
 extern "C" void Gfx_SetCloudEnvironment(float coverage,float base,float x,float y,float z){
  s_clouds[0]=coverage;s_clouds[1]=base;s_clouds[2]=x;s_clouds[3]=y;s_clouds[4]=z;
 }
-extern "C" void Gfx_SetRaceWorld(BOOL enabled) { s_raceWorld=enabled!=0; }
+// The game drops s_raceWorld again as soon as a view's world is drawn; this one lasts until the frame is shown.
+static bool s_frameHasRaceWorld=false;
+extern "C" void Gfx_SetRaceWorld(BOOL enabled) { s_raceWorld=enabled!=0; if(s_raceWorld) s_frameHasRaceWorld=true; }
 static int s_gradeArgs[4]={0,0,100,100};   // last Gfx_SetColorGrading args; world-end markers snapshot them
 extern "C" void Gfx_EndWorldEffects(void)
 {
@@ -780,10 +782,10 @@ static void Present(BOOL vsync, bool stretch)
     s_presentCount++;
     Input_SetTouchPicture(s_width, s_height, stretch);
     // Touch pads ride this frame's command stream, recorded last so they
-    // draw on top. s_raceWorld still holds THIS frame's world flag here;
-    // menus skip the overlay.
-    if (s_raceWorld)
+    // draw on top, on frames that showed the race: menus skip the overlay.
+    if (s_frameHasRaceWorld)
         TouchOverlay_RecordFrame(s_width, s_height, stretch);
+    s_frameHasRaceWorld=false;
     s_raceWorld=false;
     s_pendingDust.clear(); // never leak an unflushed view into a later frame
     if (FILE *trace = TraceFile())

@@ -12,6 +12,12 @@
 
 static GfxTexture *s_ring;
 static GfxTexture *s_dot;
+static GfxTexture *s_button[4];
+
+static void FillPause(unsigned char *out, int size) { TouchOverlay_FillButtonBGRA(out, size, 0); }
+static void FillCamera(unsigned char *out, int size) { TouchOverlay_FillButtonBGRA(out, size, 1); }
+static void FillGearUp(unsigned char *out, int size) { TouchOverlay_FillButtonBGRA(out, size, 2); }
+static void FillGearDown(unsigned char *out, int size) { TouchOverlay_FillButtonBGRA(out, size, 3); }
 
 static GfxTexture *MakeTexture(void (*fill)(unsigned char *, int), int size)
 {
@@ -58,9 +64,9 @@ void TouchOverlay_RecordFrame(int contentW, int contentH, bool stretch)
 {
     if (!Input_TouchOverlayActive())
         return;
-    TouchPadView views[4];
+    TouchPadView views[8]; // four classic pads or two circles, and four buttons
     int windowW = 0, windowH = 0;
-    int padCount = Input_GetTouchPads(views, 4, &windowW, &windowH);
+    int padCount = Input_GetTouchPads(views, 8, &windowW, &windowH);
     if (padCount == 0)
         return;
     if (windowW <= 0 || windowH <= 0 || contentW <= 0 || contentH <= 0)
@@ -115,6 +121,16 @@ void TouchOverlay_RecordFrame(int contentW, int contentH, bool stretch)
                                          windowW, windowH, contentW, contentH, stretch, current);
         if (hide && (anchorClamped || currentClamped))
             continue;
+        if (pad->kind >= 6 && pad->kind <= 9) {
+            static void (*const fill[4])(unsigned char *, int) = {FillPause, FillCamera, FillGearUp, FillGearDown};
+            GfxTexture *&texture = s_button[pad->kind - 6];
+            if (texture == NULL)
+                texture = MakeTexture(fill[pad->kind - 6], 128);
+            if (texture != NULL)
+                DrawSpriteQuad(texture, anchor[0], anchor[1], anchor[2], anchor[3],
+                               pad->pressed ? 0xE0FFFFFF : 0x90FFFFFF);
+            continue;
+        }
         // Fixed classic pads idle at their region center; the thumb dot only
         // appears while the pad is actually held.
         bool held = pad->pressed != 0;

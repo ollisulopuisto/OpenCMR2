@@ -154,6 +154,7 @@ int s_touchPendingKey = 0, s_touchCurrentKey = 0;
 bool s_touchReleaseFrame = false;
 TouchPicture s_touchPicture;
 TouchPictureRect s_touchMovieRect;
+bool s_touchSteering = false;           // player one last steered with the pad
 
 bool IosTouchNavigation()
 {
@@ -173,6 +174,10 @@ void LoadTouchConfig()
     config.mode = (strcmp(mode, "classic") == 0 || strcmp(mode, "1") == 0) ? TOUCH_MODE_CLASSIC : TOUCH_MODE_FLOATING;
     const char *hand = Platform_GetSetting("input.touch_handed", "right");
     config.hand = (strcmp(hand, "left") == 0 || strcmp(hand, "1") == 0) ? TOUCH_HAND_LEFT : TOUCH_HAND_RIGHT;
+    // Pause, camera and gears: a tablet has no keys for them.
+    const char *buttons = Platform_GetSetting("input.touch_buttons", "auto");
+    config.buttons = strcmp(buttons, "auto") == 0 ? IosTouchNavigation()
+                                                  : strcmp(buttons, "on") == 0 || strcmp(buttons, "1") == 0;
     s_touchControls.SetConfig(config);
     const char *enable = Platform_GetSetting("input.touch_controls", "auto");
     if (strcmp(enable, "on") == 0 || strcmp(enable, "1") == 0) {
@@ -207,6 +212,23 @@ bool TouchActive()
     if (!s_touchConfigLoaded)
         LoadTouchConfig();
     return s_touchEnabled;
+}
+
+// Gives the pads the window's shape and where the picture is in it.
+void UpdateTouchScreen()
+{
+    int w = 0, h = 0;
+    if (Platform_GetWindow() != NULL)
+        SDL_GetWindowSize(Platform_GetWindow(), &w, &h);
+    if (w <= 0 || h <= 0)
+        return;
+    float marginX = 0.0f, marginY = 0.0f;
+    if (!s_touchPicture.stretch && s_touchPicture.width > 0 && s_touchPicture.height > 0) {
+        float scale = SDL_min((float)w / s_touchPicture.width, (float)h / s_touchPicture.height);
+        marginX = (1.0f - s_touchPicture.width * scale / w) * 0.5f;
+        marginY = (1.0f - s_touchPicture.height * scale / h) * 0.5f;
+    }
+    s_touchControls.SetScreen((float)w, (float)h, marginX, marginY, 1.0f - marginX, 1.0f - marginY);
 }
 
 
@@ -267,29 +289,39 @@ int Input_GetTouchPads(TouchPadView *pads, int maxPads, int *windowW, int *windo
     if (!Input_TouchOverlayActive() || w <= 0 || h <= 0)
         return 0;
     float basis = (float)(w < h ? w : h);
+    UpdateTouchScreen();
+    int n = 0;
+    TouchControls::ButtonView buttons[TouchControls::BUTTON_COUNT];
+    int buttonCount = s_touchControls.Buttons(buttons);
+    for (int i = 0; i < buttonCount && n < maxPads; i++) {
+        TouchPadView *out = &pads[n++];
+        out->active = 1;
+        out->pressed = buttons[i].pressed ? 1 : 0;
+        out->kind = 6 + buttons[i].button;
+        out->anchorX = out->currentX = buttons[i].x * w;
+        out->anchorY = out->currentY = buttons[i].y * h;
+        out->radiusX = out->radiusY = buttons[i].radius * basis;
+    }
     if (s_touchControls.Config().mode == TOUCH_MODE_CLASSIC) {
         TouchControls::TouchRegion regions[4];
-        int n = s_touchControls.ClassicRegions(regions);
-        if (n > maxPads)
-            n = maxPads;
-        for (int i = 0; i < n; i++)
-            FillRegionView(regions[i], (float)w, (float)h, &pads[i]);
+        int count = s_touchControls.ClassicRegions(regions);
+        for (int i = 0; i < count && n < maxPads; i++)
+            FillRegionView(regions[i], (float)w, (float)h, &pads[n++]);
         return n;
     }
-    int n = 0;
-    if (maxPads > 0)
+    if (n < maxPads)
         FillPadView(s_touchControls.DrivePad(), (float)w, (float)h, basis, 0, &pads[n++]);
-    if (maxPads > 1)
+    if (n < maxPads)
         FillPadView(s_touchControls.BrakePad(), (float)w, (float)h, basis, 1, &pads[n++]);
     return n;
 }
 
 namespace {
 
-// A small deflection presses the key; finer analog grading needs the game's
-// joystick bindings, which the floating design has not settled. NOT settled:
-// this press threshold, like the TouchConfig geometry it derives from.
-const float kTouchPressThreshold = 0.05f;
+// The pads drive gradually, as a stick does (AccumulateTouch). Code that asks
+// for the arrow keys themselves, as the replay's camera does, gets a press
+// from here on.
+const float kTouchPressThreshold = 0.25f;
 
 bool TouchKeyDown(int key)
 {
@@ -304,6 +336,7 @@ bool TouchKeyDown(int key)
     case INPUT_KEY_UP: return in.accelerate > kTouchPressThreshold;
     case INPUT_KEY_DOWN: return in.brake > kTouchPressThreshold;
     case INPUT_KEY_SPACE: return in.handbrake;
+    case INPUT_KEY_ESCAPE: return in.pause;
     default: return false;
     }
 }
@@ -327,6 +360,8 @@ void MergeTouchKeys(BYTE keys[256])
         keys[INPUT_KEY_DOWN] |= 0x80;
     if (in.handbrake)
         keys[INPUT_KEY_SPACE] |= 0x80;
+    if (in.pause)
+        keys[INPUT_KEY_ESCAPE] |= 0x80;
 }
 
 void EnsureInit()
@@ -679,8 +714,11 @@ void Accumulate(Player &player, InputDevice *device, const Profile &profile, Cha
                 use->hasAxis[ChannelOf(action)] = use->hasAxis[ChannelOf(action)] || device != NULL;
                 if (value > INPUT_FULL / 4) {
                     use->analog[ChannelOf(action)] = true;
-                    if (action <= INPUT_STEER_RIGHT)
+                    if (action <= INPUT_STEER_RIGHT) {
                         player.steering = device;
+                        if (&player == &s_players[0])
+                            s_touchSteering = false;
+                    }
                 }
             } else if (value != 0) {
                 use->digital[ChannelOf(action)] = true;
@@ -690,20 +728,35 @@ void Accumulate(Player &player, InputDevice *device, const Profile &profile, Cha
 }
 
 // Shared pads have fixed driving actions, independent of physical keyboard
-// remaps and keyboard ownership. Keep their established digital threshold.
+// remaps and keyboard ownership. Steering, throttle and brake are gradual, so
+// they count as an axis.
 void AccumulateTouch(Player &player, ChannelUse *use)
 {
-    const struct { int action; int key; } actions[] = {
-        {INPUT_STEER_LEFT, INPUT_KEY_LEFT}, {INPUT_STEER_RIGHT, INPUT_KEY_RIGHT},
-        {INPUT_THROTTLE, INPUT_KEY_UP}, {INPUT_BRAKE, INPUT_KEY_DOWN},
-        {INPUT_HANDBRAKE, INPUT_KEY_SPACE},
+    if (!TouchActive() || (IosTouchNavigation() && s_touchContext != INPUT_TOUCH_DRIVING))
+        return;
+    // Between touches the pads still are the player's axis on a tablet: the
+    // car must not switch to the keys' steering each time a thumb lifts.
+    if (IosTouchNavigation() || s_touchControls.HasPointers())
+        use->hasAxis[CHANNEL_STEERING] = use->hasAxis[CHANNEL_PEDALS] = true;
+    TouchInput in = s_touchControls.Input();
+    const struct { int action; float amount; } actions[] = {
+        {INPUT_STEER_LEFT, -in.steer}, {INPUT_STEER_RIGHT, in.steer},
+        {INPUT_THROTTLE, in.accelerate}, {INPUT_BRAKE, in.brake},
+        {INPUT_HANDBRAKE, in.handbrake ? 1.0f : 0.0f},
+        {INPUT_CAMERA, in.camera ? 1.0f : 0.0f},
+        {INPUT_SHIFT_UP, in.gearUp ? 1.0f : 0.0f}, {INPUT_SHIFT_DOWN, in.gearDown ? 1.0f : 0.0f},
+        // What Escape gives: the pause on a stage, back in a replay's menus.
+        {INPUT_PAUSE, in.pause ? 1.0f : 0.0f}, {INPUT_MENU_BACK, in.pause ? 1.0f : 0.0f},
     };
-    for (const auto &binding : actions) {
-        if (!TouchKeyDown(binding.key))
+    for (const auto &source : actions) {
+        if (source.amount <= 0.0f)
             continue;
-        player.values[binding.action] = INPUT_FULL;
-        if (binding.action <= INPUT_BRAKE)
-            use->digital[ChannelOf(binding.action)] = true;
+        int value = (int)lround(source.amount * INPUT_FULL);
+        player.values[source.action] = std::max(player.values[source.action], value);
+        if (source.action <= INPUT_BRAKE)
+            use->analog[ChannelOf(source.action)] = true;
+        if (source.action <= INPUT_STEER_RIGHT)
+            s_touchSteering = true;
         if (use->given == NULL)
             use->given = &Bindings_TouchProfile();
     }
@@ -749,6 +802,8 @@ const Profile *UpdatePlayer(int index)
                             INPUT_KEY_RETURN, INPUT_KEY_ESCAPE};
         for (int i = 0; i < 6; ++i)
             if (s_touchCurrentKey == keys[i]) player.values[INPUT_MENU_LEFT + i] = INPUT_FULL;
+        // Escape is the pause as well: it closes the in-race menu.
+        if (s_touchCurrentKey == INPUT_KEY_ESCAPE) player.values[INPUT_PAUSE] = INPUT_FULL;
     }
     // The kind of input last used decides; before any input, an axis if the
     // player has one.
@@ -949,6 +1004,10 @@ extern "C" void Input_Update(void)
         s_touchCurrentKey = s_touchPendingKey;
         s_touchPendingKey = 0;
         s_touchReleaseFrame = true;
+    } else if (IosTouchNavigation() && s_touchContext == INPUT_TOUCH_MENU) {
+        // A swipe held down: the game repeats a held direction by itself.
+        const int keys[] = {0, INPUT_KEY_LEFT, INPUT_KEY_RIGHT, INPUT_KEY_UP, INPUT_KEY_DOWN};
+        s_touchCurrentKey = keys[s_touchNavigation.Held(SDL_GetTicks())];
     }
     SDL_UpdateJoysticks();
     ScanJoysticks();
@@ -1001,6 +1060,8 @@ extern "C" BOOL Input_IsSmoothSteering(int player)
     // first that can steer.
     if (player < 0 || player >= INPUT_PLAYERS)
         return FALSE;
+    if (player == 0 && s_touchSteering)
+        return TRUE; // a thumb on glass jumps as a stick does
     const InputDevice *steering = s_players[player].steering;
     for (const InputDevice &device : s_devices)
         if (steering == &device && device.id != 0)
@@ -1137,9 +1198,9 @@ extern "C" void Input_CancelTouchNavigation(void)
     s_touchReleaseFrame = false;
 }
 
-extern "C" void Input_SetTouchMovieRect(int x, int y, int width, int height)
+extern "C" void Input_SetTouchMovieRect(int x, int y, int width, int height, int screenWidth, int screenHeight)
 {
-    s_touchMovieRect = TouchPictureRect{x, y, width, height};
+    s_touchMovieRect = TouchPictureRect{x, y, width, height, screenWidth, screenHeight};
 }
 
 extern "C" void Input_SetTouchPicture(int width, int height, BOOL stretch)
@@ -1155,6 +1216,16 @@ extern "C" void Input_ResetTouchNavigation(void)
         s_touchControls = TouchControls();
         s_touchConfigLoaded = false;
     }
+}
+
+extern "C" void Input_SetTouchGears(BOOL manual)
+{
+    s_touchControls.SetGears(manual != 0);
+}
+
+extern "C" BOOL Input_TouchCameraDown(void)
+{
+    return Input_TouchOverlayActive() && s_touchControls.Input().camera;
 }
 
 extern "C" int Input_GetTouchContext(void) { return s_touchContext; }
@@ -1204,6 +1275,7 @@ extern "C" int Input_TouchEvent(int type, long long fingerId, float x, float y)
             return key;
         }
     }
+    UpdateTouchScreen();
     int id = (int)(fingerId & 0x7fffffff);
     if (type == 0)
         s_touchControls.PointerDown(id, x, y);

@@ -10,6 +10,7 @@ All notable changes to OpenCMR2 are documented here.
 - Fog: a car far to the side of the view no longer throws its headlight glow into the middle of the picture (its position overflowed).
 - **Look change on macOS and Windows:** rounded road crests, the complete cockpit, 3D hedges and strips in every country (with prepared textures), reacting spectators and particles lit by car lights are on by default. Each option with `0` turns one off. Other platforms are unchanged.
 - Cockpit view renders faster with the same picture (Kenya, M2: about 13 -> 9 ms per frame before scaling and present). Other views gain a little too. No new options; see HANDOFF.md.
+- iPhone/iPad touch driving: gradual steering, throttle and brake with a small dead zone (was all or nothing), a circle that follows the thumb, and pause, camera and (manual gearbox) gear buttons. Held swipes keep moving sliders; swipes may end in the black bars. The driving circles are now really drawn (they never were), a tap skips movies on dense displays, and two-finger back closes the pause menu. Tried in the iPad simulator, not on a device.
 - **Look change:** cockpit windscreen dirt is now small splashes over a thin film, left where the car's own wipers do not reach (`--windshield-dirt-fine 0` = old blobs).
 - Windscreen dirt and cracks are drawn on the cockpit's own windscreen: nothing above the upper rim, no diagonal edge.
 - `--cockpit-full-interior`: side window glass continues rearward and is mirrored to the passenger side.

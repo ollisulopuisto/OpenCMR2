@@ -52,6 +52,54 @@ void TouchOverlay_FillDotBGRA(unsigned char *out, int size)
 }
 
 
+static bool InBox(float x, float y, float x0, float y0, float x1, float y1)
+{
+    return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+}
+
+static bool ButtonSign(int icon, float x, float y)
+{
+    float ax = fabsf(x);
+    switch (icon) {
+    case 0: // two bars
+        return ax >= 0.12f && ax <= 0.32f && fabsf(y) <= 0.38f;
+    case 1: { // a camera: body with a round lens, and the viewfinder's hump
+        float lens = sqrtf(x * x + (y - 0.05f) * (y - 0.05f));
+        bool body = InBox(x, y, -0.48f, -0.22f, 0.48f, 0.34f) || InBox(x, y, -0.18f, -0.36f, 0.18f, -0.22f);
+        return body && !(lens > 0.13f && lens < 0.21f);
+    }
+    case 3: // an arrowhead down
+        y = -y;
+        // fall through
+    case 2: // an arrowhead up
+        return y >= -0.40f && y <= 0.30f && ax <= (y + 0.40f) * 0.65f;
+    default:
+        return false;
+    }
+}
+
+void TouchOverlay_FillButtonBGRA(unsigned char *out, int size, int icon)
+{
+    for (int y = 0; y < size; y++) {
+        for (int x = 0; x < size; x++) {
+            // Four samples a side smooth the sign's edges.
+            int inside = 0;
+            for (int s = 0; s < 16; s++) {
+                float sx = (x + ((s & 3) + 0.5f) / 4.0f) / size * 2.0f - 1.0f;
+                float sy = (y + ((s >> 2) + 0.5f) / 4.0f) / size * 2.0f - 1.0f;
+                inside += ButtonSign(icon, sx, sy) ? 1 : 0;
+            }
+            float nx = (x + 0.5f) / size * 2.0f - 1.0f;
+            float ny = (y + 0.5f) / size * 2.0f - 1.0f;
+            float disc = (255 - SmoothStep(0.90f, 0.98f, sqrtf(nx * nx + ny * ny))) / 255.0f;
+            float sign = inside / 16.0f;
+            unsigned char *px = out + (y * size + x) * 4;
+            px[0] = px[1] = px[2] = (unsigned char)(sign * 255.0f + 0.5f);
+            px[3] = (unsigned char)(disc * (0.45f + 0.55f * sign) * 255.0f + 0.5f);
+        }
+    }
+}
+
 static float ClampF(float v, float lo, float hi)
 {
     return v < lo ? lo : v > hi ? hi : v;
