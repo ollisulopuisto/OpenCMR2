@@ -436,8 +436,63 @@ static int StackedIntegration(const char*fixture){
  GfxDrawHook=nullptr;SceneryPack_Clear();Gfx_Shutdown();std::filesystem::remove_all(temp);
  puts("stacked crown+trunk billboards: one converted tree from both cards, fitted per quad; apart/cut/third card/unverified keep the original: pass");return 0;
 }
+
+// Car reflection faces (Graphics_RenderNodeCubeMapFaces): the six faces of one cube render draw the
+// same fixed parts in the same frame, with the same vertex colours and clock, so the relief's
+// vertices are computed once per part and drawn again from that copy, byte for byte. Outside the
+// faces, and in the next cube render, they are computed from the live colours again.
+static int RepeatIntegration(){
+ fixedMode=true;memset(fixedAlpha,255,sizeof fixedAlpha);CHECK(Gfx_SetVideoMode(640,480,FALSE));
+ GfxMatrix identity={};identity._11=identity._22=identity._33=identity._44=1;Gfx_SetTransform(GFX_TRANSFORM_WORLD,&identity);
+ Texture tex={};strcpy(tex.name,"tresh_test.dds");tex.pSurface=Gfx_CreateTexture(8,8,GFX_FORMAT_BGRA8,1,0);
+ D3DTextureManager manager={};manager.textureBuffer[0]=&tex;SceneryPackTestAccess::Set(&manager,1);
+ MeshVertexF v[4]={};float p[4][3]={{0,4,10},{8,4,10},{0,0,10},{8,0,10}};
+ for(int i=0;i<4;i++){v[i].x=p[i][0];v[i].y=p[i][1];v[i].z=p[i][2];v[i].diffuseColour=0xff808080;v[i].textureCoordinates[0][0]=i%2;v[i].textureCoordinates[0][1]=i/2;}
+ unsigned short ix[]={0,1,3,0,3,2};MeshPart part={};part.texture=0;part.indexCount=6;part.pData=ix;
+ Mesh mesh={};mesh.flags=0x801;mesh.pVertexData=(DWORD*)v;mesh.field_0x10=4;
+ auto draw=[&](){captured.clear();bool ok=SceneryPack_DrawFixedPart(&mesh,&part);Gfx_Present(FALSE);return ok;};
+ SceneryPack_Clear();
+ CHECK(draw()&&captured.size()==54);auto outside=captured;
+ unsigned long long reused=0,checked=0,mismatched=0;
+ SceneryPack_BeginReflectionFaces(false);
+ CHECK(draw());CHECK(captured.size()==outside.size()&&!memcmp(captured.data(),outside.data(),captured.size()*sizeof(GfxVertex)));
+ for(int face=1;face<6;face++){CHECK(draw());CHECK(!memcmp(captured.data(),outside.data(),captured.size()*sizeof(GfxVertex)));}
+ SceneryPack_GetReflectionFaceStatus(&reused,&checked,&mismatched);CHECK(reused==5&&checked==0&&mismatched==0);
+ // The copy is the first face's: a colour written mid-render (which the game never does) is not read again.
+ v[0].diffuseColour=v[1].diffuseColour=v[2].diffuseColour=v[3].diffuseColour=0xff204060;
+ CHECK(draw());CHECK(!memcmp(captured.data(),outside.data(),captured.size()*sizeof(GfxVertex)));
+ SceneryPack_EndReflectionFaces();
+ // Outside the faces every draw reads the live colours.
+ CHECK(draw());CHECK(memcmp(captured.data(),outside.data(),captured.size()*sizeof(GfxVertex))!=0);auto relit=captured;
+ // The next cube render starts from the live colours too.
+ SceneryPack_BeginReflectionFaces(false);CHECK(draw());CHECK(!memcmp(captured.data(),relit.data(),captured.size()*sizeof(GfxVertex)));SceneryPack_EndReflectionFaces();
+ // Checking mode (video.gpu_pass_log) recomputes every repeat and counts copies that differ.
+ SceneryPack_BeginReflectionFaces(true);CHECK(draw());CHECK(draw());
+ v[0].diffuseColour=0xff808080;CHECK(draw());CHECK(!memcmp(captured.data(),relit.data(),captured.size()*sizeof(GfxVertex)));SceneryPack_EndReflectionFaces();
+ SceneryPack_GetReflectionFaceStatus(&reused,&checked,&mismatched);CHECK(reused==8&&checked==2&&mismatched==1);
+ // In the faces the copy goes with its box: drawn while the face sees it, dropped when it does not.
+ {
+  GfxMatrix projection={};projection._11=projection._22=1;projection._33=80.f/79.9f;projection._34=1;projection._43=-.1f*80.f/79.9f;
+  GfxMatrix away=identity;away._41=-100;   // view moved 100 units to the right of the strip
+  GfxViewport face={0,0,64,64,0,1};Gfx_SetViewport(&face);Gfx_SetTransform(GFX_TRANSFORM_PROJECTION,&projection);
+  Gfx_SetOffscreenCull(TRUE);SceneryPack_BeginReflectionFaces(false);
+  draws=0;CHECK(draw()&&captured.size()==54&&draws==1);
+  Gfx_SetTransform(GFX_TRANSFORM_VIEW,&away);draws=0;CHECK(draw()&&captured.empty()&&draws==0);
+  Gfx_SetTransform(GFX_TRANSFORM_VIEW,&identity);draws=0;CHECK(draw()&&captured.size()==54&&draws==1);
+  SceneryPack_EndReflectionFaces();Gfx_SetOffscreenCull(FALSE);Gfx_SetTransform(GFX_TRANSFORM_PROJECTION,&identity);
+  SceneryPack_GetReflectionFaceStatus(&reused,&checked,&mismatched);CHECK(reused==10);
+ }
+ // A part drawn under another world matrix inside the faces is rebuilt, not reused.
+ SceneryPack_BeginReflectionFaces(false);CHECK(draw());GfxMatrix moved=identity;moved._41=2;Gfx_SetTransform(GFX_TRANSFORM_WORLD,&moved);
+ CHECK(draw());Gfx_SetTransform(GFX_TRANSFORM_WORLD,&identity);SceneryPack_EndReflectionFaces();
+ SceneryPack_GetReflectionFaceStatus(&reused,&checked,&mismatched);CHECK(reused==10);
+ SceneryPack_Clear();Gfx_Shutdown();
+ puts("SceneryPack reflection faces: one relief computation per part per cube render, live colours outside it, checking mode counts differences");return 0;
+}
+
 int main(int argc,char **argv){
  if(argc>2&&!strcmp(argv[2],"fixed"))return FixedIntegration();
+ if(argc>2&&!strcmp(argv[2],"repeat"))return RepeatIntegration();
  if(argc>2&&!strcmp(argv[2],"generic"))return GenericIntegration();
  if(argc>2&&!strcmp(argv[2],"greece"))return GreeceIntegration();
  if(argc>2&&!strcmp(argv[2],"rows"))return RowIntegration(argv[1]);

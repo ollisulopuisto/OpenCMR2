@@ -29,6 +29,23 @@ inline int ReflectionCube_Size(int requested, int original)
     return 256; // bounded six-face cost; no unlimited texture allocation
 }
 
+// video.reflection_faces_per_frame (1..6, default 6 = the original): the faces of a car reflection
+// cube one render redraws (bit i = face i), from the cursor on, and the cursor of the next render.
+// consecutive: the cube was rendered in the previous frame too; otherwise all six are redrawn.
+struct ReflectionFaceTurn { unsigned mask; unsigned nextCursor; };
+inline ReflectionFaceTurn ReflectionFaces_Turn(int facesPerFrame, unsigned cursor, bool consecutive)
+{
+    int n = facesPerFrame < 1 ? 1 : facesPerFrame > 6 ? 6 : facesPerFrame;
+    if (!consecutive)
+        n = 6;
+    cursor %= 6;
+    unsigned mask = 0;
+    for (int k = 0; k < n; k++)
+        mask |= 1u << ((cursor + (unsigned)k) % 6);
+    ReflectionFaceTurn turn = { mask, (cursor + (unsigned)n) % 6 };
+    return turn;
+}
+
 
 struct StageObject;
 

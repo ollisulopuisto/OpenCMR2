@@ -13,6 +13,20 @@ All notable changes to OpenCMR2 are documented here.
   2,914 over all stages. Hairpin outsides give up at most 1 m or 12% of the road width. The dirt roads of
   uk01, uk04, uk06, uk08 and ken03, which were skipped before, are rounded too. Still never wider than
   the real road; grip and collision unchanged. Checked natively on France only.
+- Converted 3D trees with `--tree-match-lighting 1` (the default) no longer cost extra GPU time:
+  the card colour stage takes a direct path in the fragment shader (same values as the general
+  path; GL pixel harness byte-identical). Native Sweden 3:0 demo: main scene GPU with the option
+  on was ~18% above off, now within ~1%.
+- Car reflections cost less, with the same picture: the six reflection faces compute the
+  scenery-pack relief (FixedStrip, Greece1 brush walls) once per frame instead of six times,
+  and skip draws that lie wholly outside the face (most of them: each face is a 90 degree view,
+  but every face drew every nearby sector). Native France 2:0 demo: reflection CPU about
+  2.6 -> 1.3 ms per frame, reflection GPU about -35% (Sweden 3:0: -43%), geometry upload about -30%.
+  `video.reflection_cull = 0` draws everything as before. New opt-in
+  `video.reflection_faces_per_frame = 1..6` (default 6, as the original) redraws only that many
+  faces per frame in turn (reflections lag; 2 faces: reflection GPU about -75% vs before).
+  `video.gpu_pass_log = 1` also logs the reflection cost per face, per-frame bind counts and
+  scenery counts at each attract capture.
 - **`--roads round` look change (default in `--asset-upgrades` and `--all-mods`):** the drawn road is
   never wider than the real one. The outside of bends is cut inside the original corners instead of
   bulging past them (up to 1.26 m of road drawn over grass before, 0 now), and wobble only eats into
