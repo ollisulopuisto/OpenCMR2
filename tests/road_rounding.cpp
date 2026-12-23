@@ -21,7 +21,8 @@ static void put32(std::vector<u8>&b,size_t o,uint32_t v){memcpy(&b[o],&v,4);}
 static void putf(std::vector<u8>&b,size_t o,float v){memcpy(&b[o],&v,4);}
 static uint32_t get32(const std::vector<u8>&b,size_t o){uint32_t v;memcpy(&v,&b[o],4);return v;}
 static float getf(const std::vector<u8>&b,size_t o){float v;memcpy(&v,&b[o],4);return v;}
-static double ground(double x,double z){return 0.05*x+0.02*z+1;} // sloped plane
+static double g_bank=0; // slope of the ground beside the 8 m wide road (radius 36..44)
+static double ground(double x,double z){return 0.05*x+0.02*z+1+g_bank*std::max(0.0,std::fabs(std::hypot(x,z)-40)-4);} // sloped plane, optional banks
 
 struct Mesh{std::vector<float> v;std::vector<int> t;std::vector<int> tex;};
 // Road centreline: 7 points on a quarter circle of radius 40 (15-degree turns).
@@ -125,14 +126,12 @@ int main(){
   CHECK(RoadRounding::Apply(in.data(),in.size(),"fra03",out,&st));
   Parsed a=Parse(in),b=Parse(out);CHECK(a.ok&&b.ok);
   CHECK(st.outlineEdges==12&&st.roundedEdges>0&&st.addedVertices>0&&b.tri.size()>a.tri.size());
-  // Original vertices and lights of every mesh stay in place; only a cut corner's position changes.
-  int movedCopies=0;int nm=in[26];uint32_t nvIn=get32(in,20),ntIn=get32(in,32),nvOut=get32(out,20),ntOut=get32(out,32);
+  // Original vertices and lights of every mesh stay byte-identical, in place.
+  int nm=in[26];uint32_t nvIn=get32(in,20),ntIn=get32(in,32),nvOut=get32(out,20),ntOut=get32(out,32);
   size_t vsIn=48+nm*288+136+ntIn*76,vsOut=48+nm*288+136+ntOut*76;
   for(int i=0;i<nm;i++){size_t h=48+i*288;uint32_t vc=get32(in,h+16);
-   for(uint32_t k=0;k<vc;k++){const u8*p=&in[vsIn+get32(in,h+12)+k*48],*q=&out[vsOut+get32(out,h+12)+k*48];CHECK(!memcmp(p+12,q+12,36));
-    const bool same=!memcmp(p,q,12);if(!same){movedCopies++;float x=getf(in,p-&in[0]),z=getf(in,p-&in[0]+8);CHECK(std::fabs(std::hypot(x,z)-44)<1e-3);}}
+   CHECK(!memcmp(&in[vsIn+get32(in,h+12)],&out[vsOut+get32(out,h+12)],vc*48));
    CHECK(!memcmp(&in[vsIn+nvIn*48+get32(in,h+52)],&out[vsOut+nvOut*48+get32(out,h+52)],vc*4));}
-  CHECK(movedCopies==5*meshes); // outside corners only, in every mesh that shares them
   // Texture/name tail is carried over and its offset moved with the geometry.
   CHECK(!strcmp((char*)&out[get32(out,12)],"T_1a")&&!strcmp((char*)&out[get32(out,12)+260],"Gr_1a"));
   // No triangle flips or collapses in plan; textures only from the source set.
@@ -188,9 +187,22 @@ int main(){
  // than cutting each face on its own.
  {std::vector<u8> in=Build("T_1a",1,2.0),merged,single;RoadRounding::Options o;RoadRounding::Stats sm;
   CHECK(RoadRounding::Apply(in.data(),in.size(),"fra03",merged,&sm,o));o.mergePairs=false;CHECK(RoadRounding::Apply(in.data(),in.size(),"fra03",single,nullptr,o));
-  auto thinnest=[](const Parsed&p){double lo=180;for(size_t t=0;t<p.tri.size();t++)for(int c=0;c<3;c++){auto&q=p.pos[p.tri[t][c]];auto&r=p.pos[p.tri[t][(c+1)%3]];auto&w=p.pos[p.tri[t][(c+2)%3]];
-   double ax=r[0]-q[0],az=r[2]-q[2],bx=w[0]-q[0],bz=w[2]-q[2];lo=std::min(lo,std::acos(std::max(-1.0,std::min(1.0,(ax*bx+az*bz)/(std::hypot(ax,az)*std::hypot(bx,bz)))))*180/M_PI_);}return lo;};
-  CHECK(sm.mergedPairs>0&&thinnest(Parse(merged))>thinnest(Parse(single)));}
+  // Ledges beside the curve are thin by nature and never merged: average over all triangles.
+  auto shape=[](const Parsed&p){double sum=0;for(size_t t=0;t<p.tri.size();t++){double lo=180;for(int c=0;c<3;c++){auto&q=p.pos[p.tri[t][c]];auto&r=p.pos[p.tri[t][(c+1)%3]];auto&w=p.pos[p.tri[t][(c+2)%3]];
+   double ax=r[0]-q[0],az=r[2]-q[2],bx=w[0]-q[0],bz=w[2]-q[2];lo=std::min(lo,std::acos(std::max(-1.0,std::min(1.0,(ax*bx+az*bz)/(std::hypot(ax,az)*std::hypot(bx,bz)))))*180/M_PI_);}sum+=lo;}return sum/p.tri.size();};
+  CHECK(sm.mergedPairs>0&&shape(Parse(merged))>shape(Parse(single)));}
+ // Banks right beside the road (60 percent) do not keep corners sharp, and the
+ // ground beside the road stays exactly where it was: only road is re-cut.
+ for(int meshes:{1,2})for(int var:{0,60}){g_bank=0.6;std::vector<u8> in=Build("T_1a",meshes),out;RoadRounding::Stats st;RoadRounding::Options o;o.variation=var;
+  const bool done=RoadRounding::Apply(in.data(),in.size(),"fra03",out,&st,o);g_bank=0;CHECK(done);Parsed a=Parse(in),b=Parse(out);CHECK(a.ok&&b.ok&&OpenEdges(a)==OpenEdges(b));
+  RoadPlan::Metrics m=Plan(a,b);CHECK(RoadPlan::Quantile(m.over,1)<=0.002&&st.cutCorners==5&&st.maxCut>0.2&&MaxOutlineTurn(b,0,1)<MaxOutlineTurn(a,0,1)*0.5);
+  auto tri=[](const Parsed&p,int t){std::array<Key,3> k{K(p.pos[p.tri[t][0]]),K(p.pos[p.tri[t][1]]),K(p.pos[p.tri[t][2]])};std::sort(k.begin(),k.end());return k;};std::set<std::array<Key,3>> kept;for(size_t t=0;t<b.tri.size();t++)if(b.tex[t]==1)kept.insert(tri(b,(int)t));
+  const double sign=Area(a,0)>0?1:-1;for(size_t t=0;t<b.tri.size();t++)CHECK(Area(b,(int)t)*sign>0);
+  for(size_t t=0;t<a.tri.size();t++)if(a.tex[t]==1)CHECK(kept.count(tri(a,(int)t)));
+  // The new ground-textured ledges lie on the original road surface.
+  int ledge=0;std::set<std::array<Key,3>> old;for(size_t t=0;t<a.tri.size();t++)old.insert(tri(a,(int)t));
+  for(size_t t=0;t<b.tri.size();t++)if(b.tex[t]==1&&!old.count(tri(b,(int)t))){ledge++;for(int c=0;c<3;c++){auto&v=b.pos[b.tri[t][c]];CHECK(std::fabs(v[1]-(0.05*v[0]+0.02*v[2]+1))<2e-3);}}
+  CHECK(ledge>0&&st.ledges==12);}
  // Interior rows: a two-lane road (one texture) bends its centre row with
  // the outline; no wobble there, cover stays exact; off = centre row straight.
  {std::vector<u8> in=Build("T_1a",2,0,true),out,flat;RoadRounding::Stats st,sf;RoadRounding::Options o;o.variation=60;
@@ -217,12 +229,15 @@ int main(){
  CHECK(RoadRounding::RoadPattern("fin01")&&RoadRounding::RoadPattern("ITA-ch")&&!RoadRounding::RoadPattern("cha01")&&!RoadRounding::RoadPattern("fi"));
  // UK: uk01..uk11 and challenge cha08 ("uki-ch"): tarmac (T_, TL_, TLJ_, TJ_,
  // T32T, T_M, G2T_, tc_, tsr_), gravel (G_) and mud road (M_<digit>, M_so)
- // match; the grass verges (Gr_G, Gr_M, tw_), mud-grass fields (M_Gr) and
- // lakes (Lk_) never do (collision surface ids 0/15/20 vs 19/21-24).
+ // match, and so do the dirt roads of uk01/uk04 (M_Gr4, M_GrT4) and uk06/uk08
+ // (Dt_, joints M3_Gr3 and G2M): 9.5 m wide between grass, collision surface
+ // 19. The grass verges (Gr_G, Gr_M, tw_) and lakes (Lk_) never do (21-24).
  for(const char*stage:{"uk01","UK11","uki-ch"}){const char*p=RoadRounding::RoadPattern(stage);CHECK(p);
   std::regex rx(p,std::regex::icase);
-  for(const char*n:{"T_1a","T_3b","TL_1b","TLJ_1a","TJ_1a","T32T1b","T_M1b","G2T_M1a","g2t_m3a","tc_1c","tsr_1a","TL_slo1a","G_1a","G_1ajcn","G_GM1c","g_gr1c","G_LM1a","M_1a","M_1b","M_so1a"})CHECK(std::regex_search(std::string(n),rx));
-  for(const char*n:{"Gr_G1a","Gr_M1a","Gr_1a","Gr_4a","M_Gr4a","M_GrT4c","Lk_1b","Lk_e1c","tw_gr1a","Stn_1b","Rnd_bt1a","K_1b","Wal_si2t","GL_1a"})CHECK(!std::regex_search(std::string(n),rx));}
+  for(const char*n:{"T_1a","T_3b","TL_1b","TLJ_1a","TJ_1a","T32T1b","T_M1b","G2T_M1a","g2t_m3a","tc_1c","tsr_1a","TL_slo1a","G_1a","G_1ajcn","G_GM1c","g_gr1c","G_LM1a","M_1a","M_1b","M_so1a","M_Gr4a","M_Gr4d","M_GrT4c","Dt_1b","M3_Gr3mg","G2M4amg"})CHECK(std::regex_search(std::string(n),rx));
+  for(const char*n:{"Gr_G1a","Gr_M1a","Gr_1a","Gr_4a","Gr3_LM1b","Gr_MP4d","Lk_1b","Lk_e1c","tw_gr1a","Stn_1b","Rnd_bt1a","K_1b","Wal_si2t","GL_1a"})CHECK(!std::regex_search(std::string(n),rx));}
+ // Kenya: ken03 also runs on mud (MR_) and tarmac (T_); its grass (mrg_) is not road.
+ {std::regex rx(RoadRounding::RoadPattern("ken03"),std::regex::icase);for(const char*n:{"rd_ga","rdkn_t1","mr_1a","t_1b"})CHECK(std::regex_search(std::string(n),rx));for(const char*n:{"mrg_kn1","mrg_egB","tre_1a"})CHECK(!std::regex_search(std::string(n),rx));}
  CHECK(!RoadRounding::RoadPattern("u")&&!RoadRounding::RoadPattern("")&&!RoadRounding::RoadPattern("k01"));
  puts("road rounding: bend rounded, inside the real road, stitched, on original ground, originals kept, refusals untouched");
  return 0;
