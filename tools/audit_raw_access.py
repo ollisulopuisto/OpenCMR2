@@ -45,7 +45,14 @@ CACHE = ROOT / "build/tools/raw_access"
 PLUGIN = ROOT / "build/tools/RawAccess.so"
 REVIEWS = ROOT / "tools/raw_access/reviewed.json"
 TARGETS = {"i386": "i386-pc-linux-gnu", "x86_64": "x86_64-pc-linux-gnu", "windows": "x86_64-pc-windows-msvc"}
-FLAGS = ["-fsyntax-only", "-std=gnu++17", "-fwrapv", "-fno-strict-aliasing", "-fms-extensions", "-fsigned-char",
+SYSROOT = []
+if sys.platform == "darwin":
+    # No glibc headers here: the macOS SDK's i386/x86_64 targets have the same
+    # pointer and integer sizes. (Its C++ library is libc++, not libstdc++,
+    # which only matters for port code that reaches into std containers.)
+    TARGETS.update({"i386": "i386-apple-macosx10.13", "x86_64": "x86_64-apple-macosx10.13"})
+    SYSROOT = ["-isysroot", subprocess.run(["xcrun", "--show-sdk-path"], capture_output=True, text=True).stdout.strip()]
+FLAGS = [*SYSROOT, "-fsyntax-only", "-std=gnu++17", "-fwrapv", "-fno-strict-aliasing", "-fms-extensions", "-fsigned-char",
          f"-I{GAME}", f"-I{ROOT / 'src'}", f"-I{ROOT / 'src/port/compat'}", "-include", str(ROOT / "src/port/types.h"),
          "-include", str(ROOT / "src/port/msvcrt.h"), "-Wno-everything"]
 ANNOTATION = re.compile(r"^// (?:FUNCTION|LIBRARY|TODO|STUB): CMR2 (0x[0-9a-fA-F]+)")
@@ -62,8 +69,16 @@ OUT_SOURCES = {
     "param:Audio_LockBuffer#3": "bytes",
     "param:Audio_LockBuffer#5": "bytes",
 }
-# Platform fields that point at pixels.
-DATA_FIELDS = {"field:GfxLockedRect::pixels": "bytes"}
+# Platform fields that point at pixels, or at the payload a peer sent (the
+# platform copies it after the system message as received).
+DATA_FIELDS = {"field:GfxLockedRect::pixels": "bytes",
+               "field:NetMsgCreatePlayer::lpData": "wire", "field:NetMsgSetPlayerData::lpData": "wire"}
+# Functions outside game/ that return text or the storage of a byte container:
+# strings, a pointer into a string, or std::vector/std::string data. Checked
+# like file data: a pointer-sized read or a record whose layout differs
+# would still be a bug.
+TEXT_SOURCES = {"ret:Sys_GetCarDisplayName", "ret:Sys_GetOptionText", "ret:strchr", "ret:strrchr",
+                "ret:c_str", "ret:data"}
 # Native records the platform hands over instead of wire data: the system
 # messages (sender id 0) of the network layer, built in native layout.
 NATIVE_VIEWS = {"param:Network_PollReceivedMessageBuffer#1":
@@ -87,8 +102,10 @@ def build_plugin():
     cxxflags = subprocess.run(["llvm-config", "--cxxflags"], capture_output=True, text=True, check=True).stdout.split()
     cxxflags = [f for f in cxxflags if not f.startswith("-std=")]
     print("building the raw-access plugin", file=sys.stderr)
-    subprocess.run(["clang++", "-shared", "-fPIC", "-O1", "-std=c++17", "-fno-rtti", *cxxflags, str(PLUGIN_SOURCE),
-                    "-o", str(PLUGIN)], check=True)
+    # macOS links a plugin against the symbols of the clang that loads it.
+    ldflags = ["-undefined", "dynamic_lookup"] if sys.platform == "darwin" else []
+    subprocess.run(["clang++", "-shared", "-fPIC", "-O1", "-std=c++17", "-fno-rtti", *cxxflags, *ldflags,
+                    str(PLUGIN_SOURCE), "-o", str(PLUGIN)], check=True)
 
 
 def run_one(target, source):
@@ -411,8 +428,11 @@ class Tracer:
             return  # an integer constant (a sentinel or a count), not an address
         if kind == "opaque" and root.get("why") in ("null", "FunctionToPointerDecay", "Dependent"):
             return
-        if prov in DISK_SOURCES or prov in DATA_FIELDS:
+        if prov in DISK_SOURCES or prov in DATA_FIELDS or prov in TEXT_SOURCES:
             out.append(Origin("disk", None, prov, None, offset, terms, via))
+            return
+        if kind == "opaque" and root.get("why") == "StringLiteral":
+            out.append(Origin("disk", None, "literal", None, offset, terms, via))
             return
         if prov.startswith("ret:?ZALLOC") or prov.startswith("ret:?ALLOC"):
             out.append(Origin("alloc", None, prov, None, offset, terms, via))

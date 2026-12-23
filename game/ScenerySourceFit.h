@@ -10,7 +10,9 @@ struct Fit {
   for(int k=0;k<3;k++)out[k]=origin[k]+du[k]*u+dv[k]*v+normal[k]*height*depth;
  }
 };
-inline bool Build(const MeshVertexF *verts,int count,Fit &out){
+// fullCanvas=false: the card may show any part of the texture (multi-tree atlases, SceneryAtlas.h); u0..v1
+// then record which part, for the caller to match.
+inline bool Build(const MeshVertexF *verts,int count,Fit &out,bool fullCanvas=true){
  if(!verts||count<3||count>64)return false;
  const auto &a=verts[0];int b=-1,c=-1;float determinant=0;
  for(int i=1;i<count&&c<0;i++)for(int j=i+1;j<count;j++){
@@ -40,9 +42,9 @@ inline bool Build(const MeshVertexF *verts,int count,Fit &out){
   for(int k=0;k<3;k++)if(!std::isfinite(xyz[k])||!std::isfinite(p[k])||std::abs(p[k]-xyz[k])>f.height*.001f)return false;
   f.u0=(f.u0<u?f.u0:u);f.u1=(f.u1>u?f.u1:u);f.v0=(f.v0<v?f.v0:v);f.v1=(f.v1>v?f.v1:v);
  }
- // Cropped atlas cards need authored per-crop geometry. Do not distort an
- // entire tree into that subrectangle or reuse a neighbour's silhouette.
- if(f.u0>.02f||f.u0<-.02f||f.u1<.98f||f.u1>1.02f||f.v0>.02f||f.v0<-.02f||f.v1<.98f||f.v1>1.02f)return false;
+ // Never squeeze a whole tree into a sub-rectangle or reuse a neighbour's silhouette: a cropped card is
+ // accepted only through a converted per-tree placement (SceneryAtlas.h).
+ if(fullCanvas&&(f.u0>.02f||f.u0<-.02f||f.u1<.98f||f.u1>1.02f||f.v0>.02f||f.v0<-.02f||f.v1<.98f||f.v1>1.02f))return false;
  out=f;return true;
 }
 }

@@ -24,6 +24,7 @@
 #include "render/dust_volume_math.h"
 #include "render/postprocess_pass.h"
 #include "render/gfx_internal.h"
+#include "render/stream_capacity.h"
 
 #include "shaders_spirv.h"
 
@@ -39,6 +40,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <string>
 
 #include <algorithm>
 #include <unordered_map>
@@ -236,6 +238,7 @@ struct Executor : GfxExecutor {
     SDL_GPUShader *fsDustVolume = nullptr, *fsDustComposite = nullptr;
     SDL_GPUGraphicsPipeline *dustVolumePipeline = nullptr, *dustCompositePipeline = nullptr;
     SDL_GPUTexture *dustVolumeTarget = nullptr, *dustCompositeTarget = nullptr;
+    int dustVolumeDivisor = 2;   // backbuffer / volume target size (video.dust_volume_quality)
     bool dustVolumeLogged=false;
     bool SupportsDustVolume() override {
         if(!sampledDepth || !backDepth || !backColor || !vsMotionBlur)return false;
@@ -268,6 +271,13 @@ struct Executor : GfxExecutor {
     uint32_t vertexCapacity = 0, indexCapacity = 0;
     SDL_GPUTransferBuffer *uploadBuffer = nullptr;  // the frame's vertices and indices
     uint32_t uploadCapacity = 0;
+    StreamCapacity::Tracker vertexShrink, indexShrink, uploadShrink;
+    // Diagnostics (video.gpu_pass_log, default 0): the render passes of one frame in encoding order per
+    // command buffer, logged after 600, 3000 and 6000 frames, so Metal System Trace's anonymous
+    // "Command Buffer N:Render Command M" encoders can be named. Every pass also gets a debug label.
+    std::vector<std::pair<SDL_GPUCommandBuffer *, std::string>> passTrail;
+    uint64_t passFrames = 0;
+    bool passLogged = false;
     SDL_GPUTexture *white2D = nullptr, *whiteCube = nullptr;
     std::unordered_map<uint32_t, SDL_GPUGraphicsPipeline *> pipelines;
     std::unordered_map<uint32_t, SDL_GPUSampler *> samplers;
@@ -1370,6 +1380,7 @@ struct Executor : GfxExecutor {
         SDL_GPURenderPass *pass = Gfx_BeginPostProcessPass(cmd,pipeline,target,bindings,numBindings);
         if (pass == NULL)
             return false;
+        NotePass(cmd, PipelineName(pipeline));
         SDL_BindGPUGraphicsPipeline(pass, pipeline);
         if(width<=0)width=backWidth;if(height<=0)height=backHeight;
         SDL_GPUViewport vp = { 0.0f, 0.0f, (float)width, (float)height, 0.0f, 1.0f };
@@ -1391,6 +1402,7 @@ struct Executor : GfxExecutor {
         SDL_GPURenderPass *pass = Gfx_BeginPostProcessPass2(cmd,pipeline,targetA,targetB,bindings,numBindings);
         if (pass == NULL)
             return false;
+        NotePass(cmd, PipelineName(pipeline));
         SDL_BindGPUGraphicsPipeline(pass, pipeline);
         if(width<=0)width=backWidth;if(height<=0)height=backHeight;
         SDL_GPUViewport vp = { 0.0f, 0.0f, (float)width, (float)height, 0.0f, 1.0f };
@@ -1408,7 +1420,7 @@ struct Executor : GfxExecutor {
     bool PrepareDustResources(){
         if (!fsDustVolume) fsDustVolume=Shader(SHADER_CODE(dust_volume_frag),SDL_GPU_SHADERSTAGE_FRAGMENT,1,1);
         if (!dustVolumePipeline && fsDustVolume) dustVolumePipeline=PostProcessPipeline(vsMotionBlur,fsDustVolume);
-        int volumeWidth=std::max(1,backWidth/2),volumeHeight=std::max(1,backHeight/2);
+        int volumeWidth=std::max(1,backWidth/dustVolumeDivisor),volumeHeight=std::max(1,backHeight/dustVolumeDivisor);
         if (!dustVolumeTarget && dustVolumePipeline) dustVolumeTarget=CreateTexture(SDL_GPU_TEXTURETYPE_2D,colorFormat,
             volumeWidth,volumeHeight,1,1,SDL_GPU_TEXTUREUSAGE_COLOR_TARGET|SDL_GPU_TEXTUREUSAGE_SAMPLER);
         if (!fsDustComposite) fsDustComposite=Shader(SHADER_CODE(dust_composite_frag),SDL_GPU_SHADERSTAGE_FRAGMENT,3,1);
@@ -1420,14 +1432,20 @@ struct Executor : GfxExecutor {
 
     void RenderDustVolume(SDL_GPUCommandBuffer *cmd,const GfxCommand &command,const GfxDrawState &state,const GfxFrame &frame)
     {
+        // video.dust_volume_quality: 2 (default) half resolution, 32 steps = the original look;
+        // 1 half resolution, 16 jittered steps; 0 quarter resolution, 16 jittered steps.
+        const int quality=std::max(0,std::min(2,Sys_GetOption("video.dust_volume_quality",2)));
+        const int divisor=quality==0?4:2;
+        if(divisor!=dustVolumeDivisor){SDL_ReleaseGPUTexture(device,dustVolumeTarget);dustVolumeTarget=nullptr;dustVolumeDivisor=divisor;}
         if (!SupportsDustVolume() || command.dustCount<=0) return;
         // First prototype supports one full-screen perspective viewport only.
         // Split-screen/cubemap/orthographic paths keep ordinary wheel effects.
         GfxViewport dustViewport=ToTarget(state.viewport,state.screenW,state.screenH,true,backWidth,backHeight);
         if (dustViewport.x || dustViewport.y || dustViewport.width!=(DWORD)backWidth ||
             dustViewport.height!=(DWORD)backHeight || state.projection._34==0) return;
-        int volumeWidth=std::max(1,backWidth/2),volumeHeight=std::max(1,backHeight/2);
-        struct Uniforms {float inverse[16],camera[4],target[4],centres[32][4],colours[32][4];} u={};
+        int volumeWidth=std::max(1,backWidth/dustVolumeDivisor),volumeHeight=std::max(1,backHeight/dustVolumeDivisor);
+        struct Uniforms {float inverse[16],camera[4],target[4],centres[32][4],colours[32][4],quality[4];} u={};
+        u.quality[0]=quality==2?32.f:16.f;u.quality[1]=quality==2?0.f:1.f;
         GfxMatrix vp;Multiply(state.view,state.projection,&vp._11);
         float inverseView[16];
         if (!DustVolume_Inverse(vp,u.inverse) || !DustVolume_Inverse(state.view,inverseView)) return;
@@ -2040,6 +2058,7 @@ struct Executor : GfxExecutor {
         SDL_GPURenderPass *pass = Gfx_BeginColourOnlyPass(cmd,backColor,SDL_GPU_LOADOP_LOAD);
         if (pass == NULL)
             return false;
+        NotePass(cmd, "particles");
         SDL_BindGPUGraphicsPipeline(pass, pipeline);
         SDL_GPUViewport vp = { 0.0f, 0.0f, (float)backWidth, (float)backHeight, 0.0f, 1.0f };
         SDL_Rect scissor = { 0, 0, backWidth, backHeight };
@@ -2330,17 +2349,77 @@ struct Executor : GfxExecutor {
 
     // ---- frame execution ----
 
+    const char *PipelineName(SDL_GPUGraphicsPipeline *p) const
+    {
+        struct { SDL_GPUGraphicsPipeline *p; const char *n; } known[] = {
+            { spatialAAPipeline, "spatial AA" }, { dustVolumePipeline, "dust volume" }, { dustCompositePipeline, "dust composite" },
+            { motionBlurPipeline, "motion blur" }, { bloomBrightPassPipeline, "bloom bright" }, { bloomBlurPipeline, "bloom blur" },
+            { bloomCompositePipeline, "bloom composite" }, { particlePipeline, "particles" }, { shadowPipeline, "shadow" },
+            { lensGrimePipeline, "lens grime" }, { speedStreakPipeline, "speed streak" }, { dofPipeline, "depth of field" },
+            { godRaysPipeline, "god rays" }, { fogPipeline, "fog" }, { colorGradingPipeline, "color grading" },
+        };
+        for (auto &k : known)
+            if (k.p != nullptr && k.p == p)
+                return k.n;
+        return "post-process";
+    }
+
+    void NotePass(SDL_GPUCommandBuffer *cmd, const std::string &name)
+    {
+        SDL_InsertGPUDebugLabel(cmd, name.c_str());
+        if (!passLogged && Sys_GetOption("video.gpu_pass_log", 0) != 0)
+            passTrail.push_back({ cmd, name });
+    }
+
+    void LogPassTrail()
+    {
+        if (passLogged || Sys_GetOption("video.gpu_pass_log", 0) == 0) {
+            passTrail.clear();
+            return;
+        }
+        ++passFrames;
+        if (passFrames != 600 && passFrames != 3000 && passFrames != 6000) {   // menu, then race frames
+            passTrail.clear();
+            return;
+        }
+        std::string line;
+        SDL_GPUCommandBuffer *current = nullptr;
+        int buffer = -1, ordinal = 0;
+        for (auto &e : passTrail) {
+            if (e.first != current) { current = e.first; buffer++; ordinal = 0; line += " | cmd buffer " + std::to_string(buffer) + ":"; }
+            line += " " + std::to_string(ordinal++) + "=" + e.second;
+        }
+        Sys_Log("gpu passes (render encoders in order, frame %llu):%s", (unsigned long long)passFrames, line.c_str());
+        passLogged = passFrames >= 6000;
+        passTrail.clear();
+    }
+
+    void GetStreamBufferBytes(unsigned long long *vb, unsigned long long *ib, unsigned long long *upload) override
+    {
+        *vb = vertexCapacity;
+        *ib = indexCapacity;
+        *upload = uploadCapacity;
+    }
+
+    // Capacities follow render/stream_capacity.h: bounded growth, and a shrink once a
+    // window of frames needed far less (these buffers are cycled, so held per frame in flight).
     void EnsureBuffers(uint32_t vertexBytes, uint32_t indexBytes)
     {
-        if (vertexBytes > vertexCapacity) {
+        uint32_t v = StreamCapacity::Grow(vertexCapacity, vertexBytes);
+        if (uint32_t shrink = vertexShrink.Note(vertexCapacity, vertexBytes))
+            v = std::max(shrink, vertexBytes);
+        if (v != vertexCapacity || vertexBuffer == NULL) {
             SDL_ReleaseGPUBuffer(device, vertexBuffer);
-            vertexCapacity = std::max(vertexBytes, vertexCapacity * 2);
+            vertexCapacity = v;
             SDL_GPUBufferCreateInfo info = { SDL_GPU_BUFFERUSAGE_VERTEX, vertexCapacity, 0 };
             vertexBuffer = SDL_CreateGPUBuffer(device, &info);
         }
-        if (indexBytes > indexCapacity) {
+        uint32_t i = StreamCapacity::Grow(indexCapacity, indexBytes);
+        if (uint32_t shrink = indexShrink.Note(indexCapacity, indexBytes))
+            i = std::max(shrink, indexBytes);
+        if (i != indexCapacity || indexBuffer == NULL) {
             SDL_ReleaseGPUBuffer(device, indexBuffer);
-            indexCapacity = std::max(indexBytes, indexCapacity * 2);
+            indexCapacity = i;
             SDL_GPUBufferCreateInfo info = { SDL_GPU_BUFFERUSAGE_INDEX, indexCapacity, 0 };
             indexBuffer = SDL_CreateGPUBuffer(device, &info);
         }
@@ -2353,9 +2432,13 @@ struct Executor : GfxExecutor {
         if (vertexBytes == 0 && indexBytes == 0)
             return;
         EnsureBuffers(std::max(vertexBytes, 4u), std::max(indexBytes, 4u));
-        if (vertexBytes + indexBytes > uploadCapacity) {
+        uint32_t uploadBytes = vertexBytes + indexBytes;
+        uint32_t u = StreamCapacity::Grow(uploadCapacity, uploadBytes);
+        if (uint32_t shrink = uploadShrink.Note(uploadCapacity, uploadBytes))
+            u = std::max(shrink, uploadBytes);
+        if (u != uploadCapacity || uploadBuffer == NULL) {
             SDL_ReleaseGPUTransferBuffer(device, uploadBuffer);
-            uploadCapacity = std::max(vertexBytes + indexBytes, uploadCapacity * 2);
+            uploadCapacity = u;
             SDL_GPUTransferBufferCreateInfo tbi = { SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, uploadCapacity, 0 };
             uploadBuffer = SDL_CreateGPUTransferBuffer(device, &tbi);
         }
@@ -2476,7 +2559,11 @@ struct Executor : GfxExecutor {
             }
             (*cleared)++;
         }
-        return SDL_BeginGPURenderPass(cmd, &color, 1, &depth);
+        SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(cmd, &color, 1, &depth);
+        if (pass != NULL)
+            NotePass(cmd, target == NULL ? std::string("scene back buffer") :
+                          "scene target " + std::to_string(w) + "x" + std::to_string(h));
+        return pass;
     }
 
     void Execute(GfxFrame &frame, std::vector<GfxTexture *> &textures, GfxReadback &readback, bool present,
@@ -2538,6 +2625,7 @@ struct Executor : GfxExecutor {
             depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
                 SDL_GPURenderPass *spass = SDL_BeginGPURenderPass(cmd, &color, 1, &depth);
                 if (spass != NULL) {
+                    NotePass(cmd, "shadow map");
                     SDL_BindGPUGraphicsPipeline(spass, ShadowPipeline());
                     SDL_GPUViewport svp = { 0.0f, 0.0f, (float)shadowSize, (float)shadowSize, 0.0f, 1.0f };
                     SDL_Rect sscissor = { 0, 0, shadowSize, shadowSize };
@@ -3418,6 +3506,7 @@ struct Executor : GfxExecutor {
             reading->serial = ++readbackSerial;
             submitted = reading->fence != nullptr;
         } else submitted = SDL_SubmitGPUCommandBuffer(cmd);
+        LogPassTrail();
         if (fogProbeCaptured) {
             fogProbeCaptured = 0;
             fogProbeArmed = 0;

@@ -24,6 +24,10 @@ int main(){
  CHECK(run("1")&&e2.empty()&&hedge.overrides["video.strip_hedge"]==1);
  CHECK(run("0")&&e2.empty()&&hedge.overrides["video.strip_hedge"]==0);
  CHECK(run("2")&&!e2.empty());CHECK(run("x")&&!e2.empty());}
+ {EnhancementOptions g;std::string e2;auto run=[&](std::string value){std::string a[]={"test","--generic-strips",value};char*av[]={a[0].data(),a[1].data(),a[2].data()};int i=1;e2.clear();return g.Consume(i,3,av,e2);};
+ CHECK(run("1")&&e2.empty()&&g.overrides["video.generic_strips"]==1);
+ CHECK(run("0")&&e2.empty()&&g.overrides["video.generic_strips"]==0);
+ CHECK(run("2")&&!e2.empty());}
 
  {EnhancementOptions pack;char a0[]="test",a1[]="--asset-upgrades";char*av[]={a0,a1};int i=1;CHECK(pack.Consume(i,2,av,error)&&error.empty());pack.Apply();CHECK(pack.trees=="shell"&&pack.treeCoverage=="all"&&pack.spectators=="animated"&&pack.textures=="uprez"&&pack.roads=="round"&&pack.overrides["video.texture_uprez"]==1&&pack.overrides["video.road_round"]==1);}
 
@@ -46,6 +50,9 @@ int main(){
  error.clear();i=1;CHECK(e.Consume(i,3,wv,error)&&error.empty());e.Apply();CHECK(e.overrides["video.tree_wind"]==0);
  {EnhancementOptions t;std::string e2;auto run=[&](std::vector<std::string> a){std::vector<char*> v;for(auto&x:a)v.push_back(x.data());e2.clear();for(int k=1;k<(int)v.size();k++)if(!t.Consume(k,(int)v.size(),v.data(),e2))return false;return true;};
   CHECK(run({"t","--sun-glare","40"})&&e2.empty()&&t.overrides["video.sun_glare"]==40);
+  CHECK(run({"t","--capture-stage","2:0"})&&e2.empty()&&t.captureCountry==2&&t.captureStage==0);
+  CHECK(run({"t","--capture-stage","8:0"})&&!e2.empty());CHECK(run({"t","--capture-stage","0:6"})&&!e2.empty());
+  CHECK(run({"t","--capture-stage","1"})&&!e2.empty());CHECK(run({"t","--capture-stage","1:2x"})&&!e2.empty());
   CHECK(run({"t","--sun-glare","101"})&&!e2.empty());CHECK(run({"t","--sun-glare","-1"})&&!e2.empty());
   CHECK(run({"t","--speed-fov","12","--speed-motes-stretch=60","--speed-motes-amount","250"})&&e2.empty());
   CHECK(t.overrides["video.speed_fov"]==12&&t.overrides["video.speed_motes_stretch"]==60&&t.overrides["video.speed_motes_amount"]==250);
@@ -144,6 +151,20 @@ CHECK(run({"t","--camera-move-chase","-60"})&&e2.empty()&&t.overrides["video.cam
  char* fv[9];for(int j=0;j<9;j++)fv[j]=fogArgs[j].data();
  SDL_SetEnvironmentVariable(SDL_GetEnvironment(),"SDL_VIDEODRIVER","dummy",true);CHECK(Platform_Init(9,fv));CHECK(Sys_GetOption("video.fog_amount",65)==20);Platform_Shutdown();
  CHECK(read(user/"opencmr2.ini")==ini+"fog_amount=37\n");write(user/"opencmr2.ini",ini);
+ // Option cache: repeated lookups are served from the cache, and every way an option changes
+ // (temporary override, saved menu change, a fresh launch with another INI) is visible at once.
+ {SDL_SetEnvironmentVariable(SDL_GetEnvironment(),"SDL_VIDEODRIVER","dummy",true);CHECK(Platform_Init(5,av));
+  unsigned long long h0=0,m0=0,h1=0,m1=0;Sys_GetOptionCacheStats(&h0,&m0);
+  for(int k=0;k<100;k++)CHECK(Sys_GetOption("video.fog_amount",65)==20);
+  Sys_GetOptionCacheStats(&h1,&m1);CHECK(h1-h0>=99&&m1-m0<=1);
+  CHECK(Sys_GetOption("video.fog_amount",11)==20);                       // a different fallback, same stored value
+  Sys_SetOptionTemporary("video.fog_amount",44);CHECK(Sys_GetOption("video.fog_amount",65)==44);
+  CHECK(Sys_SetOption("video.fog_amount",55));CHECK(Sys_GetOption("video.fog_amount",65)==55);
+  char key[32];snprintf(key,sizeof key,"video.%s","fog_amount");CHECK(Sys_GetOption(key,65)==55);
+  snprintf(key,sizeof key,"video.%s","fog_glow");CHECK(Sys_GetOption(key,65)==Sys_GetOption("video.fog_glow",65)); // reused buffer, new name
+  Platform_Shutdown();write(user/"opencmr2.ini",ini+"[video]\nfog_amount=12\n");
+  SDL_SetEnvironmentVariable(SDL_GetEnvironment(),"SDL_VIDEODRIVER","dummy",true);CHECK(Platform_Init(5,av));
+  CHECK(Sys_GetOption("video.fog_amount",65)==12);Platform_Shutdown();write(user/"opencmr2.ini",ini);}
  // Same startup reader the actual GPU constructor uses, not a log-only check.
  std::string aa[]={"test","--data",game.string(),"--user-dir",user.string(),"--effect=spatial_aa=on","--effect","metalfx_spatial=on"};
  char* aaArgs[8];for(int j=0;j<8;j++)aaArgs[j]=aa[j].data();

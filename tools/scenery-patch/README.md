@@ -496,6 +496,45 @@ Not added in Kenya: `tre_kn1a/b/c/z` (forest strips), `bsh_sha/b/c/z` (hedge str
 Not added in the UK: `tre_fl*`, `tre_fs*`, `tre_st*`, `treshf*`, `tsh_*` (forest/hedge strips), `bsh_uk1a-d` and `hdg_*` (hedges), `tre_bt1`/`tre_fr9a` (two-tree atlases), and `pal_*` (palace facade and gates, not palms). `uklot.bfl` has no `tre_bli`. Japan has no palm cards; its strips and `pal_*` match the UK ones.
 Reviewed on a software contact sheet only; native appearance is unverified.
 
+### Forest strips and hedge rows on every other stage
+
+`--generic-strips 1` (with `--textures uprez`, so also `--asset-upgrades`)
+adds volume behind the flat forest-strip and hedge-row cards on every stage
+except fin01, fra01 and gre01, which keep their reviewed per-part paths.
+`strip_rollout.py --input-dir <owned data>` records the metadata: 205 reviewed
+cards (SHA-256, size, 2x integer-filter output digest) and the `temp.c3d`
+hash of all 80 other stage archives. `--check-only` confirms the committed
+tables still match an install. Nothing but hashes is committed.
+
+| Country | Hedge rows | Forest strips |
+| --- | --- | --- |
+| Australia | `bsh_sh1a/b/c/z` | `tre_sh1a`-`tre_sh6b`, `tre_sh54/56/65` |
+| Greece (gre02-11) | `bsh_sh1a/b/c/z` | `tre_fra/frb/frc/frz`, `tre_s1_b/c/z` |
+| Sweden | - | `tre_fira/b/c/z`, `tre_hs1`, `tre_hs1a/b/c/z`, `tre_hs2` |
+| Italy | - | `tre_w01a`-`tre_w09b` |
+| Kenya | `bsh_sha/b/c/z` | `tre_kn1a/b/c/z` |
+| UK (challenge stages) | `bsh_uk1a-d`, `hdg_md1a/b`, `hdg_mr2a/b` | `tre_fl1*`, `tre_fs1*`, `tre_st1*/st2*`, `treshf1-3*`, `tsh_*` |
+| Japan | - | same bytes as the UK `treshf3b/c`, `tsh_*` and Greece `tre_fr*` cards |
+| Finland fin02-10, France fra02-10 | already indexed cutouts | already indexed cutouts |
+
+Offline stage-mesh check (temp.sht/temp.c3d of every hi archive): all these
+cards are drawn as whole-canvas quads, none through sub-rectangle UVs.
+Rejected on the contact sheets: `pal_*` (palace facade and gates),
+`tre_fala`/`tre_stp` (log, rock). The two-to-four-tree atlases (`tre_sd*`,
+`tre_3ab/3cd/06cd`, `bsh_02/gr2/405/406`, `shr_lf4a`, `tre_bt1`, `tre_fr9a`) are
+placed through sub-rectangle UVs in temp.obj, so they need a per-tree atlas
+path; they are not in this rollout.
+
+Shape (game/StripVolume.h), from each card's own verified alpha: a card that is
+opaque down to the ground gets the Finland hedge body (darker back and mid
+card, stepped top cap, risers, end walls); a card with sky between its trees is
+split into trees by alpha column runs, and each tree gets a blade perpendicular
+to the card. Everything sits behind the card on the side away from the route
+(at most 4 units, the same route probe as the Finland hedge); the original card
+is still drawn by the game. Cards whose UVs are cropped, that are not vertical
+or that have no unambiguous route side within 60 units stay flat. Beyond
+`video.tree_3d_radius` (default 250) the body is not drawn.
+
 ### Reviewed fixed-cutout extension
 
 `--trees crossed` now adds six exact-source mappings: Finland hi/lo
@@ -565,6 +604,96 @@ motion stability or native Metal performance. Actual loader tests verify every
 uploaded mip byte and recorded sampler state, while identity/reset and legacy
 fallback tests remain intact. This is a sampling fix, not new source detail,
 new tree mappings, or native gameplay acceptance.
+
+### Silhouette volume trees (`--all-trees` dense crowns)
+
+With `--all-trees`, every dense single-tree card that used the smoothed
+shell now becomes a silhouette volume (`adaptive-volume-<class>` in
+`coverage.json`). The shell turned narrow pines and eucalypts into rounded
+pillars and fan palms into closed blobs, and its cross-projection atlas
+speckled the crowns. The volume keeps the card as it is:
+
+- Upright card planes through the trunk axis. The first faces front, so the
+  card's silhouette, stem and branches are exact from the front.
+- Crossed "clump" cards cut from the same card and placed in depth around
+  the axis. Each clump sits on an opaque texel and shows the card around it,
+  so from the front it lands on its own foliage. Gaps with no foliage get no
+  clump.
+- Each clump tile has an irregular mask that prefers to cut through thin
+  foliage, so no straight cut edges show. Texels are dropped if either
+  crossed quad would show them outside the card's row envelope, off the
+  card's foliage, or deeper than the class depth for that row. As a result
+  the volume is never wider than the card from the front, and its depth
+  follows the row width.
+
+The class is picked from the card's alpha alone: aspect, stem share, taper
+(top third against bottom third), height of the widest row and fill.
+
+| Class | Silhouette | Volume |
+|---|---|---|
+| `conifer` | taper < 0.5, widest row low | depth 1.0 × width, wide flat drooping clumps (skirts) |
+| `columnar` | aspect < 0.75 | depth 0.9, five clump columns |
+| `umbrella` | aspect ≥ 1.5 on a tall stem | depth 0.9, low wide clumps (acacias) |
+| `open` | fill < 0.85 | depth 0.85, clumps only where the card is dense (eucalypts) |
+| `round` | anything else | depth 0.85 |
+| `radial` | reaches the ground, top as wide as the base | four card planes fanned around the axis, no clumps (fan palms, candelabra euphorbia) |
+
+Sparse cards, bushes and the reviewed default/crossed mappings are
+unchanged. The card texture is upscaled 4x by two passes of the integer
+`source2x` filter (`integer_filter.py`) instead of Lanczos. That leaves
+fewer one-texel specks and pinholes after the alpha test: 36 → 20 on Greece
+`bsh_tre6`. Clumps use one extra atlas (`clumps.tga`), sized to fit in
+1024×1024. Output is deterministic: the layout is seeded from the card bytes.
+
+On the owned install, the 203 volume trees total 42,272 triangles (about 208
+each). The shells they replace had 607,168 (about 2,991 each). Estimated
+texture memory with mips falls from 1,271 MB to 1,062 MB for those cards.
+This was checked on software contact sheets only. Native look and FPS are
+unverified.
+
+### Multi-tree atlas cards (`--all-trees`)
+
+Some cards hold two to four trees or bushes, and every stage billboard shows
+one of them through a sub-rectangle of UVs (stage objects in `temp.obj`).
+These cards are pinned in `atlas-index.json` (written by
+`atlas_index.py --input-dir <owned data>`; `--check-only` compares) and convert
+with `--all-trees`:
+
+- `split_atlas` cuts the card along empty column/row gaps; a light run (a
+  stray branch tip) joins its neighbour. Where trees overlap so no gap
+  separates them (`bsh_02`, `bsh_405`, `tre_sd7a`, `tre_sd18a`, `tre_bs1`,
+  `tre_gr2`), reviewed cells taken from the stage billboard rectangles decide
+  the split. An atlas that does not split fails the pack.
+- Each tree is cropped (2 transparent texels around its alpha box, the
+  neighbours cleared) and converted like a single card: silhouette volume for
+  dense crowns, crossed planes for sparse crowns and bushes.
+- The manifest gets one `tree-atlas` row per tree with its placement
+  (`docs/SCENERY-PACK.md`). Single trees also get a placement, so a billboard
+  that crops only empty texels off the card (Sweden `tre_sd3a`/`tre_sd6a`)
+  now gets its tree.
+
+At draw time the billboard's UV rectangle selects the tree whose alpha box is
+at least 80% inside it while no other tree is more than 20% inside
+(`game/SceneryAtlas.h`, mirrored by `convert.atlas_select`). Anything else
+keeps the original card.
+
+| Country | Atlas cards | Atlas billboards resolved | Cropped single-tree billboards resolved |
+| --- | --- | --- | --- |
+| Sweden | `tre_sd1a/4a/7a/10a/12a/16a/18a` | 30,286 of 30,286 | 1,344 of 1,344 |
+| Italy | `tre_3ab`, `tre_3cd`, `tre_06cd` | 11,064 of 11,064 | - |
+| Greece | `bsh_02`, `bsh_gr2`, `tre_40`, `tre_sp2`, `tre_bs1`, `tre_gr2` | 16,502 of 16,502 | 0 of 175 (`shr_fr1`) |
+| Kenya | `bsh_405`, `bsh_406` | 16,068 of 16,068 | - |
+| Australia | `shr_lf4a` | 6,460 of 6,460 | 2,448 of 2,448 |
+| UK | `tre_bt1`, `tre_fr9a` | 5,014 of 5,014 | - |
+| Challenge | (borrowed cards) | 2,880 of 2,882 | 46 of 46 |
+
+Counts are stage-object billboards over every hi and lo stage archive,
+from `atlas_coverage.py --input-dir <owned data> --pack <prepared pack>`.
+Still original: the two Challenge billboards that show the whole `bsh_02`
+card (both bushes), Greece `shr_fr1` (one tree, but its billboards show only
+the left half of the card), and Sweden `tre_sd2a`/`tre_sd2c` (2,192
+billboards that stack a crown card on a trunk card in one mesh; the runtime
+replaces single-texture meshes only). Japan uses none of these cards.
 
 ## Reconstructed Finland forest rows
 

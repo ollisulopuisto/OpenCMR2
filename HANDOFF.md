@@ -82,6 +82,29 @@ over every UK hi/lo file; widths from area/perimeter (tarmac 8-16 m, gravel
 local hi/lo render models (166 + 22 UK): 188 OK, no cracks, flips or off-plane
 points; UK mean outline turn 7.7-14.4 -> 2.4-4.2 degrees. UNVERIFIED: native
 look on a UK stage.
+# UBSan trap build: three undefined-behaviour fixes (23 December 2026)
+
+A clang -fsanitize=undefined -fsanitize-trap=undefined build (what zig cc's
+debug safety does; flags: -fno-sanitize=function,vptr plus
+tools/sanitizer-ignorelist.txt) trapped in five ctest tests. Fixed, no
+behaviour change (same bytes read, same values):
+- game/FixedPoint.cpp declared `extern FixVector g_chaseCameraOffsets[4]`
+  over the [6] definition in HudDash.cpp and indexed [2 + index] up to 5
+  (ChaseCamera_BuildMatrix; fov_dolly_record_view_runtime trapped). Now [6].
+  New tests/extern_array_size_lint.py checks every sized extern array in
+  game/ against its definition (red on the old declaration; this was the
+  only mismatch among 447).
+- game/Input.cpp read keys[action] with action 0..9 over BYTE keys[9]
+  (AssignUnmappedControllerActions, IsControllerActionBound; enhancements
+  trapped). The tenth read is keyNames[0][0], as in the original; it now
+  reads the same byte through the record (ControllerKey, static_assert that
+  keyNames follows keys).
+- tests/motion_blur_uniforms.cpp packed a MotionBlurUniformParams whose
+  interiorView was never set (header/rect lanes failed). Value-initialised.
+- third_party/enet's offsetof idiom &((ENetProtocolHeader *)0)->sentTime
+  trips UBSan's object-size check (net_session, net_frontend): ignorelisted
+  for enet's sources, enet untouched.
+Under that build ctest is 233/233 (inrace_font_glyphs skipped, needs data).
 # Cockpit cabin hull: fill the interior model's open edges (23 December 2026)
 
 Owner: "the inside model isn't extensive enough for when the camera pulls back"

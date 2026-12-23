@@ -15,7 +15,7 @@ if sys.version_info < (3, 10):
     raise SystemExit(78)
 
 HERE = Path(__file__).resolve().parent
-FILES = ('convert.py', 'source-index.json', 'requirements.txt')
+FILES = ('convert.py', 'source-index.json', 'atlas-index.json', 'requirements.txt')
 
 
 def run(argv):
@@ -37,7 +37,9 @@ def recipe_key(mode, all_trees=False, gain=1.0):
     for extra in extras_args(all_trees, gain):
         h.update(extra.encode())
     for name in FILES:
-        h.update((HERE / name).read_bytes())
+        # convert.py treats a missing atlas index as no atlas cards; the key still tells the two apart.
+        path = HERE / name
+        h.update(path.read_bytes() if name != 'atlas-index.json' or path.is_file() else b'no atlas index')
     return h.hexdigest()[:16]
 
 

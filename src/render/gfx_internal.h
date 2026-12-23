@@ -178,6 +178,8 @@ struct GfxExecutor {
     virtual ~GfxExecutor() {}
     virtual bool SetVideoMode(int width, int height, bool fullscreen) = 0;
     virtual void SetFullscreen(bool fullscreen) = 0;
+    // OpenCMR2 diagnostics: bytes of the per-frame streaming vertex, index and upload buffers (0 where unknown).
+    virtual void GetStreamBufferBytes(unsigned long long *vb, unsigned long long *ib, unsigned long long *upload) { *vb = *ib = *upload = 0; }
     // OpenCMR2: the anisotropic filtering level (1: off); called when the
     // setting changes at runtime, between frames.
     virtual void SetAnisotropy(int) {}

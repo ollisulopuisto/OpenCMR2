@@ -88,6 +88,22 @@ int main() {
         CHECK(!BrushRelief::AwayFromRoad(qa,qb,nn,bendRoute,4,60,away));
         float farRoad[]={-20,500, 20,500};
         CHECK(!BrushRelief::AwayFromRoad(qa,qb,nn,farRoad,2,60,away));
+        // Wide variant (Greece1 far / side-on walls): same answer where the strict test answers.
+        CHECK(BrushRelief::AwayFromRoadWide(qa,qb,nn,roadPos,2,away) && away[2] < -0.99f);
+        CHECK(BrushRelief::AwayFromRoadWide(qa,qb,flipped,roadNeg,2,away) && away[2] > 0.99f);
+        // Beyond 60 but within 150: the side whose probe moves away from every road point.
+        float road100[]={-20,100, 20,100};
+        CHECK(BrushRelief::AwayFromRoadWide(qa,qb,nn,road100,2,away) && away[2] < -0.99f);
+        CHECK(!BrushRelief::AwayFromRoadWide(qa,qb,nn,farRoad,2,away));
+        // Side-on wall: road off the wall's end. Only a side that gains distance is taken.
+        float endRoad[]={30,-40, 30,40};   // road parallel to the wall normal, beyond its +x end
+        CHECK(!BrushRelief::AwayFromRoadWide(qa,qb,nn,endRoad,2,away));
+        float sideOn[]={30,3, 30,40};      // offset a little toward +z: -z side gains distance
+        CHECK(BrushRelief::AwayFromRoadWide(qa,qb,nn,sideOn,2,away) && away[2] < -0.99f);
+        // A road section behind the wall still declines in both variants.
+        CHECK(!BrushRelief::AwayFromRoadWide(qa,qb,nn,bendRoute,4,away));
+        // Horizontal quad: never a wall.
+        float up[3]={0,1,0};CHECK(!BrushRelief::AwayFromRoadWide(qa,qb,up,roadPos,2,away));
         float awayN[3]={0,0,-1};
         std::vector<BrushRelief::Vertex> vv;
         CHECK(BrushRelief::Build(c,awayN,alpha,AW,AH,100,true,vv,BrushRelief::kVolumeSlices));

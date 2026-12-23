@@ -222,6 +222,314 @@ def crossed_tree(a,rel,with_stem=True,*,source=None):
  for shell_only in ('crown.tga','cap.tga','core.tga'): # A prior shell attempt may have left textures.
   (p/shell_only).unlink(missing_ok=True)
  return asset
+
+# --- Silhouette-driven volume trees (--all-trees dense crowns) ---------------------------------------------
+# The smoothed shell turned narrow pines and eucalypts into rounded pillars and palms into closed blobs: it
+# replaces the card's gaps with a continuous surface and smears the projection across it. A volume tree keeps
+# the card as it is. One upright card plane gives the exact front silhouette, trunk and branches; crossed
+# "clump" cards cut from the same texture are placed in depth around the trunk axis so the crown has volume
+# from every angle. A clump sits on an opaque texel and shows the card around that texel, so seen from the
+# front it lands where its own foliage is: nothing is drawn outside the card's row envelope, and gaps with
+# no foliage get no clump. The silhouette class only decides depth, clump shape and droop.
+def silhouette_metrics(alpha):
+ m=np.asarray(alpha)>=128;h,w=m.shape;wid=m.sum(1);op=np.where(wid>0)[0]
+ if len(op)<4:raise ValueError('Empty source alpha')
+ top,bottom=int(op.min()),int(op.max())
+ cut=round(crown_profile(alpha)[0]*h);cut=max(top+2,min(cut,bottom+1))
+ crown=m[top:cut];rows=[np.where(r)[0] for r in crown];env=np.array([r.max()+1-r.min() if len(r) else 0 for r in rows],float)
+ ch=cut-top;cols=np.where(crown.any(0))[0];cw=int(cols.max()-cols.min()+1)
+ third=max(1,ch//3);sm=np.convolve(np.pad(env,2,mode='edge'),np.ones(5)/5,mode='valid')
+ # Trunk axis: median opaque column of the stem rows, else of the lowest crown rows.
+ stem=m[cut:bottom+1];xs=np.where(stem)[1] if stem.any() else np.where(m[max(top,cut-max(2,ch//8)):cut])[1]
+ axis=float(np.median(xs))+.5 if len(xs) else w/2
+ return {'top':top,'bottom':bottom,'cut':int(cut),'axis':axis,'crown_width':cw,
+  'aspect':cw/max(1,ch),'trunk':(bottom+1-cut)/max(1,bottom+1-top),
+  'taper':float(env[:third].mean()/max(1.,env[-third:].mean())),'widest':float(np.argmax(sm)/max(1,ch-1)),
+  'fill':float(crown.sum()/max(1.,env.sum()))}
+
+# depth: crown half-depth over half-width. cols: clump columns across the crown. pw/ph: clump size in columns.
+# row: grid row pitch in columns. droop: maximum clump tilt in degrees. keep: least local alpha coverage.
+VOLUME_CLASSES={
+ 'conifer':dict(depth=1.0,cols=7,pw=2.4,ph=1.5,row=.7,droop=24,keep=.30),  # wide-based taper: tiered skirts
+ 'columnar':dict(depth=.9,cols=5,pw=2.0,ph=2.0,row=.8,droop=10,keep=.30), # poplar/cypress/narrow pine
+ 'umbrella':dict(depth=.9,cols=9,pw=2.1,ph=1.5,row=.6,droop=8,keep=.30),  # acacia: wide, low, round from above
+ 'open':dict(depth=.85,cols=7,pw=1.9,ph=1.9,row=.8,droop=12,keep=.45),    # gappy eucalypt/broadleaf clumps
+ 'round':dict(depth=.85,cols=7,pw=2.0,ph=2.0,row=.8,droop=12,keep=.30),   # dense broadleaf
+ 'radial':dict(planes=4,cols=0),                                           # fan palm / candelabra: card planes fanned from the crown base, no clumps
+}
+def shape_class(m):
+ # Crown down to the ground, top as wide as the base and widest in the upper part: fronds or candelabra arms
+ # spreading from the base. Clumps would cut the fronds apart, so the whole card is fanned around the axis.
+ # A ground-reaching card more than 1.4 times as wide as tall is a row of shrubs, not one fan.
+ if m['trunk']<.12 and m['taper']>=.85 and m['widest']<.65 and m['aspect']<1.4:return 'radial'
+ if m['taper']<.5 and m['widest']>=.65 and m['aspect']<1.3:return 'conifer'
+ if m['aspect']<.75:return 'columnar'
+ if m['aspect']>=1.5 and m['trunk']>=.3:return 'umbrella'
+ if m['fill']<.85:return 'open'
+ return 'round'
+
+def volume_geometry(alpha,metrics,cls,seed):
+ """Front-faithful clump volume. Returns (quads, clumps, facts). A quad is (material, corners xyz, card rect
+ x0,x1,y0,y1 in pixels, clump index or -1); a clump is (centre px, py, rect, mask phase seed)."""
+ m=np.asarray(alpha)>=128;h,w=m.shape;P=VOLUME_CLASSES[cls];rng=np.random.default_rng(seed)
+ top,cut,axis=metrics['top'],metrics['cut'],metrics['axis']
+ quads=[];clumps=[]
+ def quad(material,center,udir,vdir,rect,clump=-1):
+  x0,x1,y0,y1=rect;cx,cy=(x0+x1)/2,(y0+y1)/2;corners=[]
+  for px,py in ((x0,y1),(x1,y1),(x1,y0),(x0,y0)):
+   du,dv=(px-cx)/h,(cy-py)/h;corners.append([center[k]+udir[k]*du+vdir[k]*dv for k in range(3)])
+  quads.append((material,corners,rect,clump))
+ # Upright card planes through the trunk axis, the first facing front (the exact card). Eight rows each so the
+ # runtime's height-weighted wind bends them smoothly.
+ ax=(axis-w/2)/h;off=(w/2-axis)/h
+ for yaw in (k*math.pi/P.get('planes',2) for k in range(P.get('planes',2))):
+  co,si=math.cos(yaw),math.sin(yaw)
+  for j in range(8):
+   y0,y1=h*j/8,h*(j+1)/8;quad('crown',[ax+off*co,1-(y0+y1)/2/h,off*si],(co,0,si),(0,1,0),(0,w,y0,y1))
+ if not P.get('cols'):return quads,clumps,{'class':cls,'clumps':0,'triangles':2*len(quads)}
+ crown=m[top:cut];filled=crown.any(1)
+ lo=np.where(filled,crown.argmax(1),0);hi=np.where(filled,w-crown[:,::-1].argmax(1),0)
+ cw=metrics['crown_width'];gx=max(2.,cw/P['cols']);gy=max(2.,gx*P['row']);pw,ph=gx*P['pw'],gx*P['ph']
+ integral=np.pad(m.astype(np.int64).cumsum(0).cumsum(1),((1,0),(1,0)))
+ def coverage(x,y,r):
+  x0,x1=max(0,int(x-r)),min(w,int(x+r)+1);y0,y1=max(0,int(y-r)),min(h,int(y+r)+1)
+  return (integral[y1,x1]-integral[y0,x1]-integral[y1,x0]+integral[y0,x0])/max(1,(x1-x0)*(y1-y0))
+ xmin,xmax=int(lo[filled].min()),int(hi[filled].max());y=top+gy/2
+ while y<cut:
+  row=[];x=xmin+gx/2
+  while x<xmax:
+   cx_=int(min(w-1,max(0,x+rng.uniform(-.35,.35)*gx)));cy_=int(min(cut-1,max(top,y+rng.uniform(-.35,.35)*gy)))
+   if coverage(cx_,cy_,gx/2)>=P['keep'] and not m[cy_,cx_]: # snap onto the nearest opaque texel in the cell
+    bx,by=max(0,int(cx_-gx/2)),max(top,int(cy_-gy/2));ys,xs=np.where(m[by:int(cy_+gy/2)+1,bx:int(cx_+gx/2)+1])
+    if len(xs):k=int(np.argmin((xs+bx-cx_)**2+(ys+by-cy_)**2));cx_,cy_=int(xs[k]+bx),int(min(cut-1,ys[k]+by))
+   if coverage(cx_,cy_,gx/2)>=P['keep'] and m[cy_,cx_]:row.append((cx_+.5,cy_+.5))
+   x+=gx
+  # Stratified depth per row, so the side view is covered as evenly as the front.
+  strata=(np.arange(len(row))+.5)/max(1,len(row))*2-1;rng.shuffle(strata)
+  for (px,py),s in zip(row,strata):
+   r_=int(py)-top;R=max(axis-lo[r_],hi[r_]-axis,1.)
+   zmax=P['depth']*R*math.sqrt(max(.15,1-((px-axis)/R)**2))
+   s=float(np.clip(s+rng.uniform(-.5,.5)/max(1,len(row)),-1,1));z=math.copysign(abs(s)**.7,s)*zmax/h
+   center=[(px-w/2)/h,1-py/h,z];phi=rng.uniform(0,math.pi/2);tilt=math.radians(rng.uniform(-1,1)*P['droop'])
+   rect=(max(0.,px-pw/2),min(float(w),px+pw/2),max(0.,py-ph/2),min(float(h),py+ph/2));x0,x1,y0,y1=rect
+   # Per crossed quad: how a card offset moves along x and z (the second quad is turned 90 degrees).
+   ci=len(clumps);clumps.append({'px':px,'py':py,'rect':rect,'seed':int(rng.integers(1<<30)),'z':z*h,'tilt':(math.cos(tilt),math.sin(tilt)),
+    'quads':((math.cos(phi),math.sin(phi)),(-math.sin(phi),math.cos(phi)))})
+   for yaw in (phi,phi+math.pi/2):
+    # Droop leans the clump in depth only (a shear, no sideways component): from the front a texel moves
+    # toward the clump centre, x by the yaw cosine and y by the tilt cosine (clump_atlas keeps it in the envelope).
+    co,si=math.cos(yaw),math.sin(yaw);udir=(co,0,si);vdir=(0,math.cos(tilt),math.sin(tilt))
+    # Centre the quad on its rectangle so the clump's own texel (px,py) lands on the clump centre.
+    du,dv=((x0+x1)/2-px)/h,(py-(y0+y1)/2)/h
+    quad('clump',[center[k]+udir[k]*du+vdir[k]*dv for k in range(3)],udir,vdir,rect,ci)
+  y+=gy
+ return quads,clumps,{'class':cls,'clumps':len(clumps),'triangles':2*len(quads)}
+
+def clump_atlas(card4,clumps,alpha,depth,axis,pad=8,budget=1024*1024):
+ """Pack one masked tile per clump. The mask is an irregular blob that prefers to cut through the card's own
+ thin or empty foliage, so a clump never shows a straight cut edge. Returns (RGBA atlas, tile UV rects)."""
+ h,w=alpha.shape;opaque=alpha>=128;filled=opaque.any(1)
+ lo=np.where(filled,opaque.argmax(1),w);hi=np.where(filled,w-opaque[:,::-1].argmax(1),0)
+ # Card foliage grown by two texels: from the front a clump texel may only land on (or next to) card foliage,
+ # so the card's gaps stay open even where a turned clump shows its patch mirrored.
+ near=np.array(Image.fromarray(opaque.astype(np.uint8)*255).filter(__import__('PIL.ImageFilter',fromlist=['x']).MaxFilter(5)))>=128
+ zlim=depth*np.maximum(np.maximum(axis-lo,hi-axis),0) # crown half-depth per row: depth follows the row's width
+ # Twice the card resolution, less when the clumps would not fit the texture budget.
+ area=sum((c['rect'][1]-c['rect'][0]+2*pad)*(c['rect'][3]-c['rect'][2]+2*pad) for c in clumps)
+ scale=min(2.,math.sqrt(.8*budget/max(1.,area)))
+ dens=np.asarray(Image.fromarray(alpha).filter(__import__('PIL.ImageFilter',fromlist=['x']).BoxBlur(max(1,w//64))),float)/255
+ sizes=[(max(1,round((c['rect'][1]-c['rect'][0])*scale)),max(1,round((c['rect'][3]-c['rect'][2])*scale))) for c in clumps]
+ width=1024 if max([w*scale]+[s[0] for s in sizes])<=1024-2*pad else 2048
+ # Shelf packing in clump order: deterministic.
+ placed=[];x=y=shelf=0
+ for tw,th in sizes:
+  if x+tw+2*pad>width:x=0;y+=shelf;shelf=0
+  placed.append((x+pad,y+pad));x+=tw+2*pad;shelf=max(shelf,th+2*pad)
+ height=max(16,-(-(y+shelf)//16)*16)
+ atlas=np.zeros((height,width,4),np.uint8);rects=[]
+ big=card4.convert('RGBa');f=card4.width/w
+ for c,(tw,th),(ax_,ay_) in zip(clumps,sizes,placed):
+  px,py,(x0,x1,y0,y1),phase,(ct,st)=c['px'],c['py'],c['rect'],c['seed'],c['tilt']
+  tile=np.array(big.resize((tw,th),Image.Resampling.LANCZOS,box=(x0*f,y0*f,x1*f,y1*f)).convert('RGBA'))
+  rng=np.random.default_rng(phase);yy,xx=np.mgrid[:th,:tw]
+  sx=x0+(xx+.5)/tw*(x1-x0);sy=y0+(yy+.5)/th*(y1-y0)
+  dx=(sx-px)/max(1e-6,(x1-x0)/2);dy=(sy-py)/max(1e-6,(y1-y0)/2);d=np.hypot(dx,dy);t=np.arctan2(dy,dx)
+  edge=.8+sum(rng.uniform(.03,.07)*np.sin(k*t+rng.uniform(0,math.tau)) for k in (2,3,5))
+  # Coarse value noise breaks the blob outline; the blurred card alpha moves the cut into thin foliage.
+  noise=np.array(Image.fromarray(rng.uniform(0,255,(5,5)).astype(np.uint8)).resize((tw,th),Image.Resampling.BICUBIC),float)/127.5-1
+  local=dens[np.clip(sy.astype(int),0,h-1),np.clip(sx.astype(int),0,w-1)]
+  keep=(edge-d)+.5*(local-.6)+.15*noise>0
+  # Never wider than the card from the front: drop texels that either crossed quad would show outside the
+  # card's row envelope once its yaw and droop pull them toward the clump centre.
+  # Depth likewise stays within the class depth of that row, so a clump never sticks out sideways.
+  fy=np.clip((py+(sy-py)*ct).astype(int),0,h-1)
+  for co,si in c['quads']:
+   fx=px+(sx-px)*co;fz=c['z']+(sx-px)*si+(py-sy)*st
+   keep&=(fx>=lo[fy])&(fx<=hi[fy])&near[fy,np.clip(fx.astype(int),0,w-1)]&(np.abs(fz)<=zlim[fy]+1)
+  tile[:,:,3]=np.where(keep,tile[:,:,3],0).astype(np.uint8)
+  atlas[ay_:ay_+th,ax_:ax_+tw]=tile;rects.append((ax_/width,ay_/height,(ax_+tw)/width,(ay_+th)/height))
+ return Image.fromarray(atlas),rects
+
+def volume_tree(a,rel,*,source=None):
+ import hashlib
+ if source is None:
+  with Image.open(a['path']) as image:source=image.convert('RGBA')
+ src=source;ar=np.array(src);h,w=ar.shape[:2];p=root/rel;p.mkdir(parents=True,exist_ok=True)
+ metrics=silhouette_metrics(ar[:,:,3]);cls=shape_class(metrics)
+ seed=int.from_bytes(hashlib.sha256(ar.tobytes()).digest()[:8],'little') # deterministic per card bytes
+ quads,clumps,facts=volume_geometry(ar[:,:,3],metrics,cls,seed)
+ # 4x by two passes of the integer source2x filter (premultiplied bilinear): unlike Lanczos it does not ring at
+ # leaf edges, so the alpha-tested crown has fewer one-texel specks and pinholes (the "spotted" look).
+ import importlib.util
+ spec=importlib.util.spec_from_file_location('integer_filter',Path(__file__).with_name('integer_filter.py'));filt=importlib.util.module_from_spec(spec);spec.loader.exec_module(filt)
+ card4=filt.levels(filt.levels(src)[0])[0];card4.save(p/'crossed.tga')
+ atlas,tiles=clump_atlas(card4,clumps,ar[:,:,3],VOLUME_CLASSES[cls].get('depth',1),metrics['axis']);atlas.save(p/'clumps.tga')
+ pts=[];uvs=[];normals=[];faces={'crown':[],'clump':[]}
+ for material,corners,(x0,x1,y0,y1),ci in quads:
+  base=len(pts);q=np.array(corners);n=np.cross(q[1]-q[0],q[2]-q[0]);n/=max(np.linalg.norm(n),1e-12);normals.append(n)
+  if ci<0:tex=[(x0/w,1-y1/h),(x1/w,1-y1/h),(x1/w,1-y0/h),(x0/w,1-y0/h)]
+  else:u0,v0,u1,v1=tiles[ci];tex=[(u0,1-v1),(u1,1-v1),(u1,1-v0),(u0,1-v0)]
+  pts+=corners;uvs+=tex
+  faces[material]+=[((base,base+1,base+2),len(normals)),((base,base+2,base+3),len(normals))]
+ lines=[f'# opencmr2-source-canvas-1 {w} {h}','mtllib tree.mtl']
+ lines+=['v '+' '.join(f'{c:.6f}' for c in v) for v in pts]+['vt '+' '.join(f'{c:.6f}' for c in t) for t in uvs]
+ lines+=['vn '+' '.join(f'{c:.6f}' for c in n) for n in normals]
+ for material in ('crown','clump'):
+  if faces[material]:lines+=['usemtl '+material]+['f '+' '.join(f'{v+1}/{v+1}/{n}' for v in f) for f,n in faces[material]]
+ (p/'tree.obj').write_text('\n'.join(lines)+'\n')
+ (p/'tree.mtl').write_text('newmtl crown\nKd 1 1 1\nd 1\nmap_Kd crossed.tga\nnewmtl clump\nKd 1 1 1\nd 1\nmap_Kd clumps.tga\n')
+ (p/'source-vertices.json').write_text(json.dumps({'schema':'source-uv-per-obj-v-1','source_canvas_wh':[w,h],'vertices':[{'obj_v':i+1,'source_uv':[.5+v[0]*h/w,1-v[1]]} for i,v in enumerate(pts)]},indent=2))
+ (p/'recipe.json').write_text(json.dumps({'schema':'source-canvas-tree-1','source_canvas_wh':[w,h],'source_mapping':str(rel),
+  'method':'4x integer source2x twice, no new detail; card planes plus masked card clumps in depth','geometry':'silhouette volume '+cls,
+  'crown_pixels':[w*4,h*4],'clump_pixels':list(atlas.size),**facts,'metrics':{k:(round(v,4) if isinstance(v,float) else v) for k,v in metrics.items()}},indent=2)+'\n')
+ for stale in ('crown.tga','cap.tga','core.tga','trunk.tga'):(p/stale).unlink(missing_ok=True)
+ return str(rel/'tree.obj')
+
+# --- Multi-tree atlases (--all-trees) ---------------------------------------------------------------------
+# Some cards hold two to four trees or bushes side by side, and each stage billboard shows one of them through a
+# sub-rectangle of UVs. The atlas is split into its trees, each converted on its own canvas like a single card.
+# The manifest records where that canvas and the tree's alpha box sit in the atlas (placement string), so the
+# runtime can match a billboard's UV rectangle to one tree (game/SceneryAtlas.h) and fit the tree to the quad.
+ATLAS_INDEX='atlas-index.json'
+ATLAS_RUN_SHARE=.1 # a run of columns or rows with less than this share of the region's alpha joins its neighbour
+ATLAS_PAD=2        # transparent texels kept around a tree's alpha box, clipped to the atlas and to its cell
+# Billboard to tree matching. Mirrors SceneryAtlas::Select: a billboard selects the one tree whose alpha box lies
+# at least ATLAS_SELECT inside its UV rectangle, while no other tree has more than ATLAS_REJECT of its box inside.
+ATLAS_SELECT,ATLAS_REJECT=.8,.2
+
+def _alpha_groups(counts,share=ATLAS_RUN_SHARE):
+ # Runs of occupied columns (or rows), separated by fully empty ones. A light run (a stray branch tip or speck)
+ # merges into its nearer neighbour, so only gaps between substantial groups split the atlas.
+ runs=[];start=None
+ for i,c in enumerate(counts):
+  if c and start is None:start=i
+  if not c and start is not None:runs.append([start,i]);start=None
+ if start is not None:runs.append([start,len(counts)])
+ mass=[int(counts[a:b].sum()) for a,b in runs];total=sum(mass)
+ while len(runs)>1:
+  k=min(range(len(runs)),key=lambda i:mass[i])
+  if mass[k]>=share*total:break
+  j=1 if k==0 else k-1 if k==len(runs)-1 else (k-1 if runs[k][0]-runs[k-1][1]<=runs[k+1][0]-runs[k][1] else k+1)
+  a,b=min(k,j),max(k,j);runs[a]=[runs[a][0],runs[b][1]];mass[a]+=mass[b];del runs[b];del mass[b]
+ return runs
+
+def _alpha_box(m,x0,y0,x1,y1):
+ sub=m[y0:y1,x0:x1]
+ if not sub.any():return None
+ ys=np.where(sub.any(1))[0];xs=np.where(sub.any(0))[0]
+ return (int(x0+xs.min()),int(y0+ys.min()),int(x0+xs.max()+1),int(y0+ys.max()+1))
+
+def split_atlas(alpha,cells=None):
+ """Split an atlas card into its trees. Returns [(cell, box)] in source pixels (x0,y0,x1,y1, end exclusive), in
+ reading order: the cell is the part of the atlas that belongs to the tree (up to the middle of the empty gaps
+ around it), the box its alpha bounding box.
+ Without cells, recursive cuts along empty column/row gaps (_alpha_groups). Reviewed cells (atlas-index.json,
+ normalized) are for atlases whose trees overlap in both directions so no empty gap separates them."""
+ m=np.asarray(alpha)>=128;h,w=m.shape
+ if cells:
+  out=[]
+  for c in cells:
+   cell=(round(c[0]*w),round(c[1]*h),round(c[2]*w),round(c[3]*h));box=_alpha_box(m,*cell)
+   if box is None:raise ValueError('Atlas cell holds no opaque texels: '+str(c))
+   out.append((cell,box))
+  return out
+ def cut(rx0,ry0,rx1,ry1,depth):
+  # Region rx0..ry1; a split hands each group the region up to the middle of the empty gaps beside it.
+  box=_alpha_box(m,rx0,ry0,rx1,ry1)
+  if box is None:return []
+  x0,y0,x1,y1=box;sub=m[y0:y1,x0:x1]
+  if depth<4:
+   for axis in (0,1):
+    groups=_alpha_groups(sub.sum(axis))
+    if len(groups)>1:
+     start,(lo,hi)=(x0,(rx0,rx1)) if axis==0 else (y0,(ry0,ry1))
+     edges=[lo]+[start+(groups[i][1]+groups[i+1][0])//2 for i in range(len(groups)-1)]+[hi]
+     return [t for i in range(len(groups)) for t in (cut(edges[i],ry0,edges[i+1],ry1,depth+1) if axis==0 else cut(rx0,edges[i],rx1,edges[i+1],depth+1))]
+  return [((rx0,ry0,rx1,ry1),box)]
+ return cut(0,0,w,h,0)
+
+def atlas_inside(box,card):
+ # Share of a tree's box area that lies inside a billboard's UV rectangle (both normalized u0,v0,u1,v1).
+ area=max(0.,box[2]-box[0])*max(0.,box[3]-box[1])
+ if area<=0:return 0.
+ iw=max(0.,min(box[2],card[2])-max(box[0],card[0]));ih=max(0.,min(box[3],card[3])-max(box[1],card[1]))
+ return iw*ih/area
+
+def atlas_select(card,boxes):
+ """Index of the tree a billboard UV rectangle selects, or -1 (no tree, or more than one): see SceneryAtlas::Select."""
+ inside=[atlas_inside(b,card) for b in boxes];picked=[i for i,s in enumerate(inside) if s>=ATLAS_SELECT]
+ if len(picked)!=1 or any(s>ATLAS_REJECT for i,s in enumerate(inside) if i!=picked[0]):return -1
+ return picked[0]
+
+def placement(width,height,canvas,box):
+ # Manifest placement for tree/tree-atlas rows: atlas size, the tree's canvas, its alpha box (pixels).
+ return ','.join(str(int(v)) for v in (width,height,*canvas,*box))
+
+def atlas_crops(decoded,cells=None):
+ """Per tree: (canvas, box, RGBA crop). The crop keeps ATLAS_PAD transparent texels around the box and clears
+ every texel outside the tree's own cell, so no neighbour shows on its canvas."""
+ ar=np.array(decoded);h,w=ar.shape[:2];out=[]
+ trees=split_atlas(ar[:,:,3],cells)
+ # A reviewed atlas that no longer splits would silently become one wide tree no billboard selects.
+ if len(trees)<2:raise ValueError('Atlas card does not split into trees; add reviewed cells to '+ATLAS_INDEX)
+ for cell,box in trees:
+  canvas=(max(0,cell[0],box[0]-ATLAS_PAD),max(0,cell[1],box[1]-ATLAS_PAD),min(w,cell[2],box[2]+ATLAS_PAD),min(h,cell[3],box[3]+ATLAS_PAD))
+  crop=ar[canvas[1]:canvas[3],canvas[0]:canvas[2]].copy()
+  yy,xx=np.mgrid[canvas[1]:canvas[3],canvas[0]:canvas[2]]
+  crop[:,:,3]=np.where((xx>=cell[0])&(xx<cell[2])&(yy>=cell[1])&(yy<cell[3]),crop[:,:,3],0)
+  out.append((canvas,box,Image.fromarray(crop)))
+ return out
+
+def merge_atlas_index(index,path):
+ """Add the pinned atlas cards (atlas-index.json) to the source index. An atlas entry replaces a source-index entry
+ for the same card (Greece tre_40/tre_sp2 were once pinned as single trees) only when the bytes agree."""
+ if not path.is_file():return index
+ doc=json.loads(path.read_text(encoding='utf-8'))
+ if doc.get('schema')!='opencmr2-atlas-index-1':raise ValueError('Unsupported '+path.name)
+ merged=dict(index)
+ for key,rec in doc['atlases'].items():
+  if rec.get('category') not in ('multi-tree-atlas','multi-bush-atlas'):raise ValueError('Atlas entry has no atlas category: '+key)
+  if key in merged and merged[key]['sha256']!=rec['sha256']:raise ValueError('Atlas entry disagrees with source-index.json: '+key)
+  merged[key]={**rec,'kind':'tree'}
+ return merged
+
+def convert_card(a,rel,decoded,*,bush,archive,stem,crossed=False):
+ """One tree or bush card (or one tree cut from an atlas) under --all-trees. Returns (asset, coverage status)."""
+ alpha=np.array(decoded.getchannel('A'))
+ # Bushes: the source decides. A canopy that reaches the bottom rows has no stem, so none is built. The Finland bsh_01/02 textures are
+ # horizontal leaf strips on a palm-like trunk: a closed shell turned them into a perforated cage in the contact sheet, so they use the crossed planes that keep the strips whole.
+ # Private all-source preview rejected closed glossy blobs for the narrow birches tre_wb1/tre_gr1.
+ source_cutout=stem in ('tre_wb1','tre_gr1')
+ sparse=crossed or bush or source_cutout or is_sparse(alpha)
+ no_stem=bush and crown_profile(alpha)[0]>=.9
+ # Dense crowns: silhouette-classed volume (card planes plus card clumps). It draws the card's own stem and never invents one.
+ def build(no_stem):return crossed_tree(a,rel,with_stem=not no_stem,source=decoded) if sparse else volume_tree(a,rel,source=decoded)
+ try:asset=build(no_stem)
+ except NoStemData: # the source has no opaque stem texels (e.g. Greece tre_40), so build the crown without inventing a stem instead of aborting the whole pack
+  no_stem=True;asset=build(True)
+ status=('adaptive-crossed'+('-no-stem-data' if no_stem and not bush else '')) if sparse else 'adaptive-volume-'+shape_class(silhouette_metrics(alpha))
+ return asset,status
+
 def articulated_spectator(src):
  # Exact manually authored demo recipe, only for hash-verified spc_mn9a.
  # This is four forearm poses on a 2D atlas, not a general skeleton.
@@ -532,6 +840,7 @@ def main():
  if root==inp or inp in root.parents:ap.error('Choose output outside original game input directory.')
  if root.exists() and (not root.is_dir() or any(root.iterdir())):ap.error('Output must be new or empty; will not replace existing files.')
  index=json.loads(Path(__file__).with_name('source-index.json').read_text(encoding='utf-8'))
+ index=merge_atlas_index(index,Path(__file__).with_name(ATLAS_INDEX))
  archives=sorted({key.split('/')[0] for key in index});paths={}
  # Do not traverse symlink directories or read linked files outside the owned input.
  for directory,dirs,files in os.walk(inp,followlinks=False):
@@ -563,21 +872,19 @@ def main():
     if rec.get('category')=='individual-tree' and ((archive,Path(leaf).stem) in TREE_CANDIDATES or (args.tree_geometry=='crossed' and (archive,Path(leaf).stem) in CROSSED_CANDIDATES)):
      asset=(crossed_tree if args.tree_geometry=='crossed' else tree)(a,Path('trees')/rel);rows.append('\t'.join(['tree',archive,leaf,asset,'','1']));status='source-fitted-interpolated'
     elif rec.get('category') in ('individual-tree','individual-bush') and args.all_trees:
-     # Every other individual tree: crown/stem split from its own alpha. Sparse crowns use crossed planes, dense ones the smoothed shell.
+     # Every other individual tree: crown/stem split from its own alpha. Sparse crowns use crossed planes, dense ones a silhouette volume.
      with Image.open(a['path']) as image:decoded=image.convert('RGBA')
-     alpha=np.array(decoded.getchannel('A'));bush=rec.get('category')=='individual-bush'
-     # Bushes: the source decides. A canopy that reaches the bottom rows has no stem, so none is built. The Finland bsh_01/02 textures are
-     # horizontal leaf strips on a palm-like trunk: a closed shell turned them into a perforated cage in the contact sheet, so they use the crossed planes that keep the strips whole.
-     leaf_strips=bush and archive in ('finhit.bfl','finlot.bfl') and Path(leaf).stem in ('bsh_01','bsh_02')
-     # Private all-source preview rejected closed glossy blobs for these narrow birches.
-     source_cutout=Path(leaf).stem in ('tre_wb1','tre_gr1')
-     sparse=args.tree_geometry=='crossed' or bush or source_cutout or is_sparse(alpha)
-     no_stem=bush and crown_profile(alpha)[0]>=.9
-     def build(no_stem):return crossed_tree(a,Path('trees')/rel,with_stem=not no_stem,source=decoded) if sparse else tree(a,Path('trees')/rel,adaptive=True,stem=not no_stem,source=decoded)
-     try:asset=build(no_stem)
-     except NoStemData: # --all-trees only: the source has no opaque stem texels (e.g. Greece tre_40), so build the crown without inventing a stem instead of aborting the whole pack
-      no_stem=True;asset=build(True)
-     rows.append('\t'.join(['tree',archive,leaf,asset,'','1']));status=('adaptive-crossed' if sparse else 'adaptive-shell')+('-no-stem-data' if no_stem and not bush else '')
+     asset,status=convert_card(a,Path('trees')/rel,decoded,bush=rec.get('category')=='individual-bush',archive=archive,stem=Path(leaf).stem,crossed=args.tree_geometry=='crossed')
+     # Placement (full canvas, alpha box) lets the runtime accept a billboard that crops only empty texels off the card.
+     w,h=decoded.size;box=_alpha_box(np.array(decoded.getchannel('A'))>=128,0,0,w,h)
+     rows.append('\t'.join(['tree',archive,leaf,asset,placement(w,h,(0,0,w,h),box),'1']))
+    elif rec.get('category') in ('multi-tree-atlas','multi-bush-atlas') and args.all_trees:
+     with Image.open(a['path']) as image:decoded=image.convert('RGBA')
+     statuses=[]
+     for k,(canvas,box,crop) in enumerate(atlas_crops(decoded,rec.get('cells'))):
+      asset,sub=convert_card(a,Path('trees')/rel/f'tree{k}',crop,bush=rec['category']=='multi-bush-atlas',archive=archive,stem=Path(leaf).stem,crossed=args.tree_geometry=='crossed')
+      rows.append('\t'.join(['tree-atlas',archive,leaf,asset,placement(decoded.width,decoded.height,canvas,box),'1']));statuses.append(sub)
+     status='atlas-'+str(len(statuses))+':'+','.join(statuses)
     elif rec.get('category')=='spectator':
      frames=spectator(a,Path('spectators')/rel);rows.append('\t'.join(['spectator',archive,leaf,frames[0],','.join(frames),'6' if len(frames)==4 else '5']));status='articulated-forearm' if len(frames)==4 else 'upper-body-sway'
     else:status='retained-original'

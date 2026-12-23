@@ -10,6 +10,7 @@ layout(std140,set=3,binding=0) uniform DustVolumeUniforms {
     vec4 targetAndDensity; // reciprocal target width/height, density, max distance
     vec4 centres[32]; // xyz world centre, radius
     vec4 colours[32]; // linear-ish tint RGB, opacity multiplier
+    vec4 quality; // x ray-march steps 1..32, y 1 = jitter the sample offset per pixel (video.dust_volume_quality)
 };
 vec3 world(vec2 uv,float z) {
     // SDL GPU fragment/texture coordinates start at the top on Metal,
@@ -40,9 +41,15 @@ void main() {
     }
     finish=min(finish,min(geometryDistance,targetAndDensity.w));
     if(finish<=start){outColor=vec4(0,0,0,1);return;}
-    float stepSize=(finish-start)/32.;float trans=1.;vec3 light=vec3(0.);
+    int steps=clamp(int(quality.x),1,32);
+    // Fewer steps (lower quality settings) jitter each pixel's sample offset with interleaved gradient
+    // noise, so the depth banding turns into fine grain the depth-aware upsample softens. The default
+    // (32 steps, no jitter) keeps the centre offset .5 and so the exact original samples.
+    float offset=quality.y>.5?fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))):.5;
+    float stepSize=(finish-start)/float(steps);float trans=1.;vec3 light=vec3(0.);
     for(int step=0;step<32;++step){
-        float distance=start+(float(step)+.5)*stepSize;vec3 p=origin+dir*distance;
+        if(step>=steps)break;
+        float distance=start+(float(step)+offset)*stepSize;vec3 p=origin+dir*distance;
         float density=0.;vec3 tint=vec3(0.);
         float detail=noise(p*1.7);
         for(int i=0;i<count;++i){

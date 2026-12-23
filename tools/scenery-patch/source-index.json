@@ -1502,7 +1502,7 @@
     "width": 256,
     "height": 256,
     "kind": "tree",
-    "category": "individual-tree"
+    "category": "multi-tree-atlas"
   },
   "grehit.bfl/tre_br1.dds": {
     "sha256": "729263f730f84052265d5acc9c997deb4d00a8cdec819957d38fcef63bbbb65d",
@@ -1593,7 +1593,7 @@
     "width": 256,
     "height": 128,
     "kind": "tree",
-    "category": "individual-tree"
+    "category": "hedge-card"
   },
   "grehit.bfl/tre_s1_b.dds": {
     "sha256": "3a094ea1f8733d67f0e181c4fe64c3740f7151682c1965d3e0f47822cd9ee963",
@@ -1649,14 +1649,14 @@
     "width": 256,
     "height": 256,
     "kind": "tree",
-    "category": "individual-tree"
+    "category": "multi-tree-atlas"
   },
   "grelot.bfl/tre_40.dds": {
     "sha256": "713902bfcc94beaa6c32236e3ebd23710bb2b68681e1b94254fa8146622a3772",
     "width": 128,
     "height": 128,
     "kind": "tree",
-    "category": "individual-tree"
+    "category": "multi-tree-atlas"
   },
   "grelot.bfl/tre_br1.dds": {
     "sha256": "ee5e63f8273a1866cffe983b346e76a929b023ec967b71c01dec4f7f17269aa7",
@@ -1754,7 +1754,7 @@
     "width": 64,
     "height": 64,
     "kind": "tree",
-    "category": "individual-tree"
+    "category": "hedge-card"
   },
   "grelot.bfl/tre_s1_b.dds": {
     "sha256": "cad4012e3a61c0f9d7fe2cbc702e19d03bbb5e7bfab0dc766455f7fd9be0f527",
@@ -1810,7 +1810,7 @@
     "width": 128,
     "height": 128,
     "kind": "tree",
-    "category": "individual-tree"
+    "category": "multi-tree-atlas"
   },
   "grehit.bfl/spe_cd01.dds": {
     "sha256": "4f37f1de2bbe0c2746249da057a50b617b7a60328a0e18a72c45d15c3e774bc4",
@@ -4079,5 +4079,1370 @@
     "height": 128,
     "kind": "tree",
     "category": "individual-tree"
+  },
+  "aushit.bfl/bsh_sh1a.dds": {
+    "sha256": "218db30dafb535f35cffd1a265536fb9bcf3c9ca2c641e66f20bea9ad94f8a8a",
+    "width": 128,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "aushit.bfl/bsh_sh1b.dds": {
+    "sha256": "210fcecfc5bfaf4edaed8cad74566d14e3c4049c01927bf82400b078e95c69cf",
+    "width": 128,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "aushit.bfl/bsh_sh1c.dds": {
+    "sha256": "af6c00bc834556647377ab64ddf4cd97cdecacd5d8ff0a3eb32475d5981ff503",
+    "width": 128,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "aushit.bfl/bsh_sh1z.dds": {
+    "sha256": "7fcf1744ce9c052df6fed537279d05940af4b2f02b7fd575a14ab8024b69eebe",
+    "width": 128,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "aushit.bfl/tre_sh1a.dds": {
+    "sha256": "3d83fa560930835460f74c935496ca22366e3e3bfb060d1ff5be26872772a346",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "aushit.bfl/tre_sh1b.dds": {
+    "sha256": "2c7c336e06d4a19519f3b52cad48b11dd01d7994f2307164904108edd254853d",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "aushit.bfl/tre_sh2a.dds": {
+    "sha256": "a66749619d20e946031bb05925f0a0b49bf74ca5176dac5b2ec849bb159ce249",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "aushit.bfl/tre_sh2b.dds": {
+    "sha256": "3641d6eddf87f1b7a3cc53b8634517d36caf1df625310bc7fbffff81be7b98ae",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "aushit.bfl/tre_sh3a.dds": {
+    "sha256": "fdb33d838ec7f2bba8531b59537bf3585c7f9e3030301aa95546e5459230e2d6",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "aushit.bfl/tre_sh3b.dds": {
+    "sha256": "7e5eb06ab0e4c67db6697e43597d78528118fecb9a4260982917fc6a1d175c58",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "aushit.bfl/tre_sh4a.dds": {
+    "sha256": "eafef153af3568e6d3425835dbaf4c33ab32c6f924c61b10e99e79bf171b081c",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "aushit.bfl/tre_sh4b.dds": {
+    "sha256": "48370ad4c6e69719b491fcaba663fca4286d9fac22f486283d5d5f2fcf2e83a7",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "aushit.bfl/tre_sh54.dds": {
+    "sha256": "ff62454b9674a998365c8d1b63789b3aca9ab13a25184c8ec5255e9e5898db5e",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "aushit.bfl/tre_sh56.dds": {
+    "sha256": "23c6cbe241c28dc5cd7d4bb0fd43ff252282987aeb92b91292bd45374c0f2842",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "aushit.bfl/tre_sh5a.dds": {
+    "sha256": "40b770312c220dbf2abd806813030cecb3df108aed5734a73d7e99776ecda893",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "aushit.bfl/tre_sh5b.dds": {
+    "sha256": "2500ca71e99eb5b6833a7538cbe777cb17f08c7dbb2d02dab4599783dede951b",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "aushit.bfl/tre_sh65.dds": {
+    "sha256": "986c2b7b89e5c3ac6f597829b4730a3d5a052ca91e61127c47f239143e6724ad",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "aushit.bfl/tre_sh6a.dds": {
+    "sha256": "2a59c9624368b2a99170f7fdd7f488488135206f704c30703ae30535c75e723f",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "aushit.bfl/tre_sh6b.dds": {
+    "sha256": "6c4534d21fbca3a6c1d5cd28d1886d1355ddb6eacfccbd831bc8f55075054836",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "auslot.bfl/bsh_sh1a.dds": {
+    "sha256": "0b7aee6f6d02d7b735c9d8f5a2e6cde9b24ce9b380a7f529da2512cdc188a712",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "auslot.bfl/bsh_sh1b.dds": {
+    "sha256": "4e1d1e27bc2c45f52063e403171c510ea7a1444c7b4e4a3fffe3d2f45da64a00",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "auslot.bfl/bsh_sh1c.dds": {
+    "sha256": "c05547be726a4f5f174228637f24b5f525fcf75e85a5a13fb417d4aead520d32",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "auslot.bfl/bsh_sh1z.dds": {
+    "sha256": "51f5e2b428c1fb20c673fede81ff1ac470647442706ff70922b8aa086cc3e8cd",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "auslot.bfl/tre_sh1a.dds": {
+    "sha256": "59309dee67f655f9ed2430eb67f58d8be3849e0660b6d0b0121307f9eabd5f9a",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "auslot.bfl/tre_sh1b.dds": {
+    "sha256": "a5b24c632decfafdc4def11e4d6ee51bcbe2421c35ff7f36b1e7e11922acb3b0",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "auslot.bfl/tre_sh2a.dds": {
+    "sha256": "da8963728bddac6adc08ce48fac1ec7d88e10ec66faeacdf7a26984ce6d4e5c3",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "auslot.bfl/tre_sh2b.dds": {
+    "sha256": "e9d5ef87c2e3449066cd8ec0e259a95df71014404852220a28659310dbe7f54b",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "auslot.bfl/tre_sh3a.dds": {
+    "sha256": "85c11a4d077f40ee546c5a28752e0195addd2e3245a9f16916dc0d445f16a94a",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "auslot.bfl/tre_sh3b.dds": {
+    "sha256": "3604ec8c48fa589d3097843ef542488e687f6a0c7d0c80e718887a82bffba3e5",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "auslot.bfl/tre_sh4a.dds": {
+    "sha256": "c5c29b9e70b0aa8e9dae45c64bf23a11df93de87064776f74a675a4a9833c548",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "auslot.bfl/tre_sh4b.dds": {
+    "sha256": "b385a7e1056d7fb1b80f7b068dc94887737e35d2a9e4680748748dca45ea830b",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "auslot.bfl/tre_sh54.dds": {
+    "sha256": "e9d2b47916c55964a17bc578ec6332de415bbd1e00f178727eecd6118db01da2",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "auslot.bfl/tre_sh56.dds": {
+    "sha256": "50ca37c8539c0d88ff45ed115d3811b5709f48caa2b98b59f132bffb32dd10d4",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "auslot.bfl/tre_sh5a.dds": {
+    "sha256": "892704b6da9bf8331cc9f84cbcd280024da540c1cd1cdf6b2598d309c758a092",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "auslot.bfl/tre_sh5b.dds": {
+    "sha256": "3f356c4da4b77ca78cd5b0b0b1cfd922928208fa753644f3c99a14fa35518c7f",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "auslot.bfl/tre_sh65.dds": {
+    "sha256": "61330968651b1ba8a83e2edbfbcceb1d381c90934a8e6de67489bc09c2fc53f3",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "auslot.bfl/tre_sh6a.dds": {
+    "sha256": "3bfe5112e38c03ca600fea15308616dd84a8d0f31c849e4f7e3a6f7f8515345f",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "auslot.bfl/tre_sh6b.dds": {
+    "sha256": "a646c086696888f34da1b8997fa4c9c92649155ccaa22b91aedd349eba3a6676",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "grehit.bfl/bsh_sh1b.dds": {
+    "sha256": "dc48c266e1e0b8cd91c8fe760a96dd764ff5fd65a3f0389e2f45cfa44992b032",
+    "width": 128,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "grelot.bfl/bsh_sh1b.dds": {
+    "sha256": "3638e51ce09bf135c1d32e31b55d48e36351298a4ccffa9a5b46671477404dc4",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "swehit.bfl/tre_fira.dds": {
+    "sha256": "0c90c64b6c2cb0cc1559d9cff0292b8f395fc37f9a0c858163fbb954311890cf",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "swehit.bfl/tre_firb.dds": {
+    "sha256": "b7467fc7bf9984d94321dd52c211763b536f97177303180a5df9f5d980d4afb8",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "swehit.bfl/tre_firc.dds": {
+    "sha256": "66420f0882e380b553121799f5a84b0346a7977c1835468ef857ce147ec4cfb1",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "swehit.bfl/tre_firz.dds": {
+    "sha256": "c8df4ebc4459cb5c4cf72cc0fb1a4492a684cee19f0ed7de8ef0fdf666b264bb",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "swehit.bfl/tre_hs1.dds": {
+    "sha256": "9ab2036b0413ebcf6d371d8a775d86f12fd13faf06633e76104a101a484bc1c9",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "swehit.bfl/tre_hs1a.dds": {
+    "sha256": "6acc03b814004f9cffee32c328e6fbf536f58d4612b751cbdfbac499166e681f",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "swehit.bfl/tre_hs1b.dds": {
+    "sha256": "cb3eb9b27eb4fa29bf68412b20a68d73da7407ce4dcc101faab8d7ab254fcc36",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "swehit.bfl/tre_hs1c.dds": {
+    "sha256": "80f0c3ee1451dcf38445bc588ca3b7ef7cdff899feaa69c6400b14cbb109a821",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "swehit.bfl/tre_hs1z.dds": {
+    "sha256": "98769a0a3f776f55b3f6ee4c37920ae575edec6ed0796ea84f4f9fbe27baa2ad",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "swehit.bfl/tre_hs2.dds": {
+    "sha256": "fbcced0fda956e2469504e16187dc3499fb6b636479e37b056b0a1d84a947095",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "swelot.bfl/tre_fira.dds": {
+    "sha256": "c617ef7f33b133068338416bddf7cd8d8980e42c96faa695cdd51da6df0fa863",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "swelot.bfl/tre_firb.dds": {
+    "sha256": "eae462b2d82ee952a9bc7d2b21640bc19ffca6c42893e6d652127f01ed8b09b1",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "swelot.bfl/tre_firc.dds": {
+    "sha256": "cdd9b6cab2c153394835f6e5fd03e9f6513b77707c367b51bac80e8a3f92f413",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "swelot.bfl/tre_firz.dds": {
+    "sha256": "23190fa0afdffce27553d4be193d4b3f330268aacdc7aea87f5fe8b8fdfcf906",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "swelot.bfl/tre_hs1.dds": {
+    "sha256": "5e91957bb649b9fd5244d29edaac9e1902926e5f6011001b71fc185312a43a62",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "swelot.bfl/tre_hs1a.dds": {
+    "sha256": "a89754dffb415cc350afd50df63a7ede3d152a8f584fb1d7fd7492dcf36553f6",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "swelot.bfl/tre_hs2.dds": {
+    "sha256": "7a8e629c6235740c22da0fd0428418d910e69e2bc7e47a64c1778a6488ba1fec",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "itahit.bfl/tre_w01a.dds": {
+    "sha256": "06adde53f149564cbfd751481b35b1aac126fde112434d429d5958782a9f152d",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "itahit.bfl/tre_w01b.dds": {
+    "sha256": "5dd7a5dc334a378f712217877f480e02971229d06b2674088253f5300e383a3f",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "itahit.bfl/tre_w02a.dds": {
+    "sha256": "eab833080e2f8f126ee11c392d38dd2bac48e7876b05471c6ecb1af46bbec424",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "itahit.bfl/tre_w02b.dds": {
+    "sha256": "2cd535d356c24014738781c4e0e6dc8106b8a234256a9168259a78436109bde3",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "itahit.bfl/tre_w03a.dds": {
+    "sha256": "a3231a5aec2fff85ba1525951ff2b161e53da0232124c4ea81491d57abaaf2db",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "itahit.bfl/tre_w03b.dds": {
+    "sha256": "13c7e83957470ac4b882bdb68be799d69958329f04d7b3ed7e9c456ab4b17f1b",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "itahit.bfl/tre_w04a.dds": {
+    "sha256": "b1e319f41897f18b2c5ead88b8e73b8efff14831b459977af3f7b5c0006a533c",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "itahit.bfl/tre_w04b.dds": {
+    "sha256": "fb7959a86dd6a3b6fb1a764bb3727a5424cb5725e991292407c2f587aa3591de",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "itahit.bfl/tre_w05a.dds": {
+    "sha256": "5dff229def6389ea6471035d1dcb5c34af9945b3aeb04e9df5ec762d158c6381",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "itahit.bfl/tre_w05b.dds": {
+    "sha256": "5e90d3f5c7b318f275c42b08c55c397c6d69b567f440348a9ac725af48a358b1",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "itahit.bfl/tre_w08a.dds": {
+    "sha256": "66b60a065ad660335962e8f20e469d927d23f4c6141bef79ea7b8d87dabf4b82",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "itahit.bfl/tre_w08b.dds": {
+    "sha256": "f1e993cca14d0e6a0dda95c4b2e6c28bcd97c46f434af41648c9d10b17a3be7e",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "itahit.bfl/tre_w08c.dds": {
+    "sha256": "87009ea55c3407999616d286b9b55a2ab42ca576ed8d63edfcfee53fdbeb9063",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "itahit.bfl/tre_w08d.dds": {
+    "sha256": "4af670cd70850dc2c536aef0155220c7d46398dc7dbc7df7b0817a48b4118518",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "itahit.bfl/tre_w08e.dds": {
+    "sha256": "92c5267f39ff8ef415b98305ad5b51283560e87d31697250cd3d1ffd0b30874d",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "itahit.bfl/tre_w09a.dds": {
+    "sha256": "e715db3d86b2ad1054b48e5d21f0cab65eea87da5bb698406db6012307948cd4",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "itahit.bfl/tre_w09b.dds": {
+    "sha256": "09de6a9e5b78865e87176dad36c32be3e36a66a87e16acbcf7e4a2a367b5e786",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "italot.bfl/tre_w01a.dds": {
+    "sha256": "c82c66b5d5f2fc4b32b49c365e1fea775caec35b3abece86a851d367ca46fdc6",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "italot.bfl/tre_w01b.dds": {
+    "sha256": "086a4bcde81705e2c629d09d7d348ff08410decf44658950a46d26f295e2b7e6",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "italot.bfl/tre_w02a.dds": {
+    "sha256": "dadceca3057388f7bc62f5005ae0640ce365b175c91774e979056d9a60badbc9",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "italot.bfl/tre_w02b.dds": {
+    "sha256": "589c356bf9935cbddae4a686eea5d7091c707b5e66e3befeee800d40d15407fe",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "italot.bfl/tre_w03a.dds": {
+    "sha256": "ea137989c17c541e902ed0991b2d16387ff7261e89519d450052d6d361a882a4",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "italot.bfl/tre_w03b.dds": {
+    "sha256": "8615aa8e3093d0eef63dfcbf3fa751a4cc44a483b2bb31ddc2928e66def020a8",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "italot.bfl/tre_w04a.dds": {
+    "sha256": "8d483af0c7d9d87828f88eb24c3c3f1050a485ac7771453cfc13ec9aca7141ce",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "italot.bfl/tre_w04b.dds": {
+    "sha256": "045bb2bb1aef61f0fe9c3cf8cfd0137f97755c04fa7f0694a20397ff924344a1",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "italot.bfl/tre_w05a.dds": {
+    "sha256": "83dd31e3296788c95f932fcef1ed8247719e5ba408c2c8d4ef44b064647d46bf",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "italot.bfl/tre_w05b.dds": {
+    "sha256": "17825044fbe12f577ea4405b50f82c8e077e67a8690367dcff4f90c2c03d75c6",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "italot.bfl/tre_w08a.dds": {
+    "sha256": "25aaf192de40fad679341a2e7b8e1c3d36b3958c6509005b2e0ecfa12c08d19f",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "italot.bfl/tre_w08b.dds": {
+    "sha256": "2936334895a11ff45ab935da9e6c038c3883cab6aabb3c5565e52a4ceb35e307",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "italot.bfl/tre_w08c.dds": {
+    "sha256": "144a5b3792c545b54fc25b0069a617614398318861bf703a6ca8b50eddf4fe75",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "italot.bfl/tre_w08d.dds": {
+    "sha256": "847d2a065c8b0a31cacca808aef01cd227d8ed9e527622c5d7348e54772c9226",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "italot.bfl/tre_w08e.dds": {
+    "sha256": "073e61a195d1665c5043d2d386aff8144c0c4e3072ae7ff41b8c4c891e0ee9b9",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "italot.bfl/tre_w09a.dds": {
+    "sha256": "7f6637f48b19c7aaa37049e8bea5e6308a392dd8f094f9e90c7bf99ae940604f",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "italot.bfl/tre_w09b.dds": {
+    "sha256": "a4960d44bcfc64cdf31bd5ca8ca5a210a026a69b45c015e3f6401726ffbc62ff",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "kenhit.bfl/bsh_sha.dds": {
+    "sha256": "876ee7d55e2cd6c9d13dbdb414641e90eeb2a80de08deb8b08e3ebbc28a7e64a",
+    "width": 256,
+    "height": 128,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "kenhit.bfl/bsh_shb.dds": {
+    "sha256": "1828a0a583f36e7fe84a933696ac9dc90f34fdb3cf59e73aa903d6435271205f",
+    "width": 256,
+    "height": 128,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "kenhit.bfl/bsh_shc.dds": {
+    "sha256": "f43a3ee2b32205601879d16cfdc4e41f1d66f52da84013b89b4ba5e6045f748d",
+    "width": 256,
+    "height": 128,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "kenhit.bfl/bsh_shz.dds": {
+    "sha256": "2242f7e891b222e2ce6415b8964becc4ef64fa932e59efa63a6ab64974e68deb",
+    "width": 256,
+    "height": 128,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "kenhit.bfl/tre_kn1a.dds": {
+    "sha256": "51d895f65d52145ad6475dcd4951b4d3bcf7bcb5980320eb1d121c2da37ae718",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "kenhit.bfl/tre_kn1b.dds": {
+    "sha256": "38eb5c3dedb966277fed3fdb17f19ee071e39befb99cda4afdf0718fee226fbb",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "kenhit.bfl/tre_kn1c.dds": {
+    "sha256": "2b0d83c9348bec4ce32e8438c3beb488e6ef9713c9f0b3ddbb7b4cbda31bbd01",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "kenhit.bfl/tre_kn1z.dds": {
+    "sha256": "a98f71cc1b31533b51c7c1f886a8f2a2673e20aff6c885553e593b9b80de5a5c",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "kenlot.bfl/bsh_sha.dds": {
+    "sha256": "86b82fff2beaa6a4923d8458b2c211f7fb176b76f409056a7cb04988e92a5ba1",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "kenlot.bfl/bsh_shb.dds": {
+    "sha256": "258e6c57903d4858bd0ffe12c490ceefb4956d02e51337a93ef2215d8a18d4b7",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "kenlot.bfl/bsh_shc.dds": {
+    "sha256": "a0ae4c2a44312dddec1c77a3c847475a058a1319571cacf664b6623e25277d14",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "kenlot.bfl/bsh_shz.dds": {
+    "sha256": "b0f63fa93100d1d29ebbfc3b421a0ca29ac15aaa0437b7269a38487a4d9382d9",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "kenlot.bfl/tre_kn1a.dds": {
+    "sha256": "21c33e2848c4f6387a418610d334069b90a736b5d9f0d89bb8b83ade3380236c",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "kenlot.bfl/tre_kn1b.dds": {
+    "sha256": "f2eacd5aea6e9acc14c458e060fb72b14dfbe354b42b36d89db4fa124d104b83",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "kenlot.bfl/tre_kn1c.dds": {
+    "sha256": "68a6f9d22cabe8b69621ab89df81c3146201d092e2eedc4c0a23682882479950",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "kenlot.bfl/tre_kn1z.dds": {
+    "sha256": "5c09292096295ea208e2a59605cc60c9a58c81a7f79074264a1e2ca50423df10",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/bsh_uk1a.dds": {
+    "sha256": "67150572e824debf5a080cd729570a0d3e9e94ae5eface3cd7f644ffeaeee03a",
+    "width": 128,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "ukhit.bfl/bsh_uk1b.dds": {
+    "sha256": "5699e23e8539f43786d80fa56c9a29aec02b480b4499a6037574b146da680adc",
+    "width": 128,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "ukhit.bfl/bsh_uk1c.dds": {
+    "sha256": "8d15ae5c58f20eba5afb706b9306cba11e9db12b3441fd2480084adab9a6d55a",
+    "width": 128,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "ukhit.bfl/bsh_uk1d.dds": {
+    "sha256": "b246d086a35a812ca0122027503808d710ab973d9cda2c60d67530c7162b83b6",
+    "width": 128,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "ukhit.bfl/hdg_md1a.dds": {
+    "sha256": "ffeed2889a471fb1ecdc542961fd18fbf9010a0cc44177a6bec30638ade27c74",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "ukhit.bfl/hdg_md1b.dds": {
+    "sha256": "322d3c8383ae0cca06e50135f5e0ded138325cc65d981c3faf83e49daa648f89",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "ukhit.bfl/hdg_mr2a.dds": {
+    "sha256": "2b51e2bab09a8e9459642dae9071898a4325a7fb5017a93b8f7c20ad9974d999",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "ukhit.bfl/hdg_mr2b.dds": {
+    "sha256": "0d2a751022b7b6f99753edabfc6bb454991091333fdc9e717382913594d9b484",
+    "width": 128,
+    "height": 128,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "ukhit.bfl/tre_fl1a.dds": {
+    "sha256": "cf6529fa1638e27e69dfde3f20591d8d0b1147d5c6c31c5e3a6b2bdd14d8e777",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tre_fl1b.dds": {
+    "sha256": "1368a452af27066571b8e7f76d7222a74042f70bf41f80df9e3e397b863f2c35",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tre_fl1c.dds": {
+    "sha256": "8381d8e3507a5531b3059458938805ecf0ebf888dfdd99078ec457e15b9a2ae0",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tre_fl1d.dds": {
+    "sha256": "cd829ea397aaffbbd3c65192c05cbaa70c7af6b9d02abb6b5f877697cb60d600",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tre_fs1a.dds": {
+    "sha256": "576c842a4ca08188df99fb9126316d979f865be04cdfd4de3a37eb956bc9fda0",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tre_fs1b.dds": {
+    "sha256": "bb664a3569d5cba9453f37179887e0f4c624aeb9aae222f31e473a4ba845f7cd",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tre_fs1c.dds": {
+    "sha256": "ae75eb8242e3bf30668bcab274813396cc21fe2b122265e1da04225525563fc0",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tre_fs1d.dds": {
+    "sha256": "4f178d710ce88b768bb13cc732669de33e251374b0583a4f28924dd240498a94",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tre_st1a.dds": {
+    "sha256": "d6e77ac5fd36959762fb3b708ad37394bf6ca9a364cac41525ac739c46510f90",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tre_st1b.dds": {
+    "sha256": "f69af86817e5dfe0a3a4a26565e507f6026ab402b0093921525bb09204975874",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tre_st2a.dds": {
+    "sha256": "cf8d67f8f95af099dc6614f9a4fd8a6211c7643fcb8c719ba24ccc59e46330d3",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tre_st2b.dds": {
+    "sha256": "00a66a1112aba0a083fba5cf405a6f584a5f17d07e0102fbf6665c31cf3d39ba",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/treshf1a.dds": {
+    "sha256": "33649dc8327ceca0cf7be4213194b65e40421a925a801ae1db8f79d3f6f3eabb",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/treshf1b.dds": {
+    "sha256": "8a6c43125b206ffbcc0b2df149c0628cc624392691dd6b935ae34b396ea64400",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/treshf1c.dds": {
+    "sha256": "00ca72ff2cf0f550a25b0ffbf5ee1c786284454af493c0f508ef15cbd06133ef",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/treshf1d.dds": {
+    "sha256": "dece9092946978e728979d58a849b4d19f30cb572b1185dd3b963df86d894f00",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/treshf2a.dds": {
+    "sha256": "d0da536f8fecec735bcc4d8e2be1ba39036211a39cac35ac1e91cd0318f8435b",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/treshf2b.dds": {
+    "sha256": "3a397b4921ec643f6bb3c5e279e2a64b597c543459b9a87eebadf53d3afd777d",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/treshf2c.dds": {
+    "sha256": "22e75dba7d7fa73680261a4ee16a724864b37b3fb19ab3cac573e77f702fef8d",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/treshf2d.dds": {
+    "sha256": "b962ff1d8fc5f365c129863166e32079f90a1a2c93e0788826c7fac06de45a90",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/treshf3a.dds": {
+    "sha256": "93d8792934e91622153befa64417dbb75a6db2adb55a79ad97c676b6fd0146a7",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/treshf3b.dds": {
+    "sha256": "e6fc25ba5c8f77fce9e162fe599dac00388013d8caa23318a86e182eb8d78a79",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/treshf3c.dds": {
+    "sha256": "4fee220be484dc404993e3be6a2830259e9d57210c73d49e664e485a29526b97",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/treshf3d.dds": {
+    "sha256": "c348d9fc4b0f8d9a1abea1fa41b168d6485d6b8c85a54bae359961e83dcf046c",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tsh_egr1b.dds": {
+    "sha256": "40ea4ef89d08dad59e7a37c4600a53058e8ee0a3a1f686556f7eedeec8ce50c6",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tsh_egr1c.dds": {
+    "sha256": "49920dde411c3b349d8ce3e7e7080b8b986dd0bcb892f0b8300ef9750df9da24",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tsh_egr1d.dds": {
+    "sha256": "f322d4f56cb24de67a3effaa30912fc7bc190e6fbd165e8e93d1f10cdfd08895",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tsh_egr1e.dds": {
+    "sha256": "a7138bd6c22a7daf7d269235d4c5e5c86286d4a5386faba6d521000c08a8ca38",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tsh_ha1b.dds": {
+    "sha256": "1035f37314c52eb2b8a76cecb88241da4d3788fd53cd05ccf6ebf09f3c5142e3",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tsh_ha1c.dds": {
+    "sha256": "099f7a171b09c88945519834d8124fd030db48d75e009bf5da967c22e67326ca",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tsh_hb1b.dds": {
+    "sha256": "794ea78185fb12ff962d4f818d31bf2e728ba6928cdeff50c30628ac5c4de5de",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tsh_hb1c.dds": {
+    "sha256": "c7d349a6728a90d96d6fd0b0578056151877dbadffb1c1498924d338268533b7",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tsh_hc1a.dds": {
+    "sha256": "06afd27aa839a4c6cc9795c78fb1558f8a90b0bf27cadc45cf737aa27f512b53",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tsh_hc1b.dds": {
+    "sha256": "db54c3d4d5e84dc78bb26e7e659581ec0c571372fd31c611035890c0e208a911",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tsh_hc1c.dds": {
+    "sha256": "ab848e764617f08b2660ce604ea421cc1608c54c96a5a32ad9d2d448e40e7200",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "ukhit.bfl/tsh_hc1d.dds": {
+    "sha256": "ad17486665b88f0a7663cc03e74aa151729b54131e18aab29fc54f3dc839d128",
+    "width": 256,
+    "height": 256,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/bsh_uk1a.dds": {
+    "sha256": "2c53d53da3f4ed236cd30b888b77ee555bbda64d2b3553a45f4988cec43de828",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "uklot.bfl/bsh_uk1b.dds": {
+    "sha256": "27bcca94001d6b016d38e6aeae74fd2b90adff2687a4c14cf566efcb3f593ce5",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "uklot.bfl/bsh_uk1c.dds": {
+    "sha256": "8b0cdb1628b47108a20484c9476c4504d690c451c4460136b57becef57200599",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "uklot.bfl/bsh_uk1d.dds": {
+    "sha256": "18dab04cf15f5a918eda1787fcfd6ace6c92a452f904191d3ecf43aac3b4f77c",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "uklot.bfl/hdg_md1a.dds": {
+    "sha256": "fdaa377d7194955cbb35e52b1ca71418009e03b6b79c49e8e5478b44846d8384",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "uklot.bfl/hdg_md1b.dds": {
+    "sha256": "69dbca4cacb5ddd8477735a994029fc91f623787202fab55f19603cb399e8664",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "uklot.bfl/hdg_mr2a.dds": {
+    "sha256": "0b0a42e324fd41f2b8acdc768ff7950bacb21378b1a9805a8362982de130e803",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "uklot.bfl/hdg_mr2b.dds": {
+    "sha256": "bd8818d8e430009bf50803d76b6a5d25fb75589a91f6e0fa24363435d5dc7414",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "uklot.bfl/tre_fl1a.dds": {
+    "sha256": "7d7750b9db9fd22dd3bc35c735d6a62fdea14d613ca2d72743d402c322bc4106",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tre_fl1b.dds": {
+    "sha256": "d0c5516661501e71644bcd82a8deaf64e9106afd76b5c67b511e9f503a6cf5b1",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tre_fl1c.dds": {
+    "sha256": "41ede555a14258a5d4ee2fbb56a3444af06c81b8f0ecddafb34eea0bd6097fe9",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tre_fl1d.dds": {
+    "sha256": "b81a3f38d6509483ce7a8a2e26b3e20d43d77450eb5c6cda0488c1da56067c6a",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tre_fs1a.dds": {
+    "sha256": "588706acf568f996518f238a60779830aeab775567fa321050d3c95a0e1c9a8d",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tre_fs1b.dds": {
+    "sha256": "f207ae581bc63514b7fbb3f6dccdae6a15c5dafd67095b417db4669bf8ec509a",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tre_fs1c.dds": {
+    "sha256": "cedcc8ea21198ad8191d3b8e83530acbc7161f9be9947f6f307911c7115a82dd",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tre_fs1d.dds": {
+    "sha256": "b9baaaf3dba53cd77fc4f5ddce525cc70741a5d2720b860971378f2f22dffef9",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tre_st1a.dds": {
+    "sha256": "6e5d7b9ec1c6f4c528bfea6a9c324e330a103d71cd0c2dcfb018b6f37e9aeb7d",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tre_st1b.dds": {
+    "sha256": "a869648a352c87aebfd07ffe6e03955175c391f4c5708d44e73cff6347855f5b",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tre_st2a.dds": {
+    "sha256": "d310f27fe49a6ab4aaaacf8e64510f98066ffba1f397b0f9c98fb0062dbf2218",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tre_st2b.dds": {
+    "sha256": "7b8b50ffa072063428d685e8c20fce3c9a122efc1505fef637a1d869ae85091a",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/treshf1a.dds": {
+    "sha256": "4eda6662a7373b6e8a0ab80f19900741540ca7bd5450cd742d564639bb8b055c",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/treshf1b.dds": {
+    "sha256": "f80b3cf902e939053b01d1783bed4390794079d7fbe43c99f9416072fb1f4560",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/treshf1c.dds": {
+    "sha256": "95e3a9bd9a0935ac26faad3140012724ac79e997260a5d7d484aa51059827cdd",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/treshf1d.dds": {
+    "sha256": "566478e4464bc33f70db76bd5d8eaa1ad8817d0bc3b942f7d14d7fa4439b1141",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/treshf2a.dds": {
+    "sha256": "5bff35968aed83d03e3214f787ded2ec6d99b71435d3301f48e2331604d3b326",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/treshf2b.dds": {
+    "sha256": "401e17e6d4801b79abfc0c2c8359f2af23d3f37c9d9617b7e5a7cac01fb8579e",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/treshf2c.dds": {
+    "sha256": "dbf76de61bb3672b0fffecd33914d7cdb9fb0965c6b5289d99f85f85d41f560b",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/treshf2d.dds": {
+    "sha256": "f7e60b093b79c9544530b43e1c88a4057361004ae8866f2236093c71b44c8515",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/treshf3a.dds": {
+    "sha256": "302b07a0222540c73dc51aad829a2c6c4396ef9fedeaef08bffd7c4b6d33d341",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/treshf3b.dds": {
+    "sha256": "50529e37a302e8ed0edd75d21309b11c6c562e3f4569ec05ac64a5e6ea309cbb",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/treshf3c.dds": {
+    "sha256": "3c3e329f55bdffba199d920c89a4b1f1c8e6a4d97b06d20f5cc288fcbc234cea",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/treshf3d.dds": {
+    "sha256": "7a4cd65113b60de4eb601aa32f6024925b061e4dd16d23103d4095d3b7a43842",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tsh_egr1b.dds": {
+    "sha256": "8d1b6bc3a8f9ff299ffcb1c87b1a831ea1e2dec74d0dc1fcedaf2d35743f30fc",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tsh_egr1c.dds": {
+    "sha256": "febbe1e63b273b235dc215339e7e5cab18c0ee4a444d390920f3835f99584f89",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tsh_egr1d.dds": {
+    "sha256": "a2640054794caca7df402e2ddcfcaea077c3857d4a3e26ae185a80471635d425",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tsh_egr1e.dds": {
+    "sha256": "db987436cc35b9daf57e4a7bda92250fbc4a27fbf4cc931089ac42507a456583",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tsh_ha1b.dds": {
+    "sha256": "5fa1122a62328ee566d1a8c0357264aae86e35f3c511cafb4186109e203507db",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tsh_ha1c.dds": {
+    "sha256": "4f4354cb5e11adc2515f1e2489a8f46a401055a1f9d51dfbc2c5fa745159f90d",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tsh_hb1b.dds": {
+    "sha256": "eaeb4d2dde1815d7907212d358c3d6df5189d909e91d24bceafa9a87d8cb67f0",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tsh_hb1c.dds": {
+    "sha256": "34f640e61d9feecb1e34105959c46175afee40a82a69217fd33f972bc4aec997",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tsh_hc1a.dds": {
+    "sha256": "7fe1b9fa0a42139e26b487666ffe0ae9d459f13b65493c0afb9a4a1b78b565e0",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tsh_hc1b.dds": {
+    "sha256": "97f53c3366bf053209ba1fbb494c28d1b6338091fbdb66a5d399637ac3fc264a",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tsh_hc1c.dds": {
+    "sha256": "f3569cd2e54f4f758da7acf10c8b9b1962e8312d83811d23d4f01b269f1505f1",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
+  },
+  "uklot.bfl/tsh_hc1d.dds": {
+    "sha256": "f66d6f208c164e25721c46f43fce490f9fd9ae083dbca2a7846e39aed56f8db1",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "multi-tree-strip"
   }
 }

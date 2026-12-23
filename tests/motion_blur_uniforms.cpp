@@ -20,7 +20,7 @@ int main(void)
     Check(kMotionBlurUniformFloats == 8, "block is 8 floats (32-byte std140)");
 
     // Gate on with a valid rectangle: mix, keep, feather, then the rect lanes.
-    MotionBlurUniformParams p;
+    MotionBlurUniformParams p = {};   // every field set: interiorView is read before the test assigns it
     p.mix = 0.5f; p.keepCar = 1; p.regionValid = 1;
     p.u0 = 0.3f; p.v0 = 0.55f; p.u1 = 0.7f; p.v1 = 0.9f; p.feather = 0.02f;
     float u[kMotionBlurUniformFloats];

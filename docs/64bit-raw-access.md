@@ -7,8 +7,8 @@ original meant) and the x86_64 layout (what the port touches).
 | Verdict | Accesses |
 | --- | --- |
 | bug | 0 |
-| unresolved | 56 |
-| safe | 7228 |
+| unresolved | 0 |
+| safe | 6615 |
 
 `safe` means the layout checks passed or the access was individually reviewed below. It is not
 a proof of bounds, lifetime, control flow or physics equivalence. `bug` is an automatic finding
@@ -21,6 +21,86 @@ guards for the source and headers. A source change or new automatic evidence inv
 report generation until it is checked again. The JSON report retains automatic verdicts and
 reasons. Use `--without-reviews` to inspect all automatic findings.
 
+- `Car.cpp:2910:13:deref` (Car_UpdateWheelLoads): `*(int *)((BYTE *)g_pCurrentCar + i)` — i walks offsetof(Car, cornerWeight[0..3]) in sizeof(int) steps: native offsets of an int array on every target.
+- `Car.cpp:2910:74:deref` (Car_UpdateWheelLoads): `*(int *)((BYTE *)g_pCurrentCar + i)` — i walks offsetof(Car, cornerWeight[0..3]) in sizeof(int) steps: native offsets of an int array on every target.
+- `Car.cpp:6208:34:flow:assign` (Car_IntegrateWheelRotation): `(short *)pList + (local_c - 1)` — local_8 is computed from the incoming short list (g_unk0x0053a314 / g_unk0x0053bd6c) before pList is reused for wheelLoad; the Car origin is that later reuse.
+- `Car.cpp:6505:25:flow:arg` (Car_IntegrateContacts): `(FixBasis *)&g_pCurrentCar->right` — Car::right, up and forward are three consecutive FixVectors (pointer-free) read as one FixBasis on every target.
+- `CarEffects.cpp:1288:17:deref` (CarEffects_InitParticleOwnerData): `*(int *)param` — Spawn data of particle callbacks: the spawners pass &int car indexes (exhaust, wheel and dust particles); a 32-bit int read.
+- `CarEffects.cpp:1484:19:flow:init` (Debris_Init): `(int *)data` — Spawn data of debris: Car_ShatterWindow passes int param[2] {light level, colour index << 16}; int reads.
+- `CarEffects.cpp:528:17:flow:init` (GlassShard_Init): `(Car *)owner` — Spawn data of glass shards: Car_SpawnDebris passes the Car *, read through typed fields.
+- `DriverNamePatch.h:24:14:mem0:memcpy` (Parse): `out` — out is char (&)[15][20]; memcpy of the staged char[15][20], no pointers.
+- `Font.cpp:398:35:flow:init` (Font_DrawTextScaled): `(const unsigned char *)text` — Text argument: every caller passes a char string (local buffers, menu texts); byte reads only.
+- `Font.cpp:420:34:subscript` (Font_DrawTextScaled): `p[1]` — Text argument: every caller passes a char string (local buffers, menu texts); byte reads only.
+- `Frontend.cpp:314:13:subscript` (LoadFrontendCarPreviewTextures): `carName[0]` — carNames holds string pointers; carName[0] reads the first character.
+- `FrontendMenus.cpp:1271:59:flow:arg` (FrontendMenus_DrawChoice): `(int *)(value == 0 ? pBright : pDim)` — BYTE[4] RGBA colour (bright or dim) passed as int * to the text drawer; no pointers, same bytes on every target.
+- `FrontendMenus.cpp:1273:60:flow:arg` (FrontendMenus_DrawChoice): `(int *)(value == 0 ? pDim : pBright)` — BYTE[4] RGBA colour (bright or dim) passed as int * to the text drawer; no pointers, same bytes on every target.
+- `FrontendScreens.cpp:11816:96:flow:arg` (FrontendMenu_DrawNetworkPlayerSetup): `(int *)pColour` — BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target.
+- `FrontendScreens.cpp:11834:100:flow:arg` (FrontendMenu_DrawNetworkPlayerSetup): `(int *)pColour` — BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target.
+- `FrontendScreens.cpp:11843:96:flow:arg` (FrontendMenu_DrawNetworkPlayerSetup): `(int *)pColour` — BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target.
+- `FrontendScreens.cpp:11848:96:flow:arg` (FrontendMenu_DrawNetworkPlayerSetup): `(int *)pColour` — BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target.
+- `FrontendScreens.cpp:12626:31:flow:arg` (FrontendMenu_DrawScreenOptions): `(int *)(pItem->max == j ? pSelColour : pUnselColour)` — BYTE[4] RGBA colour (selected or unselected) passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target.
+- `FrontendScreens.cpp:5341:59:deref` (FrontendAnimation_DrawDotTrail): `*(int *)((BYTE *)g_menuTrailPos + k)` — g_menuTrailPos is g_menuDotTrail.positions (int[15]); k = 4 * index stays inside that int array, which is pointer-free.
+- `FrontendScreens.cpp:6556:40:flow:arg` (FrontendProfile_DoesDriverMatchEntry): `(char *)param_2` — param_2 is an entry of g_cheatNames (BYTE *[20] of name strings): string compare, byte reads only.
+- `FrontendScreens.cpp:6557:16:flow:arg` (FrontendProfile_DoesDriverMatchEntry): `(char *)param_2` — param_2 is an entry of g_cheatNames (BYTE *[20] of name strings): string compare, byte reads only.
+- `FrontendScreens.cpp:767:31:flow:arg` (FrontendMenu_DrawAdvancedGraphicsOptions): `(int *)(pItem->max == j ? pSelColour : pUnselColour)` — BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target.
+- `FrontendScreens.cpp:782:31:flow:arg` (FrontendMenu_DrawAdvancedGraphicsOptions): `(int *)(pItem->max == j ? pSelColour : pUnselColour)` — BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target.
+- `FrontendScreens.cpp:797:31:flow:arg` (FrontendMenu_DrawAdvancedGraphicsOptions): `(int *)(pItem->max == j ? pSelColour : pUnselColour)` — BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target.
+- `FrontendScreens.cpp:812:31:flow:arg` (FrontendMenu_DrawAdvancedGraphicsOptions): `(int *)(pItem->max == j ? pSelColour : pUnselColour)` — BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target.
+- `FrontendScreens.cpp:827:31:flow:arg` (FrontendMenu_DrawAdvancedGraphicsOptions): `(int *)(pItem->max == j ? pSelColour : pUnselColour)` — BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target.
+- `FrontendScreens.cpp:843:31:flow:arg` (FrontendMenu_DrawAdvancedGraphicsOptions): `(int *)(pItem->max == j ? pSelColour : pUnselColour)` — BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target.
+- `FrontendScreens.cpp:858:31:flow:arg` (FrontendMenu_DrawAdvancedGraphicsOptions): `(int *)(pItem->max == j ? pSelColour : pUnselColour)` — BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target.
+- `FrontendScreens.cpp:873:31:flow:arg` (FrontendMenu_DrawAdvancedGraphicsOptions): `(int *)(pItem->max == j ? pSelColour : pUnselColour)` — BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target.
+- `FrontendScreens.cpp:897:31:flow:arg` (FrontendMenu_DrawAdvancedGraphicsOptions): `(int *)(pItem->max == j ? pSelColour : pUnselColour)` — BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target.
+- `FrontendScreens.cpp:912:31:flow:arg` (FrontendMenu_DrawAdvancedGraphicsOptions): `(int *)(pItem->max == j ? pSelColour : pUnselColour)` — BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target.
+- `FrontendScreens.cpp:927:31:flow:arg` (FrontendMenu_DrawAdvancedGraphicsOptions): `(int *)(pItem->max == j ? pSelColour : pUnselColour)` — BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target.
+- `FrontendScreens.cpp:942:31:flow:arg` (FrontendMenu_DrawAdvancedGraphicsOptions): `(int *)(pItem->max == j ? pSelColour : pUnselColour)` — BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target.
+- `FrontendScreens.cpp:957:31:flow:arg` (FrontendMenu_DrawAdvancedGraphicsOptions): `(int *)(pItem->max == j ? pSelColour : pUnselColour)` — BYTE[4] RGBA colour passed as int * to the text drawer, which reads its 4 bytes; no pointers, same bytes on every target.
+- `GameInfo.cpp:11203:94:member` (OptionPreview_LoadStageGeometryRecord): `((Mesh *)h->pObject)->pTriangles` — SceneNode::pObject holds what the node type says; this node is a mesh node, as in the original, so the cast reads a native Mesh through its own field and covers the same field on every target. The SceneLight origin belongs to light nodes, which never reach this path. (node 0xe of the preview car)
+- `GameInfo.cpp:8863:38:flow:arg` (InRaceMenu_DrawSliderRows): `(BYTE *)text` — Menu item text: string literals, EffectAmountRow::label (string literals in EffectAmount_Rows) or profile texts; byte reads only.
+- `GameInfo.cpp:8866:45:flow:arg` (InRaceMenu_DrawSliderRows): `(BYTE *)text` — Menu item text: string literals, EffectAmountRow::label (string literals in EffectAmount_Rows) or profile texts; byte reads only.
+- `Graphics.cpp:2978:50:flow:arg` (Mesh_GetShadowCylinder): `(char *)pMesh` — strcmp on the mesh name: Mesh begins with field_0x0[0xc] name bytes on every target; no pointer is read.
+- `Graphics.cpp:3023:30:flow:arg` (Mesh_GetShadowCylinder): `(char *)pMesh` — strcpy of the mesh name: Mesh begins with field_0x0[0xc] name bytes on every target; no pointer is read.
+- `Graphics.cpp:3736:17:deref` (Graphics_LoadTextureRecordList): `*(unsigned short *)(param1 + 0xc)` — param1 may also be the curved-road .c3d image (CurvedRoad_Begin: file bytes copied verbatim into a locked buffer): 32-bit file layout like the other (disk) origins, read with 16-bit loads at file offsets.
+- `Graphics.cpp:3737:26:flow:assign` (Graphics_LoadTextureRecordList): `(unsigned short *)(param1 + 0x14)` — param1 may also be the curved-road .c3d image (CurvedRoad_Begin: file bytes copied verbatim into a locked buffer): 32-bit file layout like the other (disk) origins.
+- `Graphics.cpp:3759:30:deref` (Graphics_LoadTextureRecordList): `*(unsigned short *)(param1 + 0xc)` — param1 may also be the curved-road .c3d image (CurvedRoad_Begin: file bytes copied verbatim into a locked buffer): 32-bit file layout like the other (disk) origins, read with 16-bit loads at file offsets.
+- `Graphics.cpp:3761:36:flow:assign` (Graphics_LoadTextureRecordList): `param1 + 0x10 + i * 8` — param1 may also be the curved-road .c3d image (CurvedRoad_Begin: file bytes copied verbatim into a locked buffer): 32-bit file layout like the other (disk) origins; the 8-byte step is the file's record size.
+- `Input.cpp:120:40:deref` (Input_InitPlayerConfiguration): `*(ControllerDataUnk0x210 *)&pDevice->joystick.bindings[axes[i]]` — JoystickBinding and ControllerDataUnk0x210 are both 20-byte pointer-free records (BOOL + 16 bytes); axes[i] indexes bindings[8] by element.
+- `Mesh.cpp:33:41:member` (Mesh_Free): `((Mesh *)pMesh)->sizeUnits` — pMesh was just found in g_meshes, so it is a native Mesh; sizeUnits is read through the typed field.
+- `RallyData.cpp:5803:89:flow:arg` (RallyData_FormatResultDriverName): `(unsigned int *)entry` — entry is a driver id (int), not an address. Knockout_GetCurrentDriverField only tests pHigh against NULL in knockout mode (states 1-4); the int-to-pointer conversion keeps zero/non-zero, as on i386.
+- `RallyData.cpp:5814:94:flow:arg` (RallyData_FormatResultDriverName): `(unsigned int *)entry` — entry is a driver id (int), not an address. Knockout_GetCurrentDriverField only tests pHigh against NULL in knockout mode (states 1-4); the int-to-pointer conversion keeps zero/non-zero, as on i386.
+- `RallyData.cpp:5816:75:flow:arg` (RallyData_FormatResultDriverName): `(unsigned int *)entry` — entry is a driver id (int), not an address. Knockout_GetCurrentDriverField only tests pHigh against NULL in knockout mode (states 1-4); the int-to-pointer conversion keeps zero/non-zero, as on i386.
+- `SceneryMip.h:19:32:subscript` (Down): `p[3]` — p = &src[...] of a std::vector<uint8_t> of RGBA pixels: byte reads within one texel.
+- `SceneryMip.h:19:72:subscript` (Down): `p[k]` — p = &src[...] of a std::vector<uint8_t> of RGBA pixels: byte reads within one texel.
+- `SceneryMip.h:19:78:subscript` (Down): `p[3]` — p = &src[...] of a std::vector<uint8_t> of RGBA pixels: byte reads within one texel.
+- `SceneryMip.h:21:27:subscript` (Down): `p[3]` — p = &src[...] of a std::vector<uint8_t> of RGBA pixels: byte reads within one texel.
+- `SceneryMip.h:21:70:subscript` (Down): `p[k]` — p = &src[...] of a std::vector<uint8_t> of RGBA pixels: byte reads within one texel.
+- `SceneryMip.h:21:97:subscript` (Down): `p[3]` — p = &src[...] of a std::vector<uint8_t> of RGBA pixels: byte reads within one texel.
+- `SnowMaterial.cpp:51:9:deref` (SnowMaterial_TagMesh): `*(unsigned int *)pMesh->field_0x108` — Typed Mesh parameter; field_0x108 is a BYTE[4] inside Mesh read as one 32-bit word on every target.
+- `Sprite.cpp:401:9:subscript#1` (Sprite_Queue): `QUEUE_SPRITE(g_spriteLayer1, g_spriteCount1, 1)` — Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target.
+- `Sprite.cpp:401:9:subscript#3` (Sprite_Queue): `QUEUE_SPRITE(g_spriteLayer1, g_spriteCount1, 1)` — Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target.
+- `Sprite.cpp:401:9:subscript#5` (Sprite_Queue): `QUEUE_SPRITE(g_spriteLayer1, g_spriteCount1, 1)` — Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target.
+- `Sprite.cpp:401:9:subscript#7` (Sprite_Queue): `QUEUE_SPRITE(g_spriteLayer1, g_spriteCount1, 1)` — Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target.
+- `Sprite.cpp:405:9:subscript#1` (Sprite_Queue): `QUEUE_SPRITE(g_spriteLayer2, g_spriteCount2, 2)` — Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target.
+- `Sprite.cpp:405:9:subscript#3` (Sprite_Queue): `QUEUE_SPRITE(g_spriteLayer2, g_spriteCount2, 2)` — Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target.
+- `Sprite.cpp:405:9:subscript#5` (Sprite_Queue): `QUEUE_SPRITE(g_spriteLayer2, g_spriteCount2, 2)` — Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target.
+- `Sprite.cpp:405:9:subscript#7` (Sprite_Queue): `QUEUE_SPRITE(g_spriteLayer2, g_spriteCount2, 2)` — Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target.
+- `Sprite.cpp:409:9:subscript#1` (Sprite_Queue): `QUEUE_SPRITE(g_spriteLayer3, g_spriteCount3, 3)` — Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target.
+- `Sprite.cpp:409:9:subscript#3` (Sprite_Queue): `QUEUE_SPRITE(g_spriteLayer3, g_spriteCount3, 3)` — Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target.
+- `Sprite.cpp:409:9:subscript#5` (Sprite_Queue): `QUEUE_SPRITE(g_spriteLayer3, g_spriteCount3, 3)` — Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target.
+- `Sprite.cpp:409:9:subscript#7` (Sprite_Queue): `QUEUE_SPRITE(g_spriteLayer3, g_spriteCount3, 3)` — Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target.
+- `Sprite.cpp:413:9:subscript#1` (Sprite_Queue): `QUEUE_SPRITE(g_spriteLayer4, g_spriteCount4, 4)` — Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target.
+- `Sprite.cpp:413:9:subscript#3` (Sprite_Queue): `QUEUE_SPRITE(g_spriteLayer4, g_spriteCount4, 4)` — Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target.
+- `Sprite.cpp:413:9:subscript#5` (Sprite_Queue): `QUEUE_SPRITE(g_spriteLayer4, g_spriteCount4, 4)` — Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target.
+- `Sprite.cpp:413:9:subscript#7` (Sprite_Queue): `QUEUE_SPRITE(g_spriteLayer4, g_spriteCount4, 4)` — Byte-wise copy of a 4-byte RGBA colour (BYTE arrays of the callers) into the queued sprite; no pointers, same bytes on every target.
+- `StageObjects.cpp:14545:23:subscript` (AI_LoadStageRouteTables): `pEntry->layerSizes[k - 1]` — layerSizes is char[4]; k - 1 is 0..2 (k < layerCount <= 4).
+- `StageObjects.cpp:1646:20:mem0:memcpy` (Replay_RestoreCarState): `(BYTE *)pDst + r.native` — r.native/r.disk/r.size come from g_diskLayout_Car (generated by tools/gen_disk_layouts.py, checked by --check): native offsets of the Car fields of each run.
+- `StageObjects.cpp:9159:53:member` (StageObject_RebuildOrderedWheelVisibility): `((Mesh *)pCar->pBodyNode->pObject)->flags` — SceneNode::pObject holds what the node type says; this node is a mesh node, as in the original, so the cast reads a native Mesh through its own field and covers the same field on every target. The SceneLight origin belongs to light nodes, which never reach this path. (a car's body node)
+- `StageObjects.cpp:960:35:member` (StageObject_ClearNodeValueBelowThreshold): `((Mesh *)pNode->pObject)->pTriangles` — SceneNode::pObject holds what the node type says; this node is a mesh node, as in the original, so the cast reads a native Mesh through its own field and covers the same field on every target. The SceneLight origin belongs to light nodes, which never reach this path. (guarded by pNode->type == 0)
+- `StageTiming.cpp:2340:45:subscript` (StageDeform_ApplyRadialDent): `((CarPartSet *)((BYTE *)pSlot - ((BYTE *)pSlot - (BYTE *)pRecord->geometry.meshes) * (sizeof(Mesh *) - sizeof(int)) / sizeof(Mesh *)))->vertexCount[0]` — pSlot steps over Mesh *meshes[15] (offset 0 of CarPartSet). The correction subtracts meshIndex * (sizeof(Mesh *) - 4), so the base is geometry + 4 * meshIndex and vertexCount[0] reads vertexCount[meshIndex] of the native layout, as the original did.
+- `StageTiming.cpp:2408:41:flow:arg` (StageDeform_ApplyRadialDent): `(INT_PTR)pMesh` — (INT_PTR)pMesh goes to RallyData_ValidateIndex(INT_PTR), an empty stub: pointer-sized, nothing truncated or read.
+- `StageTiming.cpp:2460:45:subscript` (StageDeform_ApplyPlanarDent): `((CarPartSet *)((BYTE *)pSlot - ((BYTE *)pSlot - (BYTE *)pRecord->geometry.meshes) * (sizeof(Mesh *) - sizeof(int)) / sizeof(Mesh *)))->vertexCount[0]` — pSlot steps over Mesh *meshes[15] (offset 0 of CarPartSet). The correction subtracts meshIndex * (sizeof(Mesh *) - 4), so the base is geometry + 4 * meshIndex and vertexCount[0] reads vertexCount[meshIndex] of the native layout, as the original did.
+- `StageTiming.cpp:2527:41:flow:arg` (StageDeform_ApplyPlanarDent): `(INT_PTR)pMesh` — (INT_PTR)pMesh goes to RallyData_ValidateIndex(INT_PTR), an empty stub: pointer-sized, nothing truncated or read.
+- `StageTiming.cpp:4408:41:flow:arg` (StageTiming_RebuildDamagedPartMeshes): `(INT_PTR)pMesh` — (INT_PTR)pMesh goes to RallyData_ValidateIndex(INT_PTR), an empty stub: pointer-sized, nothing truncated or read.
 
 ## Bugs
 
@@ -28,23 +108,3 @@ reasons. Use `--without-reviews` to inspect all automatic findings.
 
 Fixing or typing one root usually settles every access listed under it.
 
-- 9 × index i: stride 0x1 matches no array: `Car.cpp:2898`, `Car.cpp:2898`, `Car.cpp:5291`, `Collision2D.cpp:754`, `Collision2D.cpp:755`, `Collision2D.cpp:756`, `Collision2D.cpp:775`, `Collision2D.cpp:776` ...
-- 9 × root field:SceneNode::pObject: `GameInfo.cpp:11200`, `Graphics.cpp:2861:50`, `Graphics.cpp:2906:30`, `Mesh.cpp:33`, `StageObjects.cpp:8991`, `StageObjects.cpp:931`, `StageTiming.cpp:2383:41`, `StageTiming.cpp:2502:41` ...
-- 7 × index off: stride 0x1 matches no array: `Car.cpp:2939:33`, `Car.cpp:2949`, `Car.cpp:2955:33`, `Car.cpp:2960`, `Car.cpp:2961`, `Car.cpp:2962`, `Car.cpp:3072:32`
-- 6 × index k: stride 0x1 matches no array: `Car.cpp:4766`, `Car.cpp:4767`, `Car.cpp:4768`, `Car.cpp:4769`, `FrontendScreens.cpp:4948`, `StageObjects.cpp:14014`
-- 4 × root opaque (): `FrontendScreens.cpp:11497:93`, `FrontendScreens.cpp:11515:97`, `FrontendScreens.cpp:11524:93`, `FrontendScreens.cpp:11529:93`
-- 3 × root ret:strchr: `GameInfo.cpp:2798:32`, `GameInfo.cpp:2805:26`, `GameInfo.cpp:2805:36`
-- 3 × root var:RallyData_FormatResultDriverName:entry:5825: `RallyData.cpp:5844:89`, `RallyData.cpp:5855:94`, `RallyData.cpp:5857:75`
-- 2 × root load:var:RallyData_FindCheatNameIndex:p:1521: `FrontendScreens.cpp:6177:40`, `FrontendScreens.cpp:6178:16`
-- 2 × index ((BYTE *)pSlot - (BYTE *)pRecord->geometry.meshes) * (sizeof(Mesh *) - sizeof(int)) / sizeof(Mesh *): stride 0x-1 matches no array: `StageTiming.cpp:2315`, `StageTiming.cpp:2435`
-- 1 × index local_c: stride 0x2 matches no array: `Car.cpp:6111:34`
-- 1 × root var:g_pCurrentCar: `Car.cpp:6409:25`
-- 1 × root param:CarEffects_InitParticleOwnerData#2: `CarEffects.cpp:1267`
-- 1 × root param:Debris_Init#2: `CarEffects.cpp:1460:19`
-- 1 × root param:GlassShard_Init#2: `CarEffects.cpp:512:17`
-- 1 × root var:LoadFrontendCarPreviewTextures:carNames:281: `Frontend.cpp:311`
-- 1 × root expr:value == 0 ? pBright : pDim: `FrontendMenus.cpp:1402:59`
-- 1 × root expr:value == 0 ? pDim : pBright: `FrontendMenus.cpp:1404:60`
-- 1 × root field:NetMsgCreatePlayer::lpData: `FrontendScreens.cpp:1791:62`
-- 1 × root field:NetMsgSetPlayerData::lpData: `FrontendScreens.cpp:1837:62`
-- 1 × index r.native: stride 0x1 matches no array: `StageObjects.cpp:1571:20`

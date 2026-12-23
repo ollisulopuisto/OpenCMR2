@@ -43,6 +43,7 @@ class Tests(unittest.TestCase):
         self.input.mkdir()
         self.script = self.base / 'convert.py'
         shutil.copy(HERE / 'convert.py', self.script)
+        shutil.copy(HERE / 'integer_filter.py', self.base / 'integer_filter.py')  # volume trees upscale with it
         self.output = self.base / 'private' / 'scenery-pack'
         self.raw = dds()
         self.index = {}
@@ -260,10 +261,10 @@ class Tests(unittest.TestCase):
                                                 'category': 'individual-tree', 'kind': 'tree'}
         self.write_index()
         self.run_patch('--tree-geometry', 'shell', '--all-trees')
-        self.assertIn('no-stem-data', self.output.joinpath('coverage.json').read_text())
+        # A dense card takes the silhouette volume: it shows the card's own stem planes and never builds a trunk.
+        self.assertIn('adaptive-volume-', self.output.joinpath('coverage.json').read_text())
         folder = next(self.output.glob('trees/*/tre_xx9'))
-        self.assertTrue((folder / 'trunk.tga').is_file())
-        self.assertNotIn('usemtl trunk\nf', (folder / 'tree.obj').read_text())
+        self.assertNotIn('usemtl trunk', (folder / 'tree.obj').read_text())
 
     def test_all_trees_reuses_classified_image_on_stem_fallback(self):
         image = Image.new('RGBA', (32, 32)); draw = ImageDraw.Draw(image)
@@ -454,6 +455,155 @@ class Tests(unittest.TestCase):
 
 
 
+def atlas_card(trees, size=(64, 64), touching=False):
+    """Synthetic multi-tree card: an ellipse crown on a stem per (x0, y0, x1, y1) cell, optional stray speck."""
+    image = Image.new('RGBA', size); draw = ImageDraw.Draw(image)
+    for x0, y0, x1, y1 in trees:
+        mid = (x0 + x1) // 2
+        draw.ellipse((x0, y0, x1 - 1, y0 + (y1 - y0) * 3 // 4), fill=(40, 160, 60, 255))
+        draw.rectangle((mid - 1, y0 + (y1 - y0) // 2, mid + 1, y1 - 1), fill=(100, 70, 40, 255))
+    return image
+
+
+class AtlasSplitTests(unittest.TestCase):
+    """Multi-tree atlas cards (tre_3ab, bsh_405, ...): split into trees, one converted tree per tree, matched to the
+    stage billboard by its UV rectangle (game/SceneryAtlas.h mirrors atlas_select)."""
+
+    def boxes(self, image, cells=None):
+        alpha = __import__('numpy').array(image)[:, :, 3]
+        return [box for _, box in patcher.split_atlas(alpha, cells)]
+
+    def test_side_by_side_trees_split_on_the_empty_column_gap(self):
+        self.assertEqual(self.boxes(atlas_card([(2, 0, 30, 64), (34, 4, 62, 64)])), [(2, 0, 30, 64), (34, 4, 62, 64)])
+
+    def test_top_bottom_and_quadrant_cards(self):
+        self.assertEqual(self.boxes(atlas_card([(0, 0, 64, 30), (0, 34, 64, 64)])), [(0, 0, 64, 30), (0, 34, 64, 64)])
+        quad = atlas_card([(0, 0, 30, 30), (34, 0, 64, 30), (0, 34, 30, 64), (34, 34, 64, 64)])
+        self.assertEqual(len(self.boxes(quad)), 4)
+
+    def test_stray_speck_joins_its_neighbour_instead_of_becoming_a_tree(self):
+        image = atlas_card([(2, 0, 30, 64), (40, 4, 62, 64)]); image.putpixel((35, 10), (40, 160, 60, 255))
+        boxes = self.boxes(image)
+        self.assertEqual(len(boxes), 2)
+        self.assertEqual(boxes[1][0], 35, 'the speck widens the nearer tree box')
+
+    def test_overlapping_trees_need_reviewed_cells(self):
+        image = atlas_card([(0, 0, 36, 64), (28, 0, 64, 64)])
+        self.assertEqual(len(self.boxes(image)), 1, 'no empty gap: no automatic split')
+        boxes = self.boxes(image, [[0, 0, .5, 1], [.5, 0, 1, 1]])
+        self.assertEqual(len(boxes), 2)
+        self.assertTrue(boxes[0][2] <= 32 and boxes[1][0] >= 32, 'each box stays inside its cell')
+        with self.assertRaises(ValueError):
+            self.boxes(atlas_card([(0, 0, 30, 64)]), [[0, 0, .5, 1], [.5, 0, 1, 1]])
+        with self.assertRaises(ValueError):
+            patcher.atlas_crops(image)  # an atlas that does not split fails the pack instead of one wide tree
+
+    def test_crops_clear_the_neighbour_and_keep_a_transparent_margin(self):
+        import numpy as np
+        image = atlas_card([(0, 0, 36, 64), (28, 0, 64, 64)])
+        crops = patcher.atlas_crops(image, [[0, 0, .5, 1], [.5, 0, 1, 1]])
+        for (canvas, box, crop), cell in zip(crops, [(0, 32), (32, 64)]):
+            self.assertEqual(crop.size, (canvas[2] - canvas[0], canvas[3] - canvas[1]))
+            self.assertTrue(cell[0] <= canvas[0] and canvas[2] <= cell[1], 'the canvas never reaches into the neighbour cell')
+            self.assertTrue(canvas[0] <= box[0] and box[2] <= canvas[2])
+        sides = patcher.atlas_crops(atlas_card([(4, 0, 28, 64), (36, 4, 60, 64)]))
+        (canvas, box, crop) = sides[0]
+        self.assertEqual((canvas[0], canvas[2]), (box[0] - patcher.ATLAS_PAD, box[2] + patcher.ATLAS_PAD))
+        a = np.array(crop)[:, :, 3]
+        self.assertFalse(a[:, :patcher.ATLAS_PAD].any() or a[:, -patcher.ATLAS_PAD:].any())
+
+    def test_billboard_rectangle_selects_one_tree_with_tolerance(self):
+        two = [(8 / 256, 4 / 256, 120 / 256, 1), (136 / 256, 0, 250 / 256, 1)]
+        self.assertEqual(patcher.atlas_select((0, 0, .5, 1), two), 0)
+        self.assertEqual(patcher.atlas_select((.5, .001, 1, 1), two), 1)
+        self.assertEqual(patcher.atlas_select((.02, 0, .52, 1), two), 0, 'near miss')
+        self.assertEqual(patcher.atlas_select((0, 0, 1, 1), two), -1, 'both trees: original card')
+        self.assertEqual(patcher.atlas_select((.25, 0, .75, 1), two), -1, 'half of each')
+        self.assertEqual(patcher.atlas_select((0, 0, .3, 1), two), -1, 'too little of the tree')
+        self.assertEqual(patcher.atlas_select((.4, 0, .75, 1), two), -1, 'a third of the neighbour')
+
+    def test_placement_string_matches_the_runtime_format(self):
+        self.assertEqual(patcher.placement(256, 256, (0, 0, 128, 256), (8, 4, 120, 256)), '256,256,0,0,128,256,8,4,120,256')
+
+
+class AtlasConvertTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); base = Path(self.tmp.name)
+        self.input = base / 'game'; self.input.mkdir(); self.output = base / 'private' / 'pack'
+        self.script = base / 'convert.py'; shutil.copy(HERE / 'convert.py', self.script)
+        shutil.copy(HERE / 'integer_filter.py', base / 'integer_filter.py')
+        card = atlas_card([(2, 0, 30, 64), (34, 4, 62, 64)]); data = io.BytesIO(); card.save(data, format='DDS'); self.raw = data.getvalue()
+        single = io.BytesIO(); atlas_card([(8, 0, 56, 64)]).save(single, format='DDS'); self.single = single.getvalue()
+        (self.input / 'itahit.bfl').write_bytes(bfl([('tre_3ab.dds', self.raw), ('tre_05a.dds', self.single)]))
+        rec = lambda raw, category: {'sha256': hashlib.sha256(raw).hexdigest(), 'width': 64, 'height': 64, 'kind': 'tree', 'category': category}
+        (base / 'source-index.json').write_text(json.dumps({'itahit.bfl/tre_05a.dds': rec(self.single, 'individual-tree')}))
+        atlases = {'itahit.bfl/tre_3ab.dds': {k: v for k, v in rec(self.raw, 'multi-tree-atlas').items() if k != 'kind'}}
+        (base / 'atlas-index.json').write_text(json.dumps({'schema': 'opencmr2-atlas-index-1', 'atlases': atlases}))
+        self.base = base
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_patch(self, *args):
+        return subprocess.run([sys.executable, str(self.script), '--input-dir', str(self.input), '--output-dir', str(self.output), *args], capture_output=True, text=True)
+
+    def test_atlas_converts_one_tree_per_tree_with_placements(self):
+        r = self.run_patch('--all-trees'); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        rows = [l.split('\t') for l in (self.output / 'manifest.tsv').read_text().splitlines()[1:]]
+        atlas = [r for r in rows if r[0] == 'tree-atlas']
+        self.assertEqual([r[2] for r in atlas], ['tre_3ab.dds', 'tre_3ab.dds'])
+        boxes = []
+        for row in atlas:
+            numbers = [int(v) for v in row[4].split(',')]
+            self.assertEqual(numbers[:2], [64, 64])
+            canvas, box = numbers[2:6], numbers[6:10]; boxes.append([box[0] / 64, box[1] / 64, box[2] / 64, box[3] / 64])
+            header = (self.output / row[3]).read_text().splitlines()[0].split()
+            self.assertEqual(header[:2], ['#', 'opencmr2-source-canvas-1'])
+            self.assertEqual([int(header[2]), int(header[3])], [canvas[2] - canvas[0], canvas[3] - canvas[1]], 'OBJ canvas is the crop')
+        self.assertNotEqual(atlas[0][3], atlas[1][3])
+        self.assertEqual(patcher.atlas_select((0, 0, .5, 1), boxes), 0)
+        self.assertEqual(patcher.atlas_select((.5, 0, 1, 1), boxes), 1)
+        single = [r for r in rows if r[0] == 'tree']
+        self.assertEqual(len(single), 1); self.assertEqual(single[0][4].split(',')[:6], ['64', '64', '0', '0', '64', '64'])
+        identities = (self.output / 'source-identities.tsv').read_text()
+        self.assertIn('itahit.bfl/tre_3ab.dds\t%d\t%s' % (len(self.raw), hashlib.sha256(self.raw).hexdigest()), identities)
+        coverage = {c['texture']: c['status'] for c in json.loads((self.output / 'coverage.json').read_text())}
+        self.assertTrue(coverage['tre_3ab.dds'].startswith('atlas-2:'))
+
+    def test_atlas_stays_original_without_all_trees(self):
+        r = self.run_patch(); self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn('tree-atlas', (self.output / 'manifest.tsv').read_text())
+
+    def test_atlas_index_must_agree_with_source_index(self):
+        index = json.loads((self.base / 'source-index.json').read_text())
+        index['itahit.bfl/tre_3ab.dds'] = {'sha256': '0' * 64, 'width': 64, 'height': 64, 'kind': 'tree', 'category': 'individual-tree'}
+        (self.base / 'source-index.json').write_text(json.dumps(index))
+        r = self.run_patch('--all-trees'); self.assertNotEqual(r.returncode, 0)
+        self.assertIn('disagrees', r.stderr)
+
+
+class AtlasIndexTests(unittest.TestCase):
+    def test_pinned_atlases(self):
+        doc = json.loads((HERE / 'atlas-index.json').read_text()); atlases = doc['atlases']
+        self.assertEqual(doc['schema'], 'opencmr2-atlas-index-1')
+        source = json.loads((HERE / 'source-index.json').read_text())
+        stems = {k.split('/')[1][:-4] for k in atlases}
+        self.assertEqual(stems, {'tre_sd1a', 'tre_sd4a', 'tre_sd7a', 'tre_sd10a', 'tre_sd12a', 'tre_sd16a', 'tre_sd18a', 'tre_3ab', 'tre_3cd',
+                                 'tre_06cd', 'bsh_02', 'bsh_gr2', 'tre_40', 'tre_sp2', 'tre_bs1', 'tre_gr2', 'bsh_405', 'bsh_406', 'shr_lf4a', 'tre_bt1', 'tre_fr9a'})
+        self.assertEqual(len(atlases), 2 * len(stems), 'hi and lo card for each')
+        for key, rec in atlases.items():
+            archive = key.split('/')[0]
+            self.assertTrue(archive.endswith(('hit.bfl', 'lot.bfl')))
+            self.assertRegex(rec['sha256'], '^[0-9a-f]{64}$')
+            self.assertIn(rec['category'], ('multi-tree-atlas', 'multi-bush-atlas'))
+            for cell in rec.get('cells', []):
+                self.assertTrue(0 <= cell[0] < cell[2] <= 1 and 0 <= cell[1] < cell[3] <= 1)
+            if key in source: self.assertEqual(source[key]['sha256'], rec['sha256'])
+        self.assertEqual({k for k in atlases if k in source}, {'gre%s.bfl/%s.dds' % (d, s) for d in ('hit', 'lot') for s in ('tre_40', 'tre_sp2', 'tre_bs1', 'tre_gr2')})
+        merged = patcher.merge_atlas_index(source, HERE / 'atlas-index.json')
+        self.assertEqual(merged['grehit.bfl/tre_40.dds']['category'], 'multi-tree-atlas')
+
+
 class CountryIndexTests(unittest.TestCase):
     # Hash-pinned cards added per country: (archive, category) -> count. A card whose
     # bytes already match an indexed card (e.g. Greece spe_05 == France spe_05) is NOT
@@ -461,7 +611,7 @@ class CountryIndexTests(unittest.TestCase):
     EXPECTED={
         ('grehit.bfl','spectator'):5,('grelot.bfl','spectator'):5,
         ('grehit.bfl','individual-bush'):2,('grelot.bfl','individual-bush'):2,
-        ('grehit.bfl','individual-tree'):4+13,('grelot.bfl','individual-tree'):4+13,
+        ('grehit.bfl','individual-tree'):4+10,('grelot.bfl','individual-tree'):4+10,
         ('swehit.bfl','spectator'):1,('swelot.bfl','spectator'):1,
         ('swehit.bfl','individual-bush'):3,('swelot.bfl','individual-bush'):3,
         ('swehit.bfl','individual-tree'):2,('swelot.bfl','individual-tree'):2,
@@ -511,12 +661,14 @@ class GreeceIndexTests(unittest.TestCase):
         for key,rec in gre.items():
             self.assertRegex(rec['sha256'],'^[0-9a-f]{64}$')
             self.assertTrue(key.split('/')[1].startswith('tre_') and key.endswith('.dds'))
-            self.assertIn(rec['category'],('individual-tree','cliff-card','hedge-card'))
+            self.assertIn(rec['category'],('individual-tree','cliff-card','hedge-card','multi-tree-atlas'))
         # Cliff/rock cards are pinned for identity only and never converted as trees.
         self.assertTrue(all(v['category']=='cliff-card' for k,v in gre.items() if '/tre_fal' in k))
         # Box-like hedge/strip cards (fr*, s1_b/c/z) are held: pinned, never converted.
         held={k for k,v in gre.items() if v['category']=='hedge-card'}
-        self.assertEqual({k.split('/')[1][:-4] for k in held},{'tre_fra','tre_frb','tre_frc','tre_frz','tre_s1_b','tre_s1_c','tre_s1_z'})
+        self.assertEqual({k.split('/')[1][:-4] for k in held},{'tre_fra','tre_frb','tre_frc','tre_frz','tre_s1_a','tre_s1_b','tre_s1_c','tre_s1_z'})
+        # Two-tree atlases drawn through sub-rectangle UVs in temp.obj: never one crown.
+        self.assertEqual({k.split('/')[1][:-4] for k,v in gre.items() if v['category']=='multi-tree-atlas'},{'tre_40','tre_sp2'})
         # No Greece mapping joins the reviewed default/crossed sets: Greece trees are --all-trees only.
         self.assertFalse([1 for a,_ in list(patcher.TREE_CANDIDATES)+list(patcher.CROSSED_CANDIDATES) if a.startswith('gre')])
 
@@ -640,6 +792,156 @@ class SolidCrownTests(unittest.TestCase):
         self.assertTrue((core[:, :, 3] == crown[:, :, 3]).all(), 'core alpha must match the crown atlas')
         self.assertLess(core[:, :, :3][opaque].mean(), crown[:, :, :3][opaque].mean() * 0.75,
                         'core texels must be visibly darker than the crown')
+
+
+def synthetic_card(kind):
+    """Alpha silhouettes standing in for the species shapes, no game art."""
+    w, h = (128, 256) if kind in ('conifer', 'columnar') else (256, 256)
+    im = Image.new('RGBA', (w, h), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    leaf, bark = (40, 150, 60, 255), (90, 60, 30, 255)
+    if kind == 'conifer':
+        d.polygon([(64, 8), (8, 200), (120, 200)], fill=leaf); d.rectangle((60, 200, 68, 250), fill=bark)
+    elif kind == 'columnar':
+        d.ellipse((44, 10, 84, 200), fill=leaf); d.rectangle((60, 196, 68, 250), fill=bark)
+    elif kind == 'umbrella':
+        d.ellipse((8, 20, 248, 90), fill=leaf); d.rectangle((120, 86, 136, 250), fill=bark)
+    elif kind in ('open', 'round'):
+        d.ellipse((30, 10, 226, 190), fill=leaf); d.rectangle((120, 186, 136, 250), fill=bark)
+        if kind == 'open':
+            d.ellipse((96, 60, 160, 124), fill=(0, 0, 0, 0))  # one gap wider than a clump
+            for x in range(50, 210, 28):
+                for y in range(30, 170, 28):
+                    d.ellipse((x, y, x + 8, y + 8), fill=(0, 0, 0, 0))
+    elif kind == 'radial':
+        d.polygon([(8, 10), (248, 10), (158, 250), (98, 250)], fill=leaf)
+    # Deterministic texture detail so clump tiles are not uniform.
+    px = im.load()
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a: px[x, y] = (r, (g + 37 * ((x * 7 + y * 13) % 5)) % 256, b, a)
+    return im
+
+
+def front_texels(folder):
+    """Every opaque texel of the generated tree, projected to the source canvas from the front (yaw 0)."""
+    import numpy as np
+    obj = (folder / 'tree.obj').read_text().splitlines()
+    w, h = map(int, obj[0].split()[2:4])
+    maps = {}
+    for line in (folder / 'tree.mtl').read_text().splitlines():
+        t = line.split()
+        if t and t[0] == 'newmtl': name = t[1]
+        if t and t[0] == 'map_Kd': maps[name] = np.array(Image.open(folder / t[1]).convert('RGBA'))
+    vs, vts, mat, out = [], [], None, []
+    g = np.linspace(0, 1, 48); b1, b2 = np.meshgrid(g, g); keep = b1 + b2 <= 1; b1, b2 = b1[keep], b2[keep]; b0 = 1 - b1 - b2
+    for line in obj:
+        t = line.split()
+        if not t: continue
+        if t[0] == 'v': vs.append([float(x) for x in t[1:4]])
+        elif t[0] == 'vt': vts.append([float(x) for x in t[1:3]])
+        elif t[0] == 'usemtl': mat = t[1]
+        elif t[0] == 'f':
+            ids = [[int(k) - 1 for k in c.split('/')] for c in t[1:4]]
+            P = np.array([vs[i[0]] for i in ids]); T = np.array([vts[i[1]] for i in ids]); tex = maps[mat]
+            if abs((P[1, 0] - P[0, 0]) * (P[2, 1] - P[0, 1]) - (P[2, 0] - P[0, 0]) * (P[1, 1] - P[0, 1])) < 1e-9:
+                continue  # edge-on from the front: draws nothing
+            uv = b0[:, None] * T[0] + b1[:, None] * T[1] + b2[:, None] * T[2]
+            th, tw = tex.shape[:2]
+            a = tex[np.clip(((1 - uv[:, 1]) * th).astype(int), 0, th - 1), np.clip((uv[:, 0] * tw).astype(int), 0, tw - 1), 3]
+            xyz = b0[:, None] * P[0] + b1[:, None] * P[1] + b2[:, None] * P[2]
+            out.append(xyz[a >= 128])
+    xyz = np.concatenate(out)
+    return w, h, xyz[:, 0] * h + w / 2, (1 - xyz[:, 1]) * h, xyz
+
+
+class VolumeTreeTests(unittest.TestCase):
+    """ROADMAP vegetation item 4: dense --all-trees crowns read as the species from every angle instead of
+    one rounded shell (pillars for narrow pines and eucalypts, closed blobs for palms)."""
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp()); self.oldroot = getattr(patcher, 'root', None)
+        patcher.root = self.base / 'out'; patcher.root.mkdir()
+
+    def tearDown(self):
+        patcher.root = self.oldroot; shutil.rmtree(self.base)
+
+    def build(self, kind, name=None):
+        im = synthetic_card(kind); name = name or kind
+        src = self.base / (name + '.dds'); im.save(src, format='PNG')
+        rel = patcher.volume_tree({'path': str(src), 'archive': 'kenhit.bfl', 'texture': name + '.dds'}, Path('trees') / name, source=im)
+        return im, (patcher.root / rel).parent
+
+    def test_silhouette_picks_the_species_volume(self):
+        import numpy as np
+        for kind in ('conifer', 'columnar', 'umbrella', 'open', 'round', 'radial'):
+            alpha = np.array(synthetic_card(kind))[:, :, 3]
+            self.assertEqual(patcher.shape_class(patcher.silhouette_metrics(alpha)), kind, kind)
+        strip = np.zeros((128, 256), np.uint8); strip[20:128, 4:252] = 255  # ground-reaching shrub row
+        self.assertNotEqual(patcher.shape_class(patcher.silhouette_metrics(strip)), 'radial')
+
+    def test_front_never_wider_than_the_card_and_gaps_stay_open(self):
+        import numpy as np
+        for kind in ('conifer', 'columnar', 'umbrella', 'open', 'round', 'radial'):
+            im, folder = self.build(kind)
+            alpha = np.array(im)[:, :, 3] >= 128
+            w, h, px, py, _ = front_texels(folder)
+            rows = np.clip(py.astype(int), 0, h - 1)
+            lo = np.array([r.argmax() if r.any() else w for r in alpha]); hi = np.array([w - r[::-1].argmax() if r.any() else 0 for r in alpha])
+            tol = 0.04 * w
+            outside = ((px < lo[rows] - tol) | (px > hi[rows] + tol)).mean()
+            self.assertLess(outside, 0.002, f'{kind}: {outside:.2%} of front texels lie outside the card row envelope')
+            cols = np.where(alpha.any(0))[0]
+            self.assertGreaterEqual(px.min(), cols.min() - tol, kind); self.assertLessEqual(px.max(), cols.max() + 1 + tol, kind)
+            if kind == 'open':  # the 64 px gap is wider than a clump: it stays open from the front
+                inside = (np.hypot(px - 128, py - 92) < 20).mean()
+                self.assertLess(inside, 0.0005, f'gap filled: {inside:.3%}')
+
+    def test_depth_follows_width_per_class(self):
+        import numpy as np
+        spans = {}
+        for kind in ('conifer', 'columnar', 'umbrella', 'round', 'radial'):
+            _, folder = self.build(kind)
+            _, _, _, _, xyz = front_texels(folder)
+            crown = xyz[xyz[:, 1] > np.percentile(xyz[:, 1], 40)]
+            xs, zs = np.ptp(crown[:, 0]), np.ptp(crown[:, 2])
+            spans[kind] = zs / xs
+            self.assertLessEqual(zs, xs * 1.1, f'{kind}: deeper than wide')
+            self.assertGreaterEqual(zs, xs * 0.6, f'{kind}: flat from the side, not a volume')
+        recipe = json.loads((folder / 'recipe.json').read_text())
+        self.assertEqual(recipe['class'], 'radial'); self.assertEqual(recipe['clumps'], 0)
+
+    def test_volume_is_deterministic_and_bounded(self):
+        _, first = self.build('round', 'a'); _, second = self.build('round', 'b')
+        for leaf in ('tree.obj', 'tree.mtl', 'crossed.tga', 'clumps.tga'):
+            self.assertEqual((first / leaf).read_bytes(), (second / leaf).read_bytes(), leaf)
+        recipe = json.loads((first / 'recipe.json').read_text())
+        self.assertLessEqual(recipe['triangles'], 600)
+        self.assertGreater(recipe['clumps'], 10)
+        for stale in ('crown.tga', 'core.tga', 'cap.tga', 'trunk.tga'):
+            self.assertFalse((first / stale).exists(), stale)
+        clumps = Image.open(first / 'clumps.tga')
+        self.assertLessEqual(clumps.width * clumps.height, 1024 * 1024)
+
+    def test_card_texture_uses_the_ringing_free_integer_upscale(self):
+        # "Spotted" crowns: Lanczos rings at leaf edges and the alpha test turns the ringing into specks and pinholes.
+        import numpy as np
+        spec_ = importlib.util.spec_from_file_location('integer_filter', HERE / 'integer_filter.py')
+        filt = importlib.util.module_from_spec(spec_); spec_.loader.exec_module(filt)
+        im, folder = self.build('open')
+        expected = filt.levels(filt.levels(im)[0])[0]
+        self.assertEqual(Image.open(folder / 'crossed.tga').convert('RGBA').tobytes(), expected.tobytes())
+
+    def test_clump_tiles_have_no_straight_cut_edges(self):
+        import numpy as np
+        _, folder = self.build('round')
+        atlas = np.array(Image.open(folder / 'clumps.tga'))[:, :, 3] >= 128
+        # A rectangular cut leaves long straight opaque runs along a tile border; the organic mask never does.
+        runs = 0
+        for row in atlas:
+            d = np.diff(np.concatenate([[0], row.astype(int), [0]])); s = np.where(d == 1)[0]; e = np.where(d == -1)[0]
+            runs = max(runs, int((e - s).max()) if len(s) else 0)
+        transitions = np.abs(np.diff(atlas.astype(int), axis=0)).sum(1)
+        self.assertLess(transitions.max(), 0.5 * atlas.shape[1], 'a straight horizontal cut edge spans the tiles')
 
 
 class CrownCapUV(unittest.TestCase):

@@ -114,6 +114,9 @@ python3 tools/audit_raw_access.py --json build/raw-access-current.json \
   --markdown docs/64bit-raw-access.md --jobs 4
 ```
 
+On macOS, put Homebrew LLVM first in `PATH` (`PATH="$(brew --prefix llvm)/bin:$PATH"`);
+the tool then uses the SDK's i386 and x86_64 Darwin targets instead of the Linux ones.
+
 The Markdown audit is generated; update it with the tool. Individual reviews
 in `tools/raw_access/reviewed.json` retain source guards and automatic evidence.
 

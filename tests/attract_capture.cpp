@@ -11,10 +11,12 @@
 
 static std::string g_dir; static int g_interval = 5, g_count = 7;
 static std::vector<std::string> g_paths; static unsigned g_serial = 0; static int g_pendingSave = -1;
-static bool g_quit = false;
+static bool g_quit = false; static int g_repeat = 1;
 extern "C" {
 const char *Sys_GetCaptureDir(int *i, int *c) { *i = g_interval; *c = g_count; return g_dir.c_str(); }
 void Sys_RequestQuit(void) { g_quit = true; }
+int Sys_GetCaptureRepeat(void) { return g_repeat; }
+BOOL Sys_GetCaptureStage(int *c, int *s) { *c = -1; *s = -1; return 0; }
 void Sys_Log(const char *, ...) {}
 void Gfx_RequestCapture(const char *p) { g_paths.push_back(p); g_pendingSave = 1; } // saved by the next presented frame
 unsigned Gfx_GetCaptureSerial(void) { return g_serial; }
@@ -23,7 +25,7 @@ unsigned Gfx_GetCaptureSerial(void) { return g_serial; }
 static void Reset() {
     AttractCapture::State &s = AttractCapture::S();
     if (s.manifest) fclose(s.manifest);
-    s = AttractCapture::State{false, false, false, false, false, 5, 7, 0, 0, 0, 0, {}, "", NULL};
+    s = AttractCapture::State{false, false, false, false, false, 5, 7, 0, 0, 0, 0, {}, "", NULL, 0};
     g_paths.clear(); g_serial = 0; g_pendingSave = -1; g_quit = false;
 }
 // One call per 25 Hz tick: clock = 4*n + jitter in -1..2 (rand()%4-1 in the original), the renderer saves one frame after a request.
@@ -87,5 +89,16 @@ int main() {
     Reset(); g_interval = 2; g_count = 3; AttractCapture::OnDemoStart(); Run(100 * 100);
     CHECK(g_paths.size() == 3 && g_quit);
     { char e[600]; snprintf(e, sizeof e, "%s/demo-t004.png", g_dir.c_str()); CHECK(g_paths[2] == e); }
+    // 6. --capture-repeat 2: the first run neither quits at its last shot nor at the menu; the second
+    // writes capture-r1.csv and demo-r1-*.png, then quits as a single run would.
+    Reset(); g_interval = 5; g_count = 2; g_repeat = 2; AttractCapture::OnDemoStart(); Run(100 * 100, false, 2);
+    Run(100 * 100); CHECK(!g_quit && g_paths.size() == 2);   // shots done, demo still running: no quit
+    AttractCapture::OnMainMenu(); CHECK(!g_quit && !AttractCapture::Started());
+    AttractCapture::OnDemoStart(); CHECK(AttractCapture::Started()); Run(100 * 100);
+    CHECK(g_quit && g_paths.size() == 4);
+    { char e[600]; snprintf(e, sizeof e, "%s/demo-r1-t005.png", g_dir.c_str()); CHECK(g_paths[3] == e); }
+    { AttractCapture::State &s = AttractCapture::S(); if (s.manifest) { fclose(s.manifest); s.manifest = NULL; } }
+    CHECK(Lines(g_dir + "/capture-r1.csv").size() == 3);
+    g_repeat = 1;
     puts("attract_capture ok"); return 0;
 }
