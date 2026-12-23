@@ -2,6 +2,7 @@
 #define OPENCMR2_FIXED_STRIP_H
 #include "MeshVertex.h"
 #include "ScenerySourceFit.h"
+#include <cmath>
 #include <vector>
 // Visual-only tessellation. Source perimeter is exactly fixed; no contact,
 // collision records, placement, bounding box or physics vertices are edited.
