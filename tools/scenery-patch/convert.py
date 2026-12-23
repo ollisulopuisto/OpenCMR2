@@ -222,6 +222,189 @@ def crossed_tree(a,rel,with_stem=True,*,source=None):
  for shell_only in ('crown.tga','cap.tga','core.tga'): # A prior shell attempt may have left textures.
   (p/shell_only).unlink(missing_ok=True)
  return asset
+
+# --- Silhouette-driven volume trees (--all-trees dense crowns) ---------------------------------------------
+# The smoothed shell turned narrow pines and eucalypts into rounded pillars and palms into closed blobs: it
+# replaces the card's gaps with a continuous surface and smears the projection across it. A volume tree keeps
+# the card as it is. One upright card plane gives the exact front silhouette, trunk and branches; crossed
+# "clump" cards cut from the same texture are placed in depth around the trunk axis so the crown has volume
+# from every angle. A clump sits on an opaque texel and shows the card around that texel, so seen from the
+# front it lands where its own foliage is: nothing is drawn outside the card's row envelope, and gaps with
+# no foliage get no clump. The silhouette class only decides depth, clump shape and droop.
+def silhouette_metrics(alpha):
+ m=np.asarray(alpha)>=128;h,w=m.shape;wid=m.sum(1);op=np.where(wid>0)[0]
+ if len(op)<4:raise ValueError('Empty source alpha')
+ top,bottom=int(op.min()),int(op.max())
+ cut=round(crown_profile(alpha)[0]*h);cut=max(top+2,min(cut,bottom+1))
+ crown=m[top:cut];rows=[np.where(r)[0] for r in crown];env=np.array([r.max()+1-r.min() if len(r) else 0 for r in rows],float)
+ ch=cut-top;cols=np.where(crown.any(0))[0];cw=int(cols.max()-cols.min()+1)
+ third=max(1,ch//3);sm=np.convolve(np.pad(env,2,mode='edge'),np.ones(5)/5,mode='valid')
+ # Trunk axis: median opaque column of the stem rows, else of the lowest crown rows.
+ stem=m[cut:bottom+1];xs=np.where(stem)[1] if stem.any() else np.where(m[max(top,cut-max(2,ch//8)):cut])[1]
+ axis=float(np.median(xs))+.5 if len(xs) else w/2
+ return {'top':top,'bottom':bottom,'cut':int(cut),'axis':axis,'crown_width':cw,
+  'aspect':cw/max(1,ch),'trunk':(bottom+1-cut)/max(1,bottom+1-top),
+  'taper':float(env[:third].mean()/max(1.,env[-third:].mean())),'widest':float(np.argmax(sm)/max(1,ch-1)),
+  'fill':float(crown.sum()/max(1.,env.sum()))}
+
+# depth: crown half-depth over half-width. cols: clump columns across the crown. pw/ph: clump size in columns.
+# row: grid row pitch in columns. droop: maximum clump tilt in degrees. keep: least local alpha coverage.
+VOLUME_CLASSES={
+ 'conifer':dict(depth=1.0,cols=7,pw=2.4,ph=1.5,row=.7,droop=24,keep=.30),  # wide-based taper: tiered skirts
+ 'columnar':dict(depth=.9,cols=5,pw=2.0,ph=2.0,row=.8,droop=10,keep=.30), # poplar/cypress/narrow pine
+ 'umbrella':dict(depth=.9,cols=9,pw=2.1,ph=1.5,row=.6,droop=8,keep=.30),  # acacia: wide, low, round from above
+ 'open':dict(depth=.85,cols=7,pw=1.9,ph=1.9,row=.8,droop=12,keep=.45),    # gappy eucalypt/broadleaf clumps
+ 'round':dict(depth=.85,cols=7,pw=2.0,ph=2.0,row=.8,droop=12,keep=.30),   # dense broadleaf
+ 'radial':dict(planes=4,cols=0),                                           # fan palm / candelabra: card planes fanned from the crown base, no clumps
+}
+def shape_class(m):
+ # Crown down to the ground, top as wide as the base and widest in the upper part: fronds or candelabra arms
+ # spreading from the base. Clumps would cut the fronds apart, so the whole card is fanned around the axis.
+ # A ground-reaching card more than 1.4 times as wide as tall is a row of shrubs, not one fan.
+ if m['trunk']<.12 and m['taper']>=.85 and m['widest']<.65 and m['aspect']<1.4:return 'radial'
+ if m['taper']<.5 and m['widest']>=.65 and m['aspect']<1.3:return 'conifer'
+ if m['aspect']<.75:return 'columnar'
+ if m['aspect']>=1.5 and m['trunk']>=.3:return 'umbrella'
+ if m['fill']<.85:return 'open'
+ return 'round'
+
+def volume_geometry(alpha,metrics,cls,seed):
+ """Front-faithful clump volume. Returns (quads, clumps, facts). A quad is (material, corners xyz, card rect
+ x0,x1,y0,y1 in pixels, clump index or -1); a clump is (centre px, py, rect, mask phase seed)."""
+ m=np.asarray(alpha)>=128;h,w=m.shape;P=VOLUME_CLASSES[cls];rng=np.random.default_rng(seed)
+ top,cut,axis=metrics['top'],metrics['cut'],metrics['axis']
+ quads=[];clumps=[]
+ def quad(material,center,udir,vdir,rect,clump=-1):
+  x0,x1,y0,y1=rect;cx,cy=(x0+x1)/2,(y0+y1)/2;corners=[]
+  for px,py in ((x0,y1),(x1,y1),(x1,y0),(x0,y0)):
+   du,dv=(px-cx)/h,(cy-py)/h;corners.append([center[k]+udir[k]*du+vdir[k]*dv for k in range(3)])
+  quads.append((material,corners,rect,clump))
+ # Upright card planes through the trunk axis, the first facing front (the exact card). Eight rows each so the
+ # runtime's height-weighted wind bends them smoothly.
+ ax=(axis-w/2)/h;off=(w/2-axis)/h
+ for yaw in (k*math.pi/P.get('planes',2) for k in range(P.get('planes',2))):
+  co,si=math.cos(yaw),math.sin(yaw)
+  for j in range(8):
+   y0,y1=h*j/8,h*(j+1)/8;quad('crown',[ax+off*co,1-(y0+y1)/2/h,off*si],(co,0,si),(0,1,0),(0,w,y0,y1))
+ if not P.get('cols'):return quads,clumps,{'class':cls,'clumps':0,'triangles':2*len(quads)}
+ crown=m[top:cut];filled=crown.any(1)
+ lo=np.where(filled,crown.argmax(1),0);hi=np.where(filled,w-crown[:,::-1].argmax(1),0)
+ cw=metrics['crown_width'];gx=max(2.,cw/P['cols']);gy=max(2.,gx*P['row']);pw,ph=gx*P['pw'],gx*P['ph']
+ integral=np.pad(m.astype(np.int64).cumsum(0).cumsum(1),((1,0),(1,0)))
+ def coverage(x,y,r):
+  x0,x1=max(0,int(x-r)),min(w,int(x+r)+1);y0,y1=max(0,int(y-r)),min(h,int(y+r)+1)
+  return (integral[y1,x1]-integral[y0,x1]-integral[y1,x0]+integral[y0,x0])/max(1,(x1-x0)*(y1-y0))
+ xmin,xmax=int(lo[filled].min()),int(hi[filled].max());y=top+gy/2
+ while y<cut:
+  row=[];x=xmin+gx/2
+  while x<xmax:
+   cx_=int(min(w-1,max(0,x+rng.uniform(-.35,.35)*gx)));cy_=int(min(cut-1,max(top,y+rng.uniform(-.35,.35)*gy)))
+   if coverage(cx_,cy_,gx/2)>=P['keep'] and not m[cy_,cx_]: # snap onto the nearest opaque texel in the cell
+    bx,by=max(0,int(cx_-gx/2)),max(top,int(cy_-gy/2));ys,xs=np.where(m[by:int(cy_+gy/2)+1,bx:int(cx_+gx/2)+1])
+    if len(xs):k=int(np.argmin((xs+bx-cx_)**2+(ys+by-cy_)**2));cx_,cy_=int(xs[k]+bx),int(min(cut-1,ys[k]+by))
+   if coverage(cx_,cy_,gx/2)>=P['keep'] and m[cy_,cx_]:row.append((cx_+.5,cy_+.5))
+   x+=gx
+  # Stratified depth per row, so the side view is covered as evenly as the front.
+  strata=(np.arange(len(row))+.5)/max(1,len(row))*2-1;rng.shuffle(strata)
+  for (px,py),s in zip(row,strata):
+   r_=int(py)-top;R=max(axis-lo[r_],hi[r_]-axis,1.)
+   zmax=P['depth']*R*math.sqrt(max(.15,1-((px-axis)/R)**2))
+   s=float(np.clip(s+rng.uniform(-.5,.5)/max(1,len(row)),-1,1));z=math.copysign(abs(s)**.7,s)*zmax/h
+   center=[(px-w/2)/h,1-py/h,z];phi=rng.uniform(0,math.pi/2);tilt=math.radians(rng.uniform(-1,1)*P['droop'])
+   rect=(max(0.,px-pw/2),min(float(w),px+pw/2),max(0.,py-ph/2),min(float(h),py+ph/2));x0,x1,y0,y1=rect
+   # Per crossed quad: how a card offset moves along x and z (the second quad is turned 90 degrees).
+   ci=len(clumps);clumps.append({'px':px,'py':py,'rect':rect,'seed':int(rng.integers(1<<30)),'z':z*h,'tilt':(math.cos(tilt),math.sin(tilt)),
+    'quads':((math.cos(phi),math.sin(phi)),(-math.sin(phi),math.cos(phi)))})
+   for yaw in (phi,phi+math.pi/2):
+    # Droop leans the clump in depth only (a shear, no sideways component): from the front a texel moves
+    # toward the clump centre, x by the yaw cosine and y by the tilt cosine (clump_atlas keeps it in the envelope).
+    co,si=math.cos(yaw),math.sin(yaw);udir=(co,0,si);vdir=(0,math.cos(tilt),math.sin(tilt))
+    # Centre the quad on its rectangle so the clump's own texel (px,py) lands on the clump centre.
+    du,dv=((x0+x1)/2-px)/h,(py-(y0+y1)/2)/h
+    quad('clump',[center[k]+udir[k]*du+vdir[k]*dv for k in range(3)],udir,vdir,rect,ci)
+  y+=gy
+ return quads,clumps,{'class':cls,'clumps':len(clumps),'triangles':2*len(quads)}
+
+def clump_atlas(card4,clumps,alpha,depth,axis,pad=8,budget=1024*1024):
+ """Pack one masked tile per clump. The mask is an irregular blob that prefers to cut through the card's own
+ thin or empty foliage, so a clump never shows a straight cut edge. Returns (RGBA atlas, tile UV rects)."""
+ h,w=alpha.shape;opaque=alpha>=128;filled=opaque.any(1)
+ lo=np.where(filled,opaque.argmax(1),w);hi=np.where(filled,w-opaque[:,::-1].argmax(1),0)
+ # Card foliage grown by two texels: from the front a clump texel may only land on (or next to) card foliage,
+ # so the card's gaps stay open even where a turned clump shows its patch mirrored.
+ near=np.array(Image.fromarray(opaque.astype(np.uint8)*255).filter(__import__('PIL.ImageFilter',fromlist=['x']).MaxFilter(5)))>=128
+ zlim=depth*np.maximum(np.maximum(axis-lo,hi-axis),0) # crown half-depth per row: depth follows the row's width
+ # Twice the card resolution, less when the clumps would not fit the texture budget.
+ area=sum((c['rect'][1]-c['rect'][0]+2*pad)*(c['rect'][3]-c['rect'][2]+2*pad) for c in clumps)
+ scale=min(2.,math.sqrt(.8*budget/max(1.,area)))
+ dens=np.asarray(Image.fromarray(alpha).filter(__import__('PIL.ImageFilter',fromlist=['x']).BoxBlur(max(1,w//64))),float)/255
+ sizes=[(max(1,round((c['rect'][1]-c['rect'][0])*scale)),max(1,round((c['rect'][3]-c['rect'][2])*scale))) for c in clumps]
+ width=1024 if max([w*scale]+[s[0] for s in sizes])<=1024-2*pad else 2048
+ # Shelf packing in clump order: deterministic.
+ placed=[];x=y=shelf=0
+ for tw,th in sizes:
+  if x+tw+2*pad>width:x=0;y+=shelf;shelf=0
+  placed.append((x+pad,y+pad));x+=tw+2*pad;shelf=max(shelf,th+2*pad)
+ height=max(16,-(-(y+shelf)//16)*16)
+ atlas=np.zeros((height,width,4),np.uint8);rects=[]
+ big=card4.convert('RGBa');f=card4.width/w
+ for c,(tw,th),(ax_,ay_) in zip(clumps,sizes,placed):
+  px,py,(x0,x1,y0,y1),phase,(ct,st)=c['px'],c['py'],c['rect'],c['seed'],c['tilt']
+  tile=np.array(big.resize((tw,th),Image.Resampling.LANCZOS,box=(x0*f,y0*f,x1*f,y1*f)).convert('RGBA'))
+  rng=np.random.default_rng(phase);yy,xx=np.mgrid[:th,:tw]
+  sx=x0+(xx+.5)/tw*(x1-x0);sy=y0+(yy+.5)/th*(y1-y0)
+  dx=(sx-px)/max(1e-6,(x1-x0)/2);dy=(sy-py)/max(1e-6,(y1-y0)/2);d=np.hypot(dx,dy);t=np.arctan2(dy,dx)
+  edge=.8+sum(rng.uniform(.03,.07)*np.sin(k*t+rng.uniform(0,math.tau)) for k in (2,3,5))
+  # Coarse value noise breaks the blob outline; the blurred card alpha moves the cut into thin foliage.
+  noise=np.array(Image.fromarray(rng.uniform(0,255,(5,5)).astype(np.uint8)).resize((tw,th),Image.Resampling.BICUBIC),float)/127.5-1
+  local=dens[np.clip(sy.astype(int),0,h-1),np.clip(sx.astype(int),0,w-1)]
+  keep=(edge-d)+.5*(local-.6)+.15*noise>0
+  # Never wider than the card from the front: drop texels that either crossed quad would show outside the
+  # card's row envelope once its yaw and droop pull them toward the clump centre.
+  # Depth likewise stays within the class depth of that row, so a clump never sticks out sideways.
+  fy=np.clip((py+(sy-py)*ct).astype(int),0,h-1)
+  for co,si in c['quads']:
+   fx=px+(sx-px)*co;fz=c['z']+(sx-px)*si+(py-sy)*st
+   keep&=(fx>=lo[fy])&(fx<=hi[fy])&near[fy,np.clip(fx.astype(int),0,w-1)]&(np.abs(fz)<=zlim[fy]+1)
+  tile[:,:,3]=np.where(keep,tile[:,:,3],0).astype(np.uint8)
+  atlas[ay_:ay_+th,ax_:ax_+tw]=tile;rects.append((ax_/width,ay_/height,(ax_+tw)/width,(ay_+th)/height))
+ return Image.fromarray(atlas),rects
+
+def volume_tree(a,rel,*,source=None):
+ import hashlib
+ if source is None:
+  with Image.open(a['path']) as image:source=image.convert('RGBA')
+ src=source;ar=np.array(src);h,w=ar.shape[:2];p=root/rel;p.mkdir(parents=True,exist_ok=True)
+ metrics=silhouette_metrics(ar[:,:,3]);cls=shape_class(metrics)
+ seed=int.from_bytes(hashlib.sha256(ar.tobytes()).digest()[:8],'little') # deterministic per card bytes
+ quads,clumps,facts=volume_geometry(ar[:,:,3],metrics,cls,seed)
+ # 4x by two passes of the integer source2x filter (premultiplied bilinear): unlike Lanczos it does not ring at
+ # leaf edges, so the alpha-tested crown has fewer one-texel specks and pinholes (the "spotted" look).
+ import importlib.util
+ spec=importlib.util.spec_from_file_location('integer_filter',Path(__file__).with_name('integer_filter.py'));filt=importlib.util.module_from_spec(spec);spec.loader.exec_module(filt)
+ card4=filt.levels(filt.levels(src)[0])[0];card4.save(p/'crossed.tga')
+ atlas,tiles=clump_atlas(card4,clumps,ar[:,:,3],VOLUME_CLASSES[cls].get('depth',1),metrics['axis']);atlas.save(p/'clumps.tga')
+ pts=[];uvs=[];normals=[];faces={'crown':[],'clump':[]}
+ for material,corners,(x0,x1,y0,y1),ci in quads:
+  base=len(pts);q=np.array(corners);n=np.cross(q[1]-q[0],q[2]-q[0]);n/=max(np.linalg.norm(n),1e-12);normals.append(n)
+  if ci<0:tex=[(x0/w,1-y1/h),(x1/w,1-y1/h),(x1/w,1-y0/h),(x0/w,1-y0/h)]
+  else:u0,v0,u1,v1=tiles[ci];tex=[(u0,1-v1),(u1,1-v1),(u1,1-v0),(u0,1-v0)]
+  pts+=corners;uvs+=tex
+  faces[material]+=[((base,base+1,base+2),len(normals)),((base,base+2,base+3),len(normals))]
+ lines=[f'# opencmr2-source-canvas-1 {w} {h}','mtllib tree.mtl']
+ lines+=['v '+' '.join(f'{c:.6f}' for c in v) for v in pts]+['vt '+' '.join(f'{c:.6f}' for c in t) for t in uvs]
+ lines+=['vn '+' '.join(f'{c:.6f}' for c in n) for n in normals]
+ for material in ('crown','clump'):
+  if faces[material]:lines+=['usemtl '+material]+['f '+' '.join(f'{v+1}/{v+1}/{n}' for v in f) for f,n in faces[material]]
+ (p/'tree.obj').write_text('\n'.join(lines)+'\n')
+ (p/'tree.mtl').write_text('newmtl crown\nKd 1 1 1\nd 1\nmap_Kd crossed.tga\nnewmtl clump\nKd 1 1 1\nd 1\nmap_Kd clumps.tga\n')
+ (p/'source-vertices.json').write_text(json.dumps({'schema':'source-uv-per-obj-v-1','source_canvas_wh':[w,h],'vertices':[{'obj_v':i+1,'source_uv':[.5+v[0]*h/w,1-v[1]]} for i,v in enumerate(pts)]},indent=2))
+ (p/'recipe.json').write_text(json.dumps({'schema':'source-canvas-tree-1','source_canvas_wh':[w,h],'source_mapping':str(rel),
+  'method':'4x integer source2x twice, no new detail; card planes plus masked card clumps in depth','geometry':'silhouette volume '+cls,
+  'crown_pixels':[w*4,h*4],'clump_pixels':list(atlas.size),**facts,'metrics':{k:(round(v,4) if isinstance(v,float) else v) for k,v in metrics.items()}},indent=2)+'\n')
+ for stale in ('crown.tga','cap.tga','core.tga','trunk.tga'):(p/stale).unlink(missing_ok=True)
+ return str(rel/'tree.obj')
+
 def articulated_spectator(src):
  # Exact manually authored demo recipe, only for hash-verified spc_mn9a.
  # This is four forearm poses on a 2D atlas, not a general skeleton.
@@ -573,11 +756,13 @@ def main():
      source_cutout=Path(leaf).stem in ('tre_wb1','tre_gr1')
      sparse=args.tree_geometry=='crossed' or bush or source_cutout or is_sparse(alpha)
      no_stem=bush and crown_profile(alpha)[0]>=.9
-     def build(no_stem):return crossed_tree(a,Path('trees')/rel,with_stem=not no_stem,source=decoded) if sparse else tree(a,Path('trees')/rel,adaptive=True,stem=not no_stem,source=decoded)
+     # Dense crowns: silhouette-classed volume (card planes plus card clumps). It draws the card's own stem and never invents one.
+     def build(no_stem):return crossed_tree(a,Path('trees')/rel,with_stem=not no_stem,source=decoded) if sparse else volume_tree(a,Path('trees')/rel,source=decoded)
      try:asset=build(no_stem)
      except NoStemData: # --all-trees only: the source has no opaque stem texels (e.g. Greece tre_40), so build the crown without inventing a stem instead of aborting the whole pack
       no_stem=True;asset=build(True)
-     rows.append('\t'.join(['tree',archive,leaf,asset,'','1']));status=('adaptive-crossed' if sparse else 'adaptive-shell')+('-no-stem-data' if no_stem and not bush else '')
+     rows.append('\t'.join(['tree',archive,leaf,asset,'','1']))
+     status=('adaptive-crossed'+('-no-stem-data' if no_stem and not bush else '')) if sparse else 'adaptive-volume-'+shape_class(silhouette_metrics(alpha))
     elif rec.get('category')=='spectator':
      frames=spectator(a,Path('spectators')/rel);rows.append('\t'.join(['spectator',archive,leaf,frames[0],','.join(frames),'6' if len(frames)==4 else '5']));status='articulated-forearm' if len(frames)==4 else 'upper-body-sway'
     else:status='retained-original'

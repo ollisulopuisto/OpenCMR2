@@ -120,14 +120,15 @@ def build_and_render(archive, member, raw, work):
         return None, 'undecodable: %s' % e
     a = {'path': str(src), 'texture': leaf, 'archive': archive}
     rel = Path(stem)
-    mode = 'adaptive-shell'
+    mode = 'adaptive-volume'
     try:
         alpha = np.array(img)[:, :, 3]
         if cv.is_sparse(alpha):
             mode = 'crossed-sparse'
             cv.crossed_tree(a, rel)
         else:
-            cv.tree(a, rel, adaptive=True)
+            mode = 'adaptive-volume-' + cv.shape_class(cv.silhouette_metrics(alpha))
+            cv.volume_tree(a, rel)
     except ValueError as e:
         try:
             mode = 'crossed-fallback(%s)' % str(e)[:40]
@@ -136,10 +137,11 @@ def build_and_render(archive, member, raw, work):
             return None, 'rejected: %s' % str(e2)[:60]
     obj = cv.root / rel / 'tree.obj'
     textures = {}
-    for mat, fname in (('crown', 'crossed.tga'), ('crown', 'crown.tga'), ('core', 'core.tga'), ('cap', 'cap.tga'), ('trunk', 'trunk.tga')):
-        p = cv.root / rel / fname
-        if mat not in textures and p.exists():
-            t = np.array(Image.open(p).convert('RGBA'))
+    for line in (cv.root / rel / 'tree.mtl').read_text().splitlines():
+        f = line.split()
+        if f and f[0] == 'newmtl': mat = f[1]
+        if f and f[0] == 'map_Kd':
+            t = np.array(Image.open(cv.root / rel / f[1]).convert('RGBA'))
             textures[mat] = (t, t.shape[1], t.shape[0])
     verts, uvs, tris = load_obj(obj)
     return [render(verts, uvs, tris, textures, ang) for ang in ANGLES], '%s %dtris' % (mode, len(tris))
