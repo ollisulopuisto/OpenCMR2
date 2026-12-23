@@ -268,6 +268,8 @@ void Gfx_SetWindowMode(SDL_Window *window, bool fullscreen, int width, int heigh
 // frame (default 600) as a BMP. Reading the pixels waits for the GPU: not for
 // timing.
 bool Gfx_FrameHashWanted(void);
+// An attract capture (Gfx_RequestCapture) is to be saved from the frame being executed.
+bool Gfx_CapturePending(void);
 void Gfx_HashFrame(const uint8_t *bgra, int width, int height);
 
 // Decodes a BC1/BC3 4x4 block into 16 BGRA pixels.

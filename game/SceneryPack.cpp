@@ -105,8 +105,10 @@ unsigned atlasRouted=0,atlasDeclined=0; // placed-tree routes since the pack was
 struct RowDraw {PackTexture*texture=nullptr;unsigned short ids[4]={};std::vector<GfxVertex>vertices;std::vector<std::array<float,2>>weights;};
 struct RowPart {bool ready=false;Asset*asset=nullptr;const RallyRouteNode*route=nullptr;int routeCount=0;std::string hash;size_t count=0;std::vector<RowDraw>draws;};
 std::map<const MeshPart*,RowPart>rowParts;size_t rowVertexCount=0;bool rowLogged=false;
-struct FixedPart {bool ready=false;int hedgeOption=0;const RallyRouteNode*route=nullptr;int routeCount=0;float world[16]={};std::vector<FixedStrip::Vertex> vertices;std::vector<GfxVertex> scratch;};
-struct BrushPart {bool ready=false;float world[16]={};std::vector<BrushRelief::Vertex> vertices;std::vector<unsigned short> indices;std::vector<GfxVertex> scratch;MeshVertexF corners[4]={};};
+// A part's copy of its relief vertices: the cube render it was filled for and its box (lo xyz, hi xyz).
+struct ReliefCopy {unsigned epoch=0;float box[6]={};std::vector<GfxVertex> vertices;};
+struct FixedPart {bool ready=false;int hedgeOption=0;const RallyRouteNode*route=nullptr;int routeCount=0;float world[16]={};std::vector<FixedStrip::Vertex> vertices;ReliefCopy scratch;};
+struct BrushPart {bool ready=false;float world[16]={};std::vector<BrushRelief::Vertex> vertices;std::vector<unsigned short> indices;ReliefCopy scratch;MeshVertexF corners[4]={};};
 std::map<const MeshPart*,FixedPart> fixedParts;
 std::map<const MeshPart*,BrushPart> brushParts;
 // Generic strip volume (StripVolume.h): one template per verified texture, per part
@@ -316,6 +318,33 @@ static void LogStackedSummary(){
     Sys_Log("scenery: stacked tree billboards this stage: %u of %zu two-card meshes stand as one tree",n,stackedMeshes.size());
 }
 void SceneryPack_Clear(){LogGenericSummary();LogStackedSummary();DestroyPartBuffers();genericParts.clear();stripTemplates.clear();std::vector<GfxVertex>().swap(stripScratch);std::vector<GfxVertex>().swap(windScratch);std::vector<WORD>().swap(stripIndices);genericLogged=false;rowParts.clear();rowVertexCount=0;rowLogged=false;pendingTrees.Clear();fixedParts.clear();brushParts.clear();crowdMeshes.clear();assets.clear();windIdentities.clear();windLogged.clear();treeOriginalLogged.clear();archives.clear();sourceIdentities.clear();identities.clear();unmatched.clear();for(auto t:ownedTextures)Gfx_DestroyTexture(t);ownedTextures.clear();textures.clear();loaded=false;identityContract=false;treeLogged=false;spectatorLogged=false;root.clear();animationTime=0;for(auto &c:reactCars)c=ReactCar();diagnosticObject=nullptr;diagnosticArticulated=false;diagnosticFrame=diagnosticChanges=loggedSecond=treeReplacementDraws=treeWindDraws=0;diagnosticTime=0;treeLodNear.clear();treeLodCardDraws=0;treeLodLogged=false;treeViewCulled=0;stackedMeshes.clear();}
+// Reflection faces (SceneryPack.h): 0 outside them, else the cube render's number, which a part's
+// copy carries once it holds that render's vertices.
+static unsigned reflectionEpoch=0,reflectionRenders=0;static bool reflectionCheck=false;
+static unsigned long long reflectionReused=0,reflectionChecked=0,reflectionMismatched=0;
+void SceneryPack_BeginReflectionFaces(bool check){reflectionEpoch=++reflectionRenders;if(!reflectionEpoch)reflectionEpoch=reflectionRenders=1;reflectionCheck=check;}
+void SceneryPack_EndReflectionFaces(){reflectionEpoch=0;reflectionCheck=false;}
+void SceneryPack_GetReflectionFaceStatus(unsigned long long *reused,unsigned long long *checked,unsigned long long *mismatched){
+ if(reused)*reused=reflectionReused;if(checked)*checked=reflectionChecked;if(mismatched)*mismatched=reflectionMismatched;}
+// Fills copy.vertices through fill(out) unless it holds this cube render's copy, then draws it. In the
+// faces the box goes with it, so the offscreen test (Gfx_SetOffscreenCull) does not read the vertices six
+// times. In checking mode a repeat is filled again into a spare buffer and compared.
+template<class Fill> static void FillOnceAndDraw(ReliefCopy &copy,Fill fill){
+ if(reflectionEpoch&&copy.epoch==reflectionEpoch){
+  ++reflectionReused;
+  if(reflectionCheck){static std::vector<GfxVertex> spare;fill(spare);++reflectionChecked;
+   if(spare.size()!=copy.vertices.size()||memcmp(spare.data(),copy.vertices.data(),copy.vertices.size()*sizeof(GfxVertex))!=0)++reflectionMismatched;}
+ }else{
+  fill(copy.vertices);copy.epoch=reflectionEpoch;
+  if(reflectionEpoch&&!copy.vertices.empty()){
+   const GfxVertex &f=copy.vertices[0];float b[6]={f.x,f.y,f.z,f.x,f.y,f.z};
+   for(const GfxVertex &v:copy.vertices){b[0]=std::min(b[0],v.x);b[1]=std::min(b[1],v.y);b[2]=std::min(b[2],v.z);b[3]=std::max(b[3],v.x);b[4]=std::max(b[4],v.y);b[5]=std::max(b[5],v.z);}
+   memcpy(copy.box,b,sizeof b);
+  }
+ }
+ if(reflectionEpoch&&!copy.vertices.empty())Gfx_DrawPrimitiveInBox(GFX_TRIANGLELIST,copy.vertices.data(),copy.vertices.size(),copy.box);
+ else Gfx_DrawPrimitive(GFX_TRIANGLELIST,copy.vertices.data(),copy.vertices.size());
+}
 void SceneryPack_Advance(int step){if(step>0)animationTime+=(unsigned)step;}
 void SceneryPack_SetReactionSource(int slot,int x,int z,int speed,bool valid){if(slot<0||slot>=8)return;reactCars[slot]={x/65536.f,z/65536.f,speed/65536.f,valid,animationTime};}
 static bool treeBatch=false;
@@ -868,6 +897,10 @@ void SceneryPack_GetTreeStatus(unsigned *replacements,unsigned *wind,unsigned *o
  if(farCards)*farCards=treeLodCardDraws;
 }
 unsigned SceneryPack_GetTreeViewCulled(){return treeViewCulled;}
+void SceneryPack_GetFitStatus(unsigned *meshes,unsigned *fits,unsigned *buffers){
+ unsigned m=0,f=0,b=0;for(auto &e:assets){m+=(unsigned)e.fitted.size();f+=(unsigned)e.fittedByCard.size();
+  for(auto &x:e.fittedByCard)if(x.second)for(auto &p:x.second->parts)b+=p.vb!=nullptr;}
+ if(meshes)*meshes=m;if(fits)*fits=f;if(buffers)*buffers=b;}
 void SceneryPack_GetAtlasStatus(unsigned *routed,unsigned *declined){if(routed)*routed=atlasRouted;if(declined)*declined=atlasDeclined;}
 
 // Called AFTER the original material/state binding. No world transform, material,
@@ -1119,8 +1152,8 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
    }
    auto&bdata=bfound->second;
    if(bdata.ready){
-    bdata.scratch.resize(bdata.indices.size());
-    auto*live=(const MeshVertexF*)mesh->pVertexData;(void)live;
+    FillOnceAndDraw(bdata.scratch,[&](std::vector<GfxVertex> &scratch){
+    scratch.resize(bdata.indices.size());
     for(size_t i=0;i<bdata.indices.size();i++){
      auto&q=bdata.vertices[bdata.indices[i]];
      // Live diffuse bilinear from the quad's four corner vertices (runtime
@@ -1134,9 +1167,8 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
      }
      r*=q.shade;g*=q.shade;b*=q.shade;
      DWORD col=((DWORD)(a+.5f)<<24)|((DWORD)(r+.5f)<<16)|((DWORD)(g+.5f)<<8)|(DWORD)(b+.5f);
-     bdata.scratch[i]={q.x,q.y,q.z,0,1,0,col,0,q.u,q.v,0,0};
-    }
-    Gfx_DrawPrimitive(GFX_TRIANGLELIST,bdata.scratch.data(),bdata.scratch.size());
+     scratch[i]={q.x,q.y,q.z,0,1,0,col,0,q.u,q.v,0,0};
+    }});
     return true;
    }
   }
@@ -1205,11 +1237,12 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
   found=fixedParts.emplace(part,std::move(data)).first;
  }
  auto&data=found->second;if(!data.ready)return false;
- data.scratch.resize(data.vertices.size());float wind=Sys_GetOption("video.tree_wind",0)?std::sin(float(animationTime%(65536ull*25*3600))/(65536.f*25.f)*1.2f)*.05f:0;
+ FillOnceAndDraw(data.scratch,[&](std::vector<GfxVertex> &scratch){
+ scratch.resize(data.vertices.size());float wind=Sys_GetOption("video.tree_wind",0)?std::sin(float(animationTime%(65536ull*25*3600))/(65536.f*25.f)*1.2f)*.05f:0;
  for(size_t i=0;i<data.vertices.size();i++){auto&q=data.vertices[i];auto v=q.source;
   // Runtime lighting/fog updates rewrite original colours. Read them live.
   auto*live=(const MeshVertexF*)mesh->pVertexData;
   for(int colour=0;colour<2;colour++){auto*dst=(unsigned char*)&v.diffuseColour+colour*4;for(int k=0;k<4;k++){float value=0;for(int b=0;b<4;b++)value+=((const unsigned char*)&live[q.indices[b]].diffuseColour)[colour*4+k]*q.bary[b];if(k<3)value*=q.shade;dst[k]=(unsigned char)(value+.5f);}}
- data.scratch[i]={std::max(q.lo[0],std::min(q.hi[0],v.x+wind*q.weight)),v.y,v.z,v.nx,v.ny,v.nz,v.diffuseColour,v.specularColour,v.textureCoordinates[0][0],v.textureCoordinates[0][1],v.textureCoordinates[1][0],v.textureCoordinates[1][1]};}
- Gfx_DrawPrimitive(GFX_TRIANGLELIST,data.scratch.data(),data.scratch.size());return true;
+ scratch[i]={std::max(q.lo[0],std::min(q.hi[0],v.x+wind*q.weight)),v.y,v.z,v.nx,v.ny,v.nz,v.diffuseColour,v.specularColour,v.textureCoordinates[0][0],v.textureCoordinates[0][1],v.textureCoordinates[1][0],v.textureCoordinates[1][1]};}});
+ return true;
 }

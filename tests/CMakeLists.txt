@@ -176,6 +176,13 @@ target_include_directories(render_stats_test PRIVATE ${PROJECT_SOURCE_DIR}/src $
 target_link_libraries(render_stats_test PRIVATE SDL3::SDL3)
 add_test(NAME render_stats COMMAND render_stats_test)
 
+add_executable(offscreen_cull_test offscreen_cull.cpp
+    ${PROJECT_SOURCE_DIR}/src/render/gfx_core.cpp ${PROJECT_SOURCE_DIR}/src/render/touch_overlay.cpp ${PROJECT_SOURCE_DIR}/src/render/touch_overlay_shapes.cpp ${CMAKE_CURRENT_SOURCE_DIR}/touch_input_stub.cpp
+    ${PROJECT_SOURCE_DIR}/src/diagnostics/observer.cpp)
+target_include_directories(offscreen_cull_test PRIVATE ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/game)
+target_link_libraries(offscreen_cull_test PRIVATE SDL3::SDL3)
+add_test(NAME offscreen_cull COMMAND offscreen_cull_test)
+
 add_executable(country_flags_test country_flags.cpp)
 target_link_libraries(country_flags_test PRIVATE opencmr2_platform)
 add_test(NAME country_flags COMMAND country_flags_test ${CMAKE_CURRENT_SOURCE_DIR}/reference/menu-flags.txt)
@@ -573,6 +580,7 @@ target_compile_options(scenery_pack_runtime_test PRIVATE "SHELL:-include ${PROJE
 target_link_libraries(scenery_pack_runtime_test PRIVATE SDL3::SDL3)
 target_compile_definitions(scenery_pack_runtime_test PRIVATE OPENCMR2_FIXED_STRIP_SOURCE_HEADER="../tests/fixtures/fixed-strip-synthetic.inc")
 add_test(NAME scenery_strip_integration COMMAND scenery_pack_runtime_test ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scenery-pack fixed)
+add_test(NAME scenery_reflection_faces COMMAND scenery_pack_runtime_test ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scenery-pack repeat)
 add_test(NAME scenery_generic_strip_integration COMMAND scenery_pack_runtime_test ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scenery-pack generic)
 add_test(NAME scenery_pack_runtime COMMAND scenery_pack_runtime_test ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scenery-pack)
 add_test(NAME scenery_pack_atlas COMMAND scenery_pack_runtime_test ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scenery-pack atlas)

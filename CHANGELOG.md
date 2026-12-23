@@ -7,6 +7,16 @@ All notable changes to OpenCMR2 are documented here.
 - Cockpit cabin hull: `--cockpit-cabin-hull 1` (`video.cockpit_cabin_hull`, default 0) fills the cockpit model's open roof, pillar, rear door and floor edges, seen when the speed FOV widens or the eye moves back, with the car's own body seen from inside. Dark tinted, windows stay open, every car. Native look unverified. See docs/cockpit-cabin-hull.md.
 - Experimental Finland forest-row replacement: opt-in private five-tree trunk/crown packs for two reviewed strip sources, with exact source/geometry gates, away-from-route fitting and behavioural tests. Hand reconstruction, not automatic segmentation; native appearance, FPS and collision fit are unverified. See docs/FINLAND1-TREE-ROWS.md.
 ### Changed
+- Car reflections cost less, with the same picture: the six reflection faces compute the
+  scenery-pack relief (FixedStrip, Greece1 brush walls) once per frame instead of six times,
+  and skip draws that lie wholly outside the face (most of them: each face is a 90 degree view,
+  but every face drew every nearby sector). Native France 2:0 demo: reflection CPU about
+  2.6 -> 1.3 ms per frame, reflection GPU about -40%, geometry upload about -30%.
+  `video.reflection_cull = 0` draws everything as before. New opt-in
+  `video.reflection_faces_per_frame = 1..6` (default 6, as the original) redraws only that many
+  faces per frame in turn (reflections lag; 2 faces: reflection GPU about -75% vs before).
+  `video.gpu_pass_log = 1` also logs the reflection cost per face, per-frame bind counts and
+  scenery counts at each attract capture.
 - `video.gpu_pass_log = 1` now names every Metal encoder of a frame (copy/blit passes, render
   passes, SDL blits, MetalFX) per command buffer with Metal System Trace's shared ordinals
   (B0, R1, ...), and logs after 600 and 3000 *race* frames (uncapped, the old frame count passed
