@@ -182,8 +182,6 @@ int main() {
         // Feet go down with the ground; the top follows only past a quarter of the height.
         for (int e = 0; e < 2; e++) { const float d[4] = {0.5f, 1.f, 3.f, 3.f}; for (int r = 0; r < 4; r++) p.body.drop[e][r] = d[r]; }
         p.body.open[1] = false; StripVolume::Expand(td, p, c, round.data());
-        if (!(std::fabs(round[3].y + 3) < 1e-4f && std::fabs(round[0].y - (4 - 2)) < 1e-4f))
-            for (int k : {0, 3, 4, 7}) fprintf(stderr, "vertex %d: y %.7g; off %.9g, drop there %.7g\n", k, round[k].y, td.v[k].off, StripVolume::Drop(p, 0, td.v[k].off));
         CHECK(std::fabs(round[3].y + 3) < 1e-4f && std::fabs(round[0].y - (4 - 2)) < 1e-4f);      // back layer
         CHECK(std::fabs(round[7].y + 0.5f) < 1e-4f && std::fabs(round[4].y - 4) < 1e-4f);         // first layer: stretched by an eighth only
     }

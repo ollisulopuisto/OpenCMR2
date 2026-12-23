@@ -94,8 +94,10 @@ inline bool BuildTemplate(const unsigned char *alpha, int aw, int ah, Template &
         out.i.insert(out.i.end(), f, f + 6);
     };
     auto card = [&](float off, float shade) {
-        quad(vert(0, 0, off, 0, 0, shade, kLayer, kCard), vert(1, 0, off, 1, 0, shade, kLayer, kCard),
-             vert(1, 1, off, 1, 1, shade, kLayer, kCard), vert(0, 1, off, 0, 1, shade, kLayer, kCard));
+        // In braces, not as arguments of quad(): their order is not fixed and Windows builds took them backwards.
+        const unsigned short c[4] = {vert(0, 0, off, 0, 0, shade, kLayer, kCard), vert(1, 0, off, 1, 0, shade, kLayer, kCard),
+                                     vert(1, 1, off, 1, 1, shade, kLayer, kCard), vert(0, 1, off, 0, 1, shade, kLayer, kCard)};
+        quad(c[0], c[1], c[2], c[3]);
     };
     auto section = [&](Range &r, size_t first) { r.first = (unsigned short)first; r.count = (unsigned short)(out.i.size() - first); };
     card(1, kBackShade);
@@ -139,8 +141,9 @@ inline bool BuildTemplate(const unsigned char *alpha, int aw, int ah, Template &
         float u0 = float(x0) / aw, u1 = float(x) / aw, uc = (u0 + u1) * 0.5f, w = u1 - u0;
         // Blade perpendicular to the card through the tree's centre column,
         // reaching from the card plane straight away from the road.
-        quad(vert(uc, 0, 0, u0, 0, kBladeShade, kBlade, kSide), vert(uc, 0, w, u1, 0, kBladeShade, kBlade, kSide),
-             vert(uc, 1, w, u1, 1, kBladeShade, kBlade, kSide), vert(uc, 1, 0, u0, 1, kBladeShade, kBlade, kSide));
+        const unsigned short c[4] = {vert(uc, 0, 0, u0, 0, kBladeShade, kBlade, kSide), vert(uc, 0, w, u1, 0, kBladeShade, kBlade, kSide),
+                                     vert(uc, 1, w, u1, 1, kBladeShade, kBlade, kSide), vert(uc, 1, 0, u0, 1, kBladeShade, kBlade, kSide)};
+        quad(c[0], c[1], c[2], c[3]);
         out.trees++;
     }
     section(out.blades, firstBlade);
