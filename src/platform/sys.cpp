@@ -1771,6 +1771,7 @@ extern "C" const char *Sys_GetCaptureDir(int *intervalSeconds,int *count){
  return s_enhancements.captureDir.empty()?NULL:s_enhancements.captureDir.c_str();
 }
 extern "C" int Sys_GetCaptureRepeat(void){return s_enhancements.captureRepeat;}
+extern "C" int Sys_GetCaptureTour(void){return s_enhancements.captureTour;}
 extern "C" BOOL Sys_GetCaptureStage(int *country,int *stage){
  if(country)*country=s_enhancements.captureCountry;
  if(stage)*stage=s_enhancements.captureStage;

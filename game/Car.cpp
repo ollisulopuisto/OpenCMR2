@@ -5633,14 +5633,8 @@ static void View_FreeCamStart(unsigned char view)
     g_freeCamLastMs = Sys_GetTicksPrecise();
     Sys_Log("replay free camera: start pos %.1f %.1f %.1f yaw %.2f pitch %.2f hand %d", pos[0], pos[1], pos[2], g_freeCam.yaw, g_freeCam.pitch, g_freeCam.hand);
 }
-// Per frame, after the sim steps and the game's own camera update, so it also works with zero steps (paused). Replaces only the shown pose.
-void View_FreeCamFrame(unsigned char view, const FreeCamInput *in, int reset)
+static void View_FreeCamWritePose(unsigned char view)
 {
-    if (!g_freeCam.active) return;
-    if (reset) View_FreeCamStart(view);
-    double now = Sys_GetTicksPrecise();
-    g_freeCam.Update(*in, (now - g_freeCamLastMs) / 1000.0);
-    g_freeCamLastMs = now;
     FreeCamAxes a = g_freeCam.Axes();
     FixMatrix *m = &g_viewStates[view].matrix;
     #define FREECAM_FIX(v) ((int)std::lround((v) * 65536.0))
@@ -5650,6 +5644,29 @@ void View_FreeCamFrame(unsigned char view, const FreeCamInput *in, int reset)
     m->position.x = FREECAM_FIX(g_freeCam.pos[0]); m->position.y = FREECAM_FIX(g_freeCam.pos[1]); m->position.z = FREECAM_FIX(g_freeCam.pos[2]);
     #undef FREECAM_FIX
     g_viewPreviousStates[view].matrix = *m;   // no blend back toward the old pose
+}
+// Per frame, after the sim steps and the game's own camera update, so it also works with zero steps (paused). Replaces only the shown pose.
+void View_FreeCamFrame(unsigned char view, const FreeCamInput *in, int reset)
+{
+    if (!g_freeCam.active) return;
+    if (reset) View_FreeCamStart(view);
+    double now = Sys_GetTicksPrecise();
+    g_freeCam.Update(*in, (now - g_freeCamLastMs) / 1000.0);
+    g_freeCamLastMs = now;
+    View_FreeCamWritePose(view);
+}
+// --capture-tour: the free camera at a given pose, set every frame. `start`: first use; the car is then shown from outside (chase camera,
+// whose lens the pictures use) and the engine's handedness is read from that camera.
+void View_SetTourPose(unsigned char view, const double pos[3], double yaw, double pitch, int start)
+{
+    if (start) {
+        if (View_GetActiveCameraMode(view) != 4) View_SwitchCamera(view, 4, 0xffff, View_GetActiveCameraFlags(view), 0);
+        View_FreeCamStart(view);
+    }
+    for (int i = 0; i < 3; i++) g_freeCam.pos[i] = pos[i];
+    g_freeCam.yaw = yaw; g_freeCam.pitch = pitch; g_freeCam.active = true;
+    g_viewStates[view].clearance = g_viewPreviousStates[view].clearance = 0;
+    View_FreeCamWritePose(view);
 }
 int View_CycleReplayCamera(unsigned char view)
 {

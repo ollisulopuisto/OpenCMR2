@@ -56,6 +56,8 @@ int main(){
   CHECK(run({"t","--sun-glare","40"})&&e2.empty()&&t.overrides["video.sun_glare"]==40);
   CHECK(run({"t","--capture-stage","2:0"})&&e2.empty()&&t.captureCountry==2&&t.captureStage==0);
   CHECK(run({"t","--capture-stage","8:0"})&&!e2.empty());CHECK(run({"t","--capture-stage","0:6"})&&!e2.empty());
+  CHECK(t.captureTour==0);CHECK(run({"t","--capture-tour","12"})&&e2.empty()&&t.captureTour==12);CHECK(run({"t","--capture-tour=200"})&&e2.empty()&&t.captureTour==200);
+  for(const char*bad:{"0","201","x","5x","-3",""}){CHECK(run({"t","--capture-tour",bad})&&!e2.empty());}CHECK(t.captureTour==200);
   CHECK(run({"t","--capture-stage","1"})&&!e2.empty());CHECK(run({"t","--capture-stage","1:2x"})&&!e2.empty());
   CHECK(run({"t","--sun-glare","101"})&&!e2.empty());CHECK(run({"t","--sun-glare","-1"})&&!e2.empty());
   CHECK(run({"t","--speed-fov","12","--speed-motes-stretch=60","--speed-motes-amount","250"})&&e2.empty());

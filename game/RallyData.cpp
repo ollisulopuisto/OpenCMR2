@@ -1,6 +1,7 @@
 #include "CameraMove.h"
 #include "AirMote.h"
 #include "SnowMaterial.h"
+#include "AttractCapture.h"
 #include "TuningMode.h"
 #include "EffectAmounts.h"
 #include "TuningPanel.h"
@@ -6101,7 +6102,7 @@ static const int kTuneOverlayLayer = 3;
 static TuningEdges g_tuneEdges;
 bool TuningPanel_IsOpen(void) { return g_tuneOpen; }
 bool TuningPanel_PreviewActive(void) { return g_tuneEngaged; }
-bool TuningPanel_InfoShown(void) { return TuningMode_InfoShown(g_tuneMode); }
+bool TuningPanel_InfoShown(void) { return !AttractCapture::TourRunning() && TuningMode_InfoShown(g_tuneMode); }   // --capture-tour pictures: no debug text
 bool TuningPanel_FpsOnly(void) { return TuningMode_FpsOnly(g_tuneMode); }
 int TuningPanel_ToggleKey(void)
 {

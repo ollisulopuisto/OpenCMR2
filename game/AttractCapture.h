@@ -25,12 +25,24 @@ inline bool StageOverride(int *country, int *stage) { return Enabled() && Sys_Ge
 // Capture runs skip the boot movies (unattended runs would otherwise wait out ~2 minutes of video).
 inline bool SkipBootMovies() { return Enabled(); }
 inline unsigned MenuDelayMs() { return Enabled() ? 1500u : 30500u; }
+// --capture-tour N: the demo stage loads as usual, but no replay drives the car; the shown camera
+// visits N points of the route (CaptureTour.h, CaptureTourRun.cpp). 0 = off.
+inline int TourShots() { return Enabled() ? Sys_GetCaptureTour() : 0; }
+inline bool TourRunning() { return TourShots() > 0 && S().started && !S().done; }
 inline bool Started() { return Enabled() && S().started; }
 inline void OnDemoStart() {
     State &s = S();
     if (!Enabled() || s.started) return;
     s.started = true;
     char path[600];
+    if (TourShots() > 0) {   // the tour writes its own rows
+        s.count = TourShots();
+        snprintf(path, sizeof path, "%s/tour.csv", s.dir);
+        s.manifest = fopen(path, "w");
+        if (s.manifest) { fprintf(s.manifest, "shot,file,saved,country,stage,route_distance,route_length,camera_x,camera_y,camera_z,heading_deg,pitch_deg,ground_y,drawn_road_offset\n"); fflush(s.manifest); }
+        Sys_Log("capture tour: %d shots along the route into %s", s.count, s.dir);
+        return;
+    }
     snprintf(path, sizeof path, "%s/capture.csv", s.dir);
     if (s.run > 0) snprintf(path, sizeof path, "%s/capture-r%d.csv", s.dir, s.run);
     s.manifest = fopen(path, "w");
@@ -40,7 +52,7 @@ inline void OnDemoStart() {
 // Called when the main menu is entered again: the demo ended before all shots were taken.
 inline void OnMainMenu() {
     State &s = S();
-    if (Enabled() && s.started && s.run + 1 < Sys_GetCaptureRepeat()) {
+    if (Enabled() && TourShots() == 0 && s.started && s.run + 1 < Sys_GetCaptureRepeat()) {
         // --capture-repeat: back in the menu, the idle timer starts the next run.
         Sys_Log("capture: run %d ended after %d of %d shots", s.run, s.next, s.count);
         if (s.manifest) fclose(s.manifest);

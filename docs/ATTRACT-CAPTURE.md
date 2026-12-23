@@ -8,6 +8,7 @@
 --capture-count N         number of shots, 1..120, default 7 (= 0, 5 ... 30 s)
 --capture-stage C:S       drive country C (0 Finland .. 7 UK), stage S instead of the first demo setup
 --capture-repeat N        play the demo N times (1..20) in one launch, back through the main menu
+--capture-tour N          pictures along the route of the stage instead of the demo drive (see below), 1..200
 ```
 
 Files: `DIR/demo-t000.png`, `demo-t005.png`, ... and `capture.csv` with one row per shot:
@@ -36,6 +37,30 @@ Run it twice with the same flags except the effect under test, into two folders:
 ```
 
 Then compare the two `capture.csv` files row by row before looking at pictures. `country`, `stage`, `view_type` and `drone_view` must be identical, and `car_x/y/z`, `speed_raw` and the clock columns should be close. Close time and speed alone do not make a pair comparable: the screenshots from a native run showed the demo camera can differ between shots. If any row differs, treat that pair as not comparable. The demo setup rotates through four fixed setups per launch and starts at the first; the AI drive is not verified frame-for-frame repeatable.
+
+## Stage tour: pictures of any stage
+
+`--capture-tour N` with `--attract-capture DIR --capture-stage C:S` works on every stage, also those without a
+replay in `Game/DemoRuns`:
+
+```
+./build/macos/src/opencmr2 --data "/Users/dst/Documents/games/CMR2" <your usual flags> \
+  --attract-capture /tmp/tour --capture-stage 1:0 --capture-tour 12
+```
+
+The stage loads as for the demo, but no replay is played and the car stays parked at the start. The shown camera
+goes to N points spread evenly along the driving route (first and last 20 m inside it), 1.8 m above the road as
+drawn (`--road-crest-rounding` included), looks at the route 12 m ahead, waits 45 rendered frames (150 before
+the first picture) and saves. The debug text is hidden. Then the game quits. Files: `tour-000.png`... and `tour.csv`:
+
+`shot, file, saved, country, stage, route_distance, route_length, camera_x, camera_y, camera_z, heading_deg, pitch_deg, ground_y, drawn_road_offset`
+
+Distances and positions are world units (metres); heading 0 looks towards +z, 90 towards +x. The points depend only
+on the stage and N, so two runs with different options show the same places (moving trees and spectators differ).
+The PNGs keep the frame's alpha channel: on a white background trees get white outlines. Remove it before looking
+(`magick in.png -alpha off out.png`). The car's headlights stay at the start, so dusk stages are dark along the way.
+A key press in the game window ends the demo and with it the tour. `--capture-interval`, `--capture-count` and
+`--capture-repeat` do nothing in a tour. Geometry and sequence: `game/CaptureTour.h`; game side: `game/CaptureTourRun.cpp`.
 
 ## Limits
 

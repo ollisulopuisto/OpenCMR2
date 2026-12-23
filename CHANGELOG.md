@@ -4,6 +4,7 @@ All notable changes to OpenCMR2 are documented here.
 
 ## [Unreleased]
 
+- Stage tour capture: `--capture-tour N` with `--attract-capture DIR --capture-stage C:S` saves N pictures spread along the route of any stage, from just above the road, and quits. No replay needed; diagnostics only, off by default. See docs/ATTRACT-CAPTURE.md.
 - Complete cockpit interior: `--cockpit-full-interior 1` (`video.cockpit_full_interior`, default 0) adds the passenger door, windscreen pillar and roof edge that every cockpit model lacks, and continues doors, roof and floor rearward, from the interior's own parts. Every car. See docs/cockpit-cabin-hull.md.
 - Cockpit cabin hull: `--cockpit-cabin-hull 1` (`video.cockpit_cabin_hull`, default 0) fills the cockpit model's open roof, pillar, rear door and floor edges, seen when the speed FOV widens or the eye moves back, with the car's own body seen from inside. Dark tinted, windows stay open, every car. Native look unverified. See docs/cockpit-cabin-hull.md.
 - Experimental Finland forest-row replacement: opt-in private five-tree trunk/crown packs for two reviewed strip sources, with exact source/geometry gates, away-from-route fitting and behavioural tests. Hand reconstruction, not automatic segmentation; native appearance, FPS and collision fit are unverified. See docs/FINLAND1-TREE-ROWS.md.

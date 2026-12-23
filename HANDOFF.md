@@ -1,3 +1,17 @@
+# Stage tour capture: pictures of any stage (23 December 2026)
+
+`--attract-capture DIR --capture-stage C:S --capture-tour N` saves N stills along the route of any stage and quits
+(docs/ATTRACT-CAPTURE.md). The attract demo ended at once on most stages because `Replay_LoadSelectedRun` found no
+Game/DemoRuns file: with no stream playing, `Race_LeaveAndFadeOut` takes the demo for finished. In a tour no replay
+is loaded and that check waits for the last picture. The replay free camera's pose is written every frame after the
+simulation step (`View_SetTourPose`); height = collision ground + drawn road offset + 1.8. No physics changes.
+Verified natively (Metal, M2, 12 shots each): Finland 0:0, Greece 1:0, UK 7:0, Sweden 3:0; on the road, facing along
+it, scenery loaded, 40-47 s per stage. The plain demo capture (Sweden 3:0) still works.
+Not verified: other stages, OpenGL/Vulkan, Windows/Linux runs, split levels (bridges) in the game.
+Seen in the pictures, NOT fixed here: Finland 0:0 with `--road-crest-rounding 1` has broken road at the start (shot 0)
+and missing road and ground at 3620 m (shot 8). Both are gone with crest rounding off; shot 8 also breaks with
+`--roads original`. Cause not found.
+
 # Complete cockpit interior: passenger door, pillar, roof (23 December 2026)
 
 `--cockpit-full-interior 1` (`video.cockpit_full_interior`, default 0, not in --all-mods). The owner judged

@@ -6,7 +6,7 @@
 #include <cstdlib>
 #include <utility>
 struct EnhancementOptions {
-    std::string captureDir;int captureInterval=5,captureCount=7,captureCountry=-1,captureStage=-1,captureRepeat=1;
+    std::string captureDir;int captureInterval=5,captureCount=7,captureCountry=-1,captureStage=-1,captureRepeat=1,captureTour=0;
     std::string replayExportDir;   // --replay-export: fixed-step PNG+WAV dump of the first replay played, MP4 when ffmpeg is on PATH
     std::string trees, spectators, names, cars, modsDir, carNames, roads, textures;
     bool installDependencies=false,prepareOnly=false;
@@ -21,7 +21,7 @@ struct EnhancementOptions {
         if(equal==key.npos && key=="--asset-upgrades"){trees="shell";treeCoverage="all";spectators="animated";textures="uprez";roads="round";return true;}
         if(equal==key.npos && key=="--prepare-only"){prepareOnly=true;return true;}
         if(equal==key.npos && key=="--install-enhancement-deps"){installDependencies=true;return true;}
-        if(key!="--road-crest-rounding"&&key!="--road-round-variation"&&key!="--capture-repeat"&&key!="--capture-stage"&&key!="--cockpit-cabin-hull"&&key!="--cockpit-full-interior"&&key!="--particle-light"&&key!="--tail-light-amount"&&key!="--wiper-geometry"&&key!="--spectator-react"&&key!="--camera-shake-style"&&key!="--strip-hedge"&&key!="--generic-strips"&&key!="--tree-rows"&&key!="--camera-roll"&&key!="--sun-glare"&&key!="--textures"&&key!="--roads"&&key!="--tree-wind"&&key!="--car-names"&&key!="--trees"&&key!="--spectators"&&key!="--driver-names"&&key!="--cars"&&key!="--mods-dir"&&key!="--effect"&&key!="--attract-capture"&&key!="--capture-interval"&&key!="--capture-count"&&key!="--speed-fov"&&key!="--tunnel-vision"&&key!="--tunnel-lines"&&key!="--speed-motes-stretch"&&key!="--speed-motes-amount"&&key!="--speed-motes-size"&&key!="--dof-blur-max-px"&&key!="--speed-streak"&&key!="--speed-hold"&&key!="--tree-coverage"&&key!="--spectator-gain"&&key!="--cockpit-eye-shift"&&key!="--tree-coverage"&&key!="--spectator-gain"&&key!="--camera-move-chase"&&key!="--camera-move-cockpit"&&key!="--camera-move-car"&&key!="--fov-dolly-curve"&&key!="--tire-debris"&&key!="--dirt-cone"&&key!="--tail-light-beam"&&key!="--brake-glow-inset"&&key!="--tree-rustle"&&key!="--tree-match-lighting"&&key!="--spectator-irregular"&&key!="--tire-track-length"&&key!="--tire-track-history"&&key!="--camera-move-type"&&key!="--fov-preview"&&key!="--dof-focus-car"&&key!="--drone-speed-drop"&&key!="--drone-distance"&&key!="--speed-fov-cockpit"&&key!="--cockpit-blur-clear"&&key!="--test-preset"&&key!="--fog-amount"&&key!="--fog-glow"&&key!="--fog-clear"&&key!="--fog-lights"&&key!="--fog-cull"&&key!="--fog-probe"&&key!="--fog-spatial"&&key!="--brush-volume"&&key!="--fog-evolve"&&key!="--air-motes-amount"&&key!="--snow-glint"&&key!="--cockpit-door-extend"&&key!="--cockpit-extend-rear"&&key!="--cockpit-extend-probe"&&key!="--dump-interior"&&key!="--cockpit-mesh"&&key!="--windshield-crack-overlay"&&key!="--windshield-dirt-fade-cracked"&&key!="--tunnel-track"&&key!="--diag-replay-glass"&&key!="--replay-export")return false;
+        if(key!="--road-crest-rounding"&&key!="--road-round-variation"&&key!="--capture-repeat"&&key!="--capture-tour"&&key!="--capture-stage"&&key!="--cockpit-cabin-hull"&&key!="--cockpit-full-interior"&&key!="--particle-light"&&key!="--tail-light-amount"&&key!="--wiper-geometry"&&key!="--spectator-react"&&key!="--camera-shake-style"&&key!="--strip-hedge"&&key!="--generic-strips"&&key!="--tree-rows"&&key!="--camera-roll"&&key!="--sun-glare"&&key!="--textures"&&key!="--roads"&&key!="--tree-wind"&&key!="--car-names"&&key!="--trees"&&key!="--spectators"&&key!="--driver-names"&&key!="--cars"&&key!="--mods-dir"&&key!="--effect"&&key!="--attract-capture"&&key!="--capture-interval"&&key!="--capture-count"&&key!="--speed-fov"&&key!="--tunnel-vision"&&key!="--tunnel-lines"&&key!="--speed-motes-stretch"&&key!="--speed-motes-amount"&&key!="--speed-motes-size"&&key!="--dof-blur-max-px"&&key!="--speed-streak"&&key!="--speed-hold"&&key!="--tree-coverage"&&key!="--spectator-gain"&&key!="--cockpit-eye-shift"&&key!="--tree-coverage"&&key!="--spectator-gain"&&key!="--camera-move-chase"&&key!="--camera-move-cockpit"&&key!="--camera-move-car"&&key!="--fov-dolly-curve"&&key!="--tire-debris"&&key!="--dirt-cone"&&key!="--tail-light-beam"&&key!="--brake-glow-inset"&&key!="--tree-rustle"&&key!="--tree-match-lighting"&&key!="--spectator-irregular"&&key!="--tire-track-length"&&key!="--tire-track-history"&&key!="--camera-move-type"&&key!="--fov-preview"&&key!="--dof-focus-car"&&key!="--drone-speed-drop"&&key!="--drone-distance"&&key!="--speed-fov-cockpit"&&key!="--cockpit-blur-clear"&&key!="--test-preset"&&key!="--fog-amount"&&key!="--fog-glow"&&key!="--fog-clear"&&key!="--fog-lights"&&key!="--fog-cull"&&key!="--fog-probe"&&key!="--fog-spatial"&&key!="--brush-volume"&&key!="--fog-evolve"&&key!="--air-motes-amount"&&key!="--snow-glint"&&key!="--cockpit-door-extend"&&key!="--cockpit-extend-rear"&&key!="--cockpit-extend-probe"&&key!="--dump-interior"&&key!="--cockpit-mesh"&&key!="--windshield-crack-overlay"&&key!="--windshield-dirt-fade-cracked"&&key!="--tunnel-track"&&key!="--diag-replay-glass"&&key!="--replay-export")return false;
         if(equal==std::string::npos && i+1>=argc){error="Missing value for "+key;return true;}
         std::string value=equal==std::string::npos?argv[++i]:inlineValue;
         if(key=="--camera-shake-style"){if(value!="classic"&&value!="dynamic")error="--camera-shake-style expects classic or dynamic";else overrides["video.camera_shake_dynamic"]=value=="dynamic"?1:0;}
@@ -265,6 +265,11 @@ struct EnhancementOptions {
             char *end=nullptr;long n=strtol(value.c_str(),&end,10);
             if(value.empty()||*end||n<1||n>20)error="--capture-repeat expects 1..20";else captureRepeat=(int)n;
         }
+        if(key=="--capture-tour"){
+            // Diagnostics: no demo drive; the shown camera visits N points along the stage's route (any stage, no replay needed).
+            char *end=nullptr;long n=strtol(value.c_str(),&end,10);
+            if(value.empty()||*end||n<1||n>200)error="--capture-tour expects 1..200 shots";else captureTour=(int)n;
+        }
         if(key=="--capture-interval"||key=="--capture-count"){
             char *end=nullptr;long n=strtol(value.c_str(),&end,10);bool interval=key=="--capture-interval";
             if(value.empty()||*end||n<1||n>(interval?60:120))error=key+(interval?" expects 1..60 seconds":" expects 1..120 shots");
@@ -435,6 +440,9 @@ inline const char *EnhancementHelp(){return
 "                              replay keep driving (France 2:0, Sweden 3:0, Kenya 5:2); boot movies are skipped\n"
 "  --capture-repeat N          Attract capture only: play the demo N times (1..20) in one launch, back\n"
 "                              through the main menu each time; later runs write capture-rK.csv, demo-rK-tSSS.png\n"
+"  --capture-tour N            Attract capture only: instead of the demo drive, take N pictures (1..200) spread\n"
+"                              evenly along the route of the --capture-stage, from 1.8 m above the road looking\n"
+"                              along it, then quit. Works on every stage. tour-NNN.png + tour.csv in DIR\n"
 "  --prepare-only              Prepare/validate selections, then exit\n"
 "  --help, --help-enhancements  Show this list without starting the game\n"
 "Car alternatives (slot replacement, NOT native-tested):\n"
