@@ -20,6 +20,9 @@ struct TouchPicture {
 
 struct TouchPictureRect {
     int x = 0, y = 0, width = 0, height = 0;
+    // The screen the rectangle is given in; 0 = the picture's own pixels. The
+    // game's screen is coarser than the picture on a dense display.
+    int screenWidth = 0, screenHeight = 0;
     bool Outside(const TouchPicture &picture, float px, float py, int windowW, int windowH) const {
         if (width <= 0 || height <= 0 || picture.width <= 0 || picture.height <= 0 || windowW <= 0 || windowH <= 0)
             return true; // no presented movie yet
@@ -28,6 +31,10 @@ struct TouchPictureRect {
         float offsetX = (windowW - picture.width * sx) * .5f;
         float offsetY = (windowH - picture.height * sy) * .5f;
         float bx = (px * windowW - offsetX) / sx, by = (py * windowH - offsetY) / sy;
+        if (screenWidth > 0 && screenHeight > 0) {
+            bx *= (float)screenWidth / picture.width;
+            by *= (float)screenHeight / picture.height;
+        }
         return bx < x || bx > x + width || by < y || by > y + height;
     }
 };

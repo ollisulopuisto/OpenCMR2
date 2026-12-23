@@ -34,7 +34,13 @@ count in short edges and keeps the small buttons inside the picture. FollowThumb
 Buttons: roles after ROLE_FIRST_SMALL_BUTTON, TouchPadView kinds 6-9, drawn by TouchOverlay_FillButtonBGRA. Race.cpp
 reports the manual gearbox each step (Input_SetTouchGears). Info-iOS.plist had UILaunchScreen_Generation, which is a
 build setting and not a plist key: now UILaunchScreen, or iOS would run the app in a smaller compatibility size.
-Details: docs/mobile/ios-touch-navigation.md. Feel, sizes and fps on the iPad: UNVERIFIED.
+Found by running it in the simulator (iPad Air 5, iOS 26.3): the overlay was gated on s_raceWorld, which the game
+clears before the HUD, so no pad was ever drawn (now s_frameHasRaceWorld); the movie rectangle is in the game's
+virtual screen, not picture pixels, so taps to skip only counted in the top left (screenWidth/Height added).
+Simulator route: SDL_GPU refuses the simulator's GPU; a scratch copy of SDL with hasHardwareSupport = true for iOS runs
+the game well enough for menus and a stage. simctl install hangs until macOS lets CoreSimulator read Documents.
+Seen working there: movies, menus, name entry, driving, both circles, camera, pause/back, manual gears.
+Details: docs/mobile/ios-touch-navigation.md. Feel, sizes and fps on a real iPad: UNVERIFIED.
 
 # Windscreen dirt and cracks on the cockpit's own glass (23 December 2026)
 

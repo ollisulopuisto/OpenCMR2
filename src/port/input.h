@@ -51,7 +51,8 @@ void Input_SetTouchGears(BOOL manual);
 /* The on-screen camera button is held (a replay cycles its cameras with it). */
 BOOL Input_TouchCameraDown(void);
 void Input_SetTouchPicture(int width, int height, BOOL stretch);
-void Input_SetTouchMovieRect(int x, int y, int width, int height);
+/* The movie's rectangle, and the size of the screen it is given in. */
+void Input_SetTouchMovieRect(int x, int y, int width, int height, int screenWidth, int screenHeight);
 
 /* Visible touch pads: a pixel-space view of the shared touch layer's pad
  * geometry for the on-screen overlay (src/render/touch_overlay.cpp).

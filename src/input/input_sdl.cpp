@@ -802,6 +802,8 @@ const Profile *UpdatePlayer(int index)
                             INPUT_KEY_RETURN, INPUT_KEY_ESCAPE};
         for (int i = 0; i < 6; ++i)
             if (s_touchCurrentKey == keys[i]) player.values[INPUT_MENU_LEFT + i] = INPUT_FULL;
+        // Escape is the pause as well: it closes the in-race menu.
+        if (s_touchCurrentKey == INPUT_KEY_ESCAPE) player.values[INPUT_PAUSE] = INPUT_FULL;
     }
     // The kind of input last used decides; before any input, an axis if the
     // player has one.
@@ -1196,9 +1198,9 @@ extern "C" void Input_CancelTouchNavigation(void)
     s_touchReleaseFrame = false;
 }
 
-extern "C" void Input_SetTouchMovieRect(int x, int y, int width, int height)
+extern "C" void Input_SetTouchMovieRect(int x, int y, int width, int height, int screenWidth, int screenHeight)
 {
-    s_touchMovieRect = TouchPictureRect{x, y, width, height};
+    s_touchMovieRect = TouchPictureRect{x, y, width, height, screenWidth, screenHeight};
 }
 
 extern "C" void Input_SetTouchPicture(int width, int height, BOOL stretch)

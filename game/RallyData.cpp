@@ -6066,7 +6066,14 @@ static bool g_tuneOpen = false, g_tuneSnapshotTaken = false;
 // F10 cycles (game/TuningMode.h) 0 = debug info only (the start), 1 = debug info and adjustments, 2 = nothing, 3 = frame rate only. g_tuneOpen means "adjustments shown" (mode 1) and is what
 // captures the adjustment keys. g_tuneEngaged is separate: once F10 was pressed, the tuned look stays live (paused scene too) in every mode, so both
 // overlays can be hidden to judge the effects.
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+static int g_tuneMode = 3;   // no key to change it on a tablet: the frame rate only
+#else
 static int g_tuneMode = 0;
+#endif
 static bool g_tuneEngaged = false;
 static int g_tuneRow = 0, g_tuneSnapshot[kTuningMaxRows], g_camMoveSnapshot[16];   // the camera move row edits one camera type: the snapshot holds every type's raw per-type value (kCamMoveUnset = no override)
 void AttractCapture_ViewSignature(int view, int *type, int *drone);

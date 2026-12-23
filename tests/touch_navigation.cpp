@@ -23,6 +23,13 @@ int main() {
     CHECK(movie.Outside(movieFrame,.1f,.5f,1200,800));
     CHECK(!movie.Outside(movieFrame,.5f,.5f,1200,800));
     CHECK(movie.Outside(movieFrame,.5f,.01f,1200,800));
+    // An iPad Air: the game's 1104x768 screen shown in 2360x1640 pixels. A tap
+    // in the middle of the movie was taken for one outside it.
+    TouchPictureRect dense{40,0,1024,768,1104,768};
+    TouchPicture ipad{2360,1640,false};
+    CHECK(!dense.Outside(ipad,.5f,.5f,1180,820));
+    CHECK(!dense.Outside(ipad,.95f,.95f,1180,820));
+    CHECK(dense.Outside(ipad,.02f,.5f,1180,820));
     CHECK(TouchPictureRect{}.Outside(movieFrame,.5f,.5f,1200,800));
     CHECK(swipe(.3f,.5f)==T::Right);
     CHECK(swipe(.7f,.5f)==T::Left);
