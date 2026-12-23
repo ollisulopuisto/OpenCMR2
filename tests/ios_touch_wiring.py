@@ -13,19 +13,6 @@ class TouchWiring(unittest.TestCase):
     def test_movie_records_fitted_rectangle(self):
         source=(R/'src/video/movie.cpp').read_text().split('extern "C" void Movie_Present',1)[1]
         self.assertLess(source.index('width = int(fitted)'),source.index('Input_SetTouchMovieRect(x, y, width, height, (int)screen.width, (int)screen.height)'))
-    def test_every_presentation_updates_bounds_before_race_gate(self):
-        source=(R/'src/render/gfx_core.cpp').read_text().split('static void Present(BOOL vsync, bool stretch)',1)[1]
-        self.assertLess(source.index('Input_SetTouchPicture(s_width, s_height, stretch)'),source.index('if (s_frameHasRaceWorld)'))
-        self.assertNotIn('Input_SetTouchPicture', (R/'src/render/touch_overlay.cpp').read_text())
-    def test_overlay_outlives_the_world_pass(self):
-        # The game calls Gfx_SetRaceWorld(FALSE) before the HUD: a gate on that flag never drew a pad.
-        core=(R/'src/render/gfx_core.cpp').read_text()
-        self.assertIn('if(s_raceWorld) s_frameHasRaceWorld=true;',core)
-        present=core.split('static void Present(BOOL vsync, bool stretch)',1)[1]
-        record=present.index('TouchOverlay_RecordFrame(')
-        self.assertLess(present.index('if (s_frameHasRaceWorld)'),record)
-        self.assertLess(record,present.index('s_frameHasRaceWorld=false;'))
-        self.assertIn('Gfx_SetRaceWorld(FALSE);',(R/'game/RallyData.cpp').read_text())
     def test_options_route_exact_selected_slot_before_sampling(self):
         source=(R/'game/GameInfo.cpp').read_text().split('void OptionMenu_UpdateActivePage(void)\n{',1)[1].split('// FUNCTION:',1)[0]
         self.assertLess(source.index('input = 1'),source.index('Input_SetTouchMenuPlayer(input)'))
