@@ -134,6 +134,54 @@ class Tests(unittest.TestCase):
                 self.assertEqual(len(frames),4)
         finally:patcher.root=oldroot
 
+    def test_raised_pose_lifts_the_authored_forearm(self):
+        # Synthetic artwork only: a body column with the authored spc_mn9a forearm sticking out sideways.
+        im=Image.new('RGBA',(128,128),(0,0,0,0));d=ImageDraw.Draw(im)
+        d.rectangle((40,15,66,127),fill=(10,30,90,255))
+        d.polygon([tuple(p) for p in patcher.MN9A_ARM['polygon']],fill=(220,180,140,255))
+        for size in (64,128):
+            source=im.resize((size,size),Image.Resampling.NEAREST)
+            raised=patcher.raised_pose(source,'spc_mn9a')
+            self.assertEqual(raised.size,(size*2,size*2))
+            k=size*2/128
+            # Feet and lower body: unchanged.
+            rest=source.resize((size*2,size*2),Image.Resampling.NEAREST)
+            self.assertEqual(raised.crop((0,int(70*k),size*2,size*2)).tobytes(),rest.crop((0,int(70*k),size*2,size*2)).tobytes())
+            a=raised.getchannel('A').load();px=raised.load()
+            skin=lambda x,y:a[x,y]>0 and px[x,y][0]>150
+            # The hand left its rest place and now sits above the elbow pivot.
+            self.assertFalse(any(skin(int(x*k),int(y*k)) for x in range(90,98) for y in range(5,11)))
+            self.assertTrue(any(skin(int(x*k),int(y*k)) for x in range(60,90) for y in range(0,8)))
+        # Forearm points up (leaning 20 degrees outward) whatever its rest direction.
+        self.assertAlmostEqual(patcher.raised_angle([0,0],[[10,0]]),70.0)
+        self.assertAlmostEqual(patcher.raised_angle([0,0],[[-10,0]]),-70.0)
+        self.assertAlmostEqual(patcher.raised_angle([0,0],[[0,10]]),160.0)  # hanging down: bounded
+
+    def test_raised_fill_only_inside_the_body(self):
+        # The vacated arm texels inside the body are filled from neighbours; outside they stay clear.
+        src=Image.new('RGBA',(40,10),(0,0,0,0));ImageDraw.Draw(src).rectangle((0,0,19,9),fill=(50,60,70,255))
+        mask=Image.new('L',src.size);ImageDraw.Draw(mask).rectangle((8,3,30,6),fill=255)
+        base=src.copy();base.putalpha(Image.composite(Image.new('L',src.size),src.getchannel('A'),mask))
+        out=patcher._fill_enclosed(base,mask,src)
+        self.assertEqual(out.getpixel((10,4)),(50,60,70,255))
+        self.assertEqual(out.getpixel((28,4))[3],0)
+
+    def test_raised_frame_only_for_reviewed_atlases(self):
+        oldroot=getattr(patcher,'root',None)
+        try:
+            patcher.root=self.base/'raised';patcher.root.mkdir()
+            source=self.base/'person.dds'
+            im=Image.new('RGBA',(128,128));ImageDraw.Draw(im).rectangle((20,10,100,127),fill=(80,120,140,255));im.save(source)
+            for name in patcher.FOREGROUND_LIMBS.keys()|{'spc_mn9a'}:
+                a={'path':str(source),'archive':'frahit.bfl','texture':name+'.dds'}
+                raised=patcher.spectator_raised(a,Path(name))
+                if name in patcher.RAISED_REVIEWED:
+                    self.assertEqual(raised,str(Path(name)/'raised.tga'))
+                    self.assertEqual(Image.open(patcher.root/raised).size,(256,256))
+                else:self.assertIsNone(raised)
+            self.assertIsNone(patcher.spectator_raised({'path':str(source),'archive':'grehit.bfl','texture':'spe_07.dds'},Path('x')))
+        finally:patcher.root=oldroot
+
     def test_full_output_and_feet(self):
         self.run_patch()
         rows = self.output.joinpath('manifest.tsv').read_text().splitlines()

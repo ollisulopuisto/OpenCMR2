@@ -15,6 +15,13 @@ int main(int argc,char **argv){
     Entry e;if(!ParseEntry("tree-row\tfinhit.bfl\ttresh1ba.dds\trows/a/row.obj\t\t1",e))return 2;assert(ParseEntry("tree\tfrahit.bfl\ttre_md1.dds\ttrees/a/tree.obj\t\t1",e));
     assert(e.source=="tre_md1");assert(!ParseEntry("tree\tfrahit.bfl\ttre.dds\t../x\t\t1",e));
     assert(!ParseEntry("spectator\tfrahit.bfl\ts.dds\tx.tga\tx.tga\t0",e));
+    // Raised-arm cheer frame: optional "|path" after the frames; one at most, safe path, never part of the cycle.
+    if(!ParseEntry("spectator\tfrahit.bfl\ts.dds\tx.tga\tx.tga,y.tga|r.tga\t6",e)||e.frames.size()!=2||e.raised!="r.tga")return 9;
+    if(!ParseEntry("spectator\tfrahit.bfl\ts.dds\tx.tga\tx.tga,y.tga\t6",e)||!e.raised.empty())return 10;
+    if(ParseEntry("spectator\tfrahit.bfl\ts.dds\tx.tga\tx.tga|\t6",e))return 11;
+    if(ParseEntry("spectator\tfrahit.bfl\ts.dds\tx.tga\tx.tga|a.tga|b.tga\t6",e))return 12;
+    if(ParseEntry("spectator\tfrahit.bfl\ts.dds\tx.tga\tx.tga|../r.tga\t6",e))return 13;
+    if(ParseEntry("spectator\tfrahit.bfl\ts.dds\tx.tga\t|r.tga\t6",e))return 14;
     // Placed trees: tree-atlas rows need a valid placement; a tree row may carry one. Not assert() (NDEBUG in CI).
     if(!ParseEntry("tree-atlas\titahit.bfl\ttre_3ab.dds\ttrees/i/t0/tree.obj\t256,256,0,0,128,256,8,4,120,256\t1",e)||!e.placed||e.kind!="tree-atlas"||e.placement.canvas.u1!=.5f)return 3;
     if(ParseEntry("tree-atlas\titahit.bfl\ttre_3ab.dds\ttrees/i/t0/tree.obj\t\t1",e))return 4;

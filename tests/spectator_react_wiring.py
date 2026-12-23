@@ -17,6 +17,13 @@ spec = pack.split('if(asset->entry.kind=="spectator"){', 1)[1].split("return tru
 need("SpectatorReact::Evaluate(" in spec, "spectator draw must evaluate the reaction per card")
 need("reactCars" in spec and "SpectatorReact::Car" in spec, "reaction must read every car slot (split screen)")
 need(spec.count("SpectatorReact::Offset(") >= 2, "both the uniform and the irregular spectator path must apply the reaction")
+need(spec.count(",reach);") >= 2, "both spectator paths must pass the raised-arm reach to the model")
+need("SpectatorReact::HoldRaised(react.cheer,phase)" in spec and "asset->raised" in spec and "reach=0.f" in spec,
+     "a cheering placement must hold the atlas's raised-arm frame and drop the upper-body reach for it")
+need("asset->frames.size()==4)t=asset->frames[2]" in spec, "authored forearm atlases without a raised frame hold their peak pose")
+need('Sys_GetOption("video.spectator_react",0)' in spec.split("SpectatorReact::HoldRaised")[0], "raised frames only behind video.spectator_react")
+need("c.speed*kReactTicksPerSecond" in spec and "kReactTicksPerSecond=25.f" in spec,
+     "car speed (units per 25 Hz tick) must be scaled to the model's units per second, or the cheer gate never opens")
 need("billboard[0]" in spec and "billboard[2]" in spec, "look direction must use the card's own right axis (world matrix first row)")
 need("Sys_GetTicks" not in spec and "rand(" not in spec, "reaction must not read wall-clock time or RNG")
 need("animationTime" in spec, "reaction must run on the stage clock")

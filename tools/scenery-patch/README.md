@@ -328,6 +328,21 @@ python3 tools/scenery-patch/export-tree-inventory.py \
   --stems tre_103,tre_130
 ```
 
+### Raised-arm cheer frames
+
+For `--spectator-react 1` the converter also writes `raised.tga` for five
+authored-forearm atlases (`spc_ma07`, `spe_07`, `spe_10`, `spc_mn1a`,
+`spc_mn9a`, high and low sources). It uses the same authored arm mask and
+pivot, turned to point up (20 degrees outward), and fills vacated body
+texels from their neighbours. The manifest lists the frame after the cycle
+(`f0,...,f3|raised.tga`). It is not part of the idle animation.
+
+Only atlases where a contact sheet review found the arm credible get the
+frame (`RAISED_REVIEWED` in `convert.py`). It was rejected for arms that
+cross the torso (dark holes), held objects, folded arms, and masks that leave
+sleeve remnants. The 12-frame sway atlases have no arm mask and get no
+raised frame.
+
 ### Finland articulated pairs
 
 Six Finland pair atlases (`spc_ma02/05/07/08/11/12`) now have explicit forearm
