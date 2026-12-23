@@ -1,6 +1,7 @@
 // The windscreen dirt picture (game/WindshieldPaint.h): splashes over a film, light where the wipers reach.
 #include "WindshieldPaint.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); std::exit(1); } } while (0)

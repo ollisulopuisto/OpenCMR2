@@ -217,6 +217,13 @@ with normal saved settings after building, without applying the preset.
 building, preparing or launching; it cannot validate incoming remote changes or
 source hashes. See `./rebuild.sh --help`.
 
+On macOS and Windows these are on by default, with or without `--all-mods`: rounded road
+crests (`--road-crest-rounding`), the complete cockpit (`--cockpit-cabin-hull`,
+`--cockpit-full-interior`), 3D hedges and forest strips in every country (`--generic-strips`,
+needs the prepared textures of `--textures uprez`), reacting spectators (`--spectator-react`)
+and particles lit by car lights (`--particle-light`). Pass the option with `0` to turn one
+off. On iPhone/iPad, Android and Linux they stay off by default until tested there.
+
 ## Running
 
 Download the package for your platform from

@@ -65,6 +65,24 @@ inline int FogBeam_ProjectLights(GfxFogLight *fogLights, int maxLights, SceneNod
                 continue;
             LightField_ClipBeamToNearPlane(&anchorView, &endView, &vView);
         }
+        // The fixed-point projection wraps past |x/z| ~ 20: a car far to the side showed its light in the middle of the
+        // view (Italy 4: 784 units away, in the sky). Start such a beam where it first comes near the view, or drop it.
+        {   auto far_ = [](const FixVector &p) { return fmax(fabs((double)p.x), fabs((double)p.y)) > 12.0 * p.z; };
+            if (far_(anchorView)) {
+                const FixVector from = anchorView;
+                bool found = false;
+                for (int step = 1; hasBeam && step <= 32 && !found; step++) {
+                    const double t = step / 32.0;
+                    FixVector p;
+                    p.x = (int)(from.x + ((double)endView.x - from.x) * t);
+                    p.y = (int)(from.y + ((double)endView.y - from.y) * t);
+                    p.z = (int)(from.z + ((double)endView.z - from.z) * t);
+                    if (p.z < 0x10100) break;
+                    if (!far_(p)) { anchorView = p; found = true; }
+                }
+                if (!found) continue;
+            }
+        }
         {   FixVector anchorWorld;
             FixMatrix_TransformPoint(&anchorWorld, &anchorView, &view->world);
             FixMatrix_ProjectWorldPointToView((int *)&vOut, &anchorWorld, view);

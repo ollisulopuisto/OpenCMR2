@@ -2,6 +2,7 @@
 // straight road with a sharp crest and a sharp dip, verges on both sides, split
 // across two meshes. No game data.
 #include "RoadCrest.h"
+#include <cmath>
 #include <cstdio>
 #define CHECK(x) do{if(!(x)){fprintf(stderr,"line %d: %s\n",__LINE__,#x);return 1;}}while(0)
 using u8=std::uint8_t;

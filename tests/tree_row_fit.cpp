@@ -1,5 +1,6 @@
 #include "port/types.h"
 #include "TreeRowFit.h"
+#include <cmath>
 #include <cstdio>
 #include <limits>
 #define CHECK(x) do{if(!(x)){fprintf(stderr,"line %d: %s\n",__LINE__,#x);return 1;}}while(0)

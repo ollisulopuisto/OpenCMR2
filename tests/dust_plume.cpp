@@ -1,5 +1,6 @@
 #include "port/types.h"
 #include "DustPlume.h"
+#include <cmath>
 #include <cstdio>
 int main(){
     Particle p={};p.age=DUST_PLUME_LIFE<<16;p.position={0x2000,0x800,0};
