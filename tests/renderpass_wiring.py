@@ -1,12 +1,15 @@
 from pathlib import Path
+import re
 s=(Path(__file__).resolve().parents[1]/'src/render/gfx_gpu.cpp').read_text()
 p=s[s.index('SDL_GPUGraphicsPipeline *ParticlePipeline()'):s.index('SDL_GPUGraphicsPipeline *ShadowPipeline()')]
 assert 'has_depth_stencil_target = false' in p
 r=s[s.index('bool RenderParticles('):s.index('SDL_GPUSampler *Sampler(')]
 assert 'Gfx_BeginColourOnlyPass(cmd,backColor,SDL_GPU_LOADOP_LOAD)' in r
 assert 'SDL_GPUDepthStencilTargetInfo' not in r
-# Remaining raw calls are actual geometry + shadow, both with validated depth.
-assert s.count('SDL_BeginGPURenderPass(')==2
+# Remaining render-pass begins are actual geometry + shadow, both with validated depth; they go
+# through the one labelled helper (tests/gpu_encoder_labels.py), its single raw call.
+assert s.count('SDL_BeginGPURenderPass(')==1
+assert len(re.findall(r'(?<![\w])BeginRenderPass\(cmd,', s))==2
 b=s[s.index('SDL_GPURenderPass *BeginPass('):s.index('void Execute(')]
 assert 'if (!color.texture || !depth.texture) return nullptr' in b
 sh=s[s.index('if (shadowType != 0 && shadowMap != NULL'):s.index('size_t worldEnd=frame.commands.size();')]

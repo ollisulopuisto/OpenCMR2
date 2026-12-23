@@ -7,13 +7,19 @@ root = pathlib.Path(sys.argv[1])
 path = root / 'src/gpu/metal/SDL_gpu_metal.m'
 s = path.read_text()
 marker = '/* OPENCMR2_METALFX_EXTENSION */'
-if marker in s:
+# Second, independent stage (its own marker, so trees already carrying the MetalFX stage get it too).
+label_marker = '/* OPENCMR2_METAL_LABELS */'
+if marker in s and label_marker in s:
     sys.exit(0)
 if 'VERSION "3.4.18"' not in (root / 'CMakeLists.txt').read_text():
     raise SystemExit('MetalFX extension requires pinned SDL3.4.18')
 
+active = marker not in s  # the stage being applied; replace() skips a stage already present
+
 def replace(old, new):
     global s
+    if not active:
+        return
     if s.count(old) != 1:
         raise SystemExit('SDL backend anchor changed: ' + old[:60])
     s = s.replace(old, new, 1)
@@ -41,4 +47,57 @@ replace('        renderer->sdlGPUDevice = result;', '''        renderer->sdlGPUD
 #ifdef OPENCMR2_METALFX
         SDL_SetPointerProperty(renderer->props, "OpenCMR2.MetalFXSpatialBlit", (void *)OPENCMR2_MetalFXBlit);
 #endif''')
+
+# Stage 2: encoder and command buffer labels (diagnostics only; no command is added or reordered).
+# OpenCMR2.MetalLabel(cmd, what, label): what 0 labels the MTLCommandBuffer; what 1 labels the
+# encoder open on cmd now, or, with none open, the next one cmd creates (SDL_BlitGPUTexture opens
+# its own render encoder, so its name has to be given before the call).
+active = label_marker not in s
+replace('#include <Metal/Metal.h>\n', '#include <Metal/Metal.h>\n' + label_marker + '\n')
+replace('} MetalCommandBuffer;', '''    char opencmr2NextLabel[96];
+} MetalCommandBuffer;
+
+static void OPENCMR2_TakeLabel(MetalCommandBuffer *cmd, id<MTLCommandEncoder> encoder)
+{
+    if (encoder != nil && cmd->opencmr2NextLabel[0] != 0) {
+        encoder.label = @(cmd->opencmr2NextLabel);
+    }
+    cmd->opencmr2NextLabel[0] = 0;
+}
+
+static void OPENCMR2_MetalLabel(SDL_GPUCommandBuffer *commandBuffer, int what, const char *label)
+{
+    @autoreleasepool {
+        MetalCommandBuffer *cmd = (MetalCommandBuffer *)commandBuffer;
+        if (cmd == NULL || label == NULL || cmd->handle == nil) {
+            return;
+        }
+        if (what == 0) {
+            cmd->handle.label = @(label);
+            return;
+        }
+        id<MTLCommandEncoder> open = cmd->renderEncoder != nil ? (id<MTLCommandEncoder>)cmd->renderEncoder
+                                     : cmd->blitEncoder != nil ? (id<MTLCommandEncoder>)cmd->blitEncoder
+                                                               : (id<MTLCommandEncoder>)cmd->computeEncoder;
+        if (open != nil) {
+            open.label = @(label);
+        } else {
+            SDL_strlcpy(cmd->opencmr2NextLabel, label, sizeof(cmd->opencmr2NextLabel));
+        }
+    }
+}''')
+replace('        commandBuffer->handle = [renderer->queue commandBuffer];\n',
+        '        commandBuffer->handle = [renderer->queue commandBuffer];\n        commandBuffer->opencmr2NextLabel[0] = 0;\n')
+replace('        metalCommandBuffer->blitEncoder = [metalCommandBuffer->handle blitCommandEncoder];\n',
+        '        metalCommandBuffer->blitEncoder = [metalCommandBuffer->handle blitCommandEncoder];\n'
+        '        OPENCMR2_TakeLabel(metalCommandBuffer, metalCommandBuffer->blitEncoder);\n')
+replace('        metalCommandBuffer->renderEncoder = [metalCommandBuffer->handle renderCommandEncoderWithDescriptor:passDescriptor];\n',
+        '        metalCommandBuffer->renderEncoder = [metalCommandBuffer->handle renderCommandEncoderWithDescriptor:passDescriptor];\n'
+        '        OPENCMR2_TakeLabel(metalCommandBuffer, metalCommandBuffer->renderEncoder);\n')
+replace('        metalCommandBuffer->computeEncoder = [metalCommandBuffer->handle computeCommandEncoder];\n',
+        '        metalCommandBuffer->computeEncoder = [metalCommandBuffer->handle computeCommandEncoder];\n'
+        '        OPENCMR2_TakeLabel(metalCommandBuffer, metalCommandBuffer->computeEncoder);\n')
+replace('        renderer->sdlGPUDevice = result;\n', '''        renderer->sdlGPUDevice = result;
+        SDL_SetPointerProperty(renderer->props, "OpenCMR2.MetalLabel", (void *)OPENCMR2_MetalLabel);
+''')
 path.write_text(s)

@@ -249,6 +249,10 @@ struct Executor : GfxExecutor {
     bool metalFXLogged = false;
     using MetalFXBlit = bool (*)(SDL_GPUCommandBuffer *, const SDL_GPUBlitInfo *);
     MetalFXBlit metalFXBlit = nullptr;
+    // OpenCMR2.MetalLabel (pinned SDL backend patch): what 0 labels the command buffer, 1 the open
+    // encoder or, with none open, the next one. Labels only; null on other backends.
+    using MetalLabel = void (*)(SDL_GPUCommandBuffer *, int, const char *);
+    MetalLabel metalLabel = nullptr;
     SDL_GPUTexture *backColor = nullptr, *backDepth = nullptr;
     SDL_GPUTexture *backdrop = nullptr;    // the copy of backColor the distance fade reads
     SDL_GPUTexture *motionBlurPrevious = nullptr;  // motion blur history slot 0: a previous blended frame
@@ -272,11 +276,14 @@ struct Executor : GfxExecutor {
     SDL_GPUTransferBuffer *uploadBuffer = nullptr;  // the frame's vertices and indices
     uint32_t uploadCapacity = 0;
     StreamCapacity::Tracker vertexShrink, indexShrink, uploadShrink;
-    // Diagnostics (video.gpu_pass_log, default 0): the render passes of one frame in encoding order per
-    // command buffer, logged after 600, 3000 and 6000 frames, so Metal System Trace's anonymous
-    // "Command Buffer N:Render Command M" encoders can be named. Every pass also gets a debug label.
-    std::vector<std::pair<SDL_GPUCommandBuffer *, std::string>> passTrail;
-    uint64_t passFrames = 0;
+    // Diagnostics (video.gpu_pass_log, default 0): every Metal encoder of one frame (blit = copy
+    // passes, render = render passes and SDL blits) in encoding order per command buffer, logged
+    // at frame 600 and after 600 and 3000 race frames (the frame count alone, uncapped, passed 6000
+    // before the race started), so Metal System Trace's anonymous "Command Buffer N:Render
+    // Command M" encoders can be named. Every encoder and command buffer also gets a Metal label.
+    struct PassTrailEntry { SDL_GPUCommandBuffer *cmd; char kind; std::string name; };  // kind C = command buffer
+    std::vector<PassTrailEntry> passTrail;
+    uint64_t passFrames = 0, passRaceFrames = 0;
     bool passLogged = false;
     SDL_GPUTexture *white2D = nullptr, *whiteCube = nullptr;
     std::unordered_map<uint32_t, SDL_GPUGraphicsPipeline *> pipelines;
@@ -611,6 +618,8 @@ struct Executor : GfxExecutor {
         metalFXBlit = reinterpret_cast<MetalFXBlit>(SDL_GetPointerProperty(
             SDL_GetGPUDeviceProperties(device), "OpenCMR2.MetalFXSpatialBlit", nullptr));
         Sys_Log("options: MetalFX extension=%s (available is not proof of an encoded frame)",metalFXBlit ? "available" : "unavailable");
+        metalLabel = reinterpret_cast<MetalLabel>(SDL_GetPointerProperty(
+            SDL_GetGPUDeviceProperties(device), "OpenCMR2.MetalLabel", nullptr));
         if (metalFXSpatial && metalFXBlit == nullptr)
             Sys_Log("gfx: MetalFX extension unavailable; using ordinary scaling");
         if (!SDL_GPUTextureSupportsFormat(device, depthFormat, SDL_GPU_TEXTURETYPE_2D,
@@ -656,12 +665,12 @@ struct Executor : GfxExecutor {
         whiteCube = CreateTexture(SDL_GPU_TEXTURETYPE_CUBE, SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM, 1, 1, 6, 1,
                                   SDL_GPU_TEXTUREUSAGE_SAMPLER);
         uint32_t white[6] = { 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff };
-        SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(device);
+        SDL_GPUCommandBuffer *cmd = AcquireCommandBuffer("init: white textures");
         SDL_GPUTransferBufferCreateInfo tbi = { SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, sizeof(white), 0 };
         SDL_GPUTransferBuffer *tb = SDL_CreateGPUTransferBuffer(device, &tbi);
         memcpy(SDL_MapGPUTransferBuffer(device, tb, false), white, sizeof(white));
         SDL_UnmapGPUTransferBuffer(device, tb);
-        SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
+        SDL_GPUCopyPass *copy = BeginCopyPass(cmd, "upload white textures");
         for (int layer = 0; layer < 7; layer++) {
             SDL_GPUTextureTransferInfo src = { tb, (Uint32)(layer < 6 ? layer * 4 : 0), 0, 0 };
             SDL_GPUTextureRegion dst = {};
@@ -1102,7 +1111,7 @@ struct Executor : GfxExecutor {
             t->dirty = false;
         }
         SDL_UnmapGPUTransferBuffer(device, tb);
-        SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
+        SDL_GPUCopyPass *copy = BeginCopyPass(cmd, "upload textures");
         for (const Pending &p : pending) {
             SDL_GPUTextureTransferInfo src = { tb, (Uint32)p.offset, 0, 0 };
             SDL_GPUTextureRegion dst = {};
@@ -1138,8 +1147,8 @@ struct Executor : GfxExecutor {
         size_t level = (size_t)t->width * t->height * 4;
         SDL_GPUTransferBufferCreateInfo tbi = { SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, (Uint32)(level * faces), 0 };
         SDL_GPUTransferBuffer *tb = SDL_CreateGPUTransferBuffer(device, &tbi);
-        SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(device);
-        SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
+        SDL_GPUCommandBuffer *cmd = AcquireCommandBuffer("read texture");
+        SDL_GPUCopyPass *copy = BeginCopyPass(cmd, "download texture");
         for (int f = 0; f < faces; f++) {
             SDL_GPUTextureRegion src = {};
             src.texture = g->texture;
@@ -1463,7 +1472,7 @@ struct Executor : GfxExecutor {
         if(!PostProcessPass(cmd,dustCompositePipeline,dustCompositeTarget,composite,3,size,sizeof(size)))return;
         SDL_GPUBlitInfo blit={};blit.source.texture=dustCompositeTarget;blit.source.w=backWidth;blit.source.h=backHeight;
         blit.destination.texture=backColor;blit.destination.w=backWidth;blit.destination.h=backHeight;
-        blit.load_op=SDL_GPU_LOADOP_DONT_CARE;blit.filter=SDL_GPU_FILTER_NEAREST;SDL_BlitGPUTexture(cmd,&blit);
+        blit.load_op=SDL_GPU_LOADOP_DONT_CARE;blit.filter=SDL_GPU_FILTER_NEAREST;Blit(cmd,"dust composite to back buffer",&blit);
         if(!dustVolumeLogged){Sys_Log("options: world dust volume encoded after world depth, before HUD; dry wheel sheets suppressed, max32 terrain-anchored clouds");dustVolumeLogged=true;}
     }
 
@@ -1712,7 +1721,7 @@ struct Executor : GfxExecutor {
             fogProbeArmed = 0;
             return;
         }
-        SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
+        SDL_GPUCopyPass *copy = BeginCopyPass(cmd, "fog probe snapshot");
         if (copy == nullptr) { fogProbeArmed = 0; return; }
         int px = (backWidth - pw) / 2, py = (backHeight - ph) / 2;
         SDL_GPUTextureLocation src = {}, dst = {};
@@ -1749,8 +1758,8 @@ struct Executor : GfxExecutor {
                                                 (Uint32)(2 * colorBytes + depthBytes), 0 };
         SDL_GPUTransferBuffer *tb = SDL_CreateGPUTransferBuffer(device, &tbi);
         if (tb == nullptr) { Sys_Log("fog probe: transfer buffer failed: %s", SDL_GetError()); return; }
-        SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(device);
-        SDL_GPUCopyPass *copy = cmd != nullptr ? SDL_BeginGPUCopyPass(cmd) : nullptr;
+        SDL_GPUCommandBuffer *cmd = AcquireCommandBuffer("fog probe readback");
+        SDL_GPUCopyPass *copy = cmd != nullptr ? BeginCopyPass(cmd, "fog probe download") : nullptr;
         if (copy == nullptr) {
             Sys_Log("fog probe: readback command buffer failed: %s", SDL_GetError());
             if (cmd != nullptr) SDL_CancelGPUCommandBuffer(cmd);
@@ -2048,7 +2057,7 @@ struct Executor : GfxExecutor {
             }
         }
         SDL_UnmapGPUTransferBuffer(device, tb);
-        SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
+        SDL_GPUCopyPass *copy = BeginCopyPass(cmd, "upload particles");
         if (!copy) { SDL_ReleaseGPUTransferBuffer(device,tb); return false; }
         SDL_GPUTransferBufferLocation src = { tb, 0 };
         SDL_GPUBufferRegion dst = { particleVB, 0, vertexBytes };
@@ -2357,6 +2366,7 @@ struct Executor : GfxExecutor {
             { bloomCompositePipeline, "bloom composite" }, { particlePipeline, "particles" }, { shadowPipeline, "shadow" },
             { lensGrimePipeline, "lens grime" }, { speedStreakPipeline, "speed streak" }, { dofPipeline, "depth of field" },
             { godRaysPipeline, "god rays" }, { fogPipeline, "fog" }, { colorGradingPipeline, "color grading" },
+            { temporalPipeline, "temporal AA" }, { cloudPipeline, "clouds" }, { sunGlarePipeline, "sun glare" },
         };
         for (auto &k : known)
             if (k.p != nullptr && k.p == p)
@@ -2364,33 +2374,121 @@ struct Executor : GfxExecutor {
         return "post-process";
     }
 
-    void NotePass(SDL_GPUCommandBuffer *cmd, const std::string &name)
+    void Trail(SDL_GPUCommandBuffer *cmd, char kind, const std::string &name)
     {
-        SDL_InsertGPUDebugLabel(cmd, name.c_str());
         if (!passLogged && Sys_GetOption("video.gpu_pass_log", 0) != 0)
-            passTrail.push_back({ cmd, name });
+            passTrail.push_back({ cmd, kind, name });
     }
 
-    void LogPassTrail()
+    // Names the encoder just begun on cmd (kind R render, B blit/copy).
+    void NotePass(SDL_GPUCommandBuffer *cmd, const std::string &name, char kind = 'R')
+    {
+        SDL_InsertGPUDebugLabel(cmd, name.c_str());
+        if (metalLabel != nullptr)
+            metalLabel(cmd, 1, name.c_str());
+        Trail(cmd, kind, name);
+    }
+
+    // gpu-encoder-helpers: begin
+    // The only places that create SDL_GPU command buffers and encoders (tests/gpu_encoder_labels.py),
+    // so each is named in video.gpu_pass_log and as its Metal label. Each forwards unchanged.
+    SDL_GPUCommandBuffer *AcquireCommandBuffer(const char *name)
+    {
+        SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(device);
+        if (cmd != nullptr) {
+            if (metalLabel != nullptr)
+                metalLabel(cmd, 0, name);
+            Trail(cmd, 'C', name);
+        }
+        return cmd;
+    }
+
+    SDL_GPURenderPass *BeginRenderPass(SDL_GPUCommandBuffer *cmd, const std::string &name,
+                                       const SDL_GPUColorTargetInfo *color, Uint32 colorCount,
+                                       const SDL_GPUDepthStencilTargetInfo *depth)
+    {
+        SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(cmd, color, colorCount, depth);
+        if (pass != nullptr)
+            NotePass(cmd, name);
+        return pass;
+    }
+
+    SDL_GPUCopyPass *BeginCopyPass(SDL_GPUCommandBuffer *cmd, const char *name)
+    {
+        SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
+        if (copy != nullptr)
+            NotePass(cmd, name, 'B');
+        return copy;
+    }
+
+    // SDL_BlitGPUTexture opens and closes its own render encoder, so its label is queued first.
+    void Blit(SDL_GPUCommandBuffer *cmd, const char *name, const SDL_GPUBlitInfo *info)
+    {
+        if (metalLabel != nullptr)
+            metalLabel(cmd, 1, name);
+        Trail(cmd, 'R', std::string(name) + " (SDL blit)");
+        SDL_BlitGPUTexture(cmd, info);
+    }
+
+    // The MetalFX spatial scaler encodes its own encoders (they cannot be labelled; a command
+    // buffer debug group brackets them), then a same-size SDL blit to the swapchain.
+    bool MetalFXPresent(SDL_GPUCommandBuffer *cmd, const SDL_GPUBlitInfo *info)
+    {
+        static const char *finalBlit = "present: MetalFX output to swapchain";
+        if (metalLabel != nullptr)
+            metalLabel(cmd, 1, finalBlit);
+        SDL_PushGPUDebugGroup(cmd, "MetalFX spatial scaler");
+        bool scaled = metalFXBlit(cmd, info);
+        SDL_PopGPUDebugGroup(cmd);
+        if (scaled) {
+            Trail(cmd, 'X', "MetalFX spatial scaler (own encoders, not numbered)");
+            Trail(cmd, 'R', std::string(finalBlit) + " (SDL blit)");
+        }
+        return scaled;
+    }
+    // gpu-encoder-helpers: end
+
+    void LogPassTrail(bool raceFrame)
     {
         if (passLogged || Sys_GetOption("video.gpu_pass_log", 0) == 0) {
             passTrail.clear();
             return;
         }
         ++passFrames;
-        if (passFrames != 600 && passFrames != 3000 && passFrames != 6000) {   // menu, then race frames
+        if (raceFrame)
+            ++passRaceFrames;
+        if (passFrames != 600 && !(raceFrame && (passRaceFrames == 600 || passRaceFrames == 3000))) {   // menu, then race
             passTrail.clear();
             return;
         }
+        // Encoders share one ordinal per command buffer, as Metal System Trace numbers them
+        // (B blit, R render); X is MetalFX's own, unnumbered.
         std::string line;
+        std::unordered_map<SDL_GPUCommandBuffer *, std::pair<int, int>> buffers;   // index, next ordinal
         SDL_GPUCommandBuffer *current = nullptr;
-        int buffer = -1, ordinal = 0;
+        int bufferCount = 0;
         for (auto &e : passTrail) {
-            if (e.first != current) { current = e.first; buffer++; ordinal = 0; line += " | cmd buffer " + std::to_string(buffer) + ":"; }
-            line += " " + std::to_string(ordinal++) + "=" + e.second;
+            if (e.kind == 'C') {
+                buffers[e.cmd] = { bufferCount, 0 };
+                line += " | cmd buffer " + std::to_string(bufferCount++) + " \"" + e.name + "\":";
+                current = e.cmd;
+                continue;
+            }
+            auto it = buffers.find(e.cmd);
+            if (it == buffers.end()) {
+                it = buffers.emplace(e.cmd, std::make_pair(bufferCount++, 0)).first;
+                line += " | cmd buffer " + std::to_string(it->second.first) + ":";
+            } else if (e.cmd != current)
+                line += " | cmd buffer " + std::to_string(it->second.first) + " (cont.):";
+            current = e.cmd;
+            if (e.kind == 'X')
+                line += " X=" + e.name;
+            else
+                line += " " + std::string(1, e.kind) + std::to_string(it->second.second++) + "=" + e.name;
         }
-        Sys_Log("gpu passes (render encoders in order, frame %llu):%s", (unsigned long long)passFrames, line.c_str());
-        passLogged = passFrames >= 6000;
+        Sys_Log("gpu passes (Metal encoders in order, frame %llu, race frame %llu):%s", (unsigned long long)passFrames,
+                (unsigned long long)(raceFrame ? passRaceFrames : 0), line.c_str());
+        passLogged = raceFrame && passRaceFrames >= 3000;
         passTrail.clear();
     }
 
@@ -2449,7 +2547,7 @@ struct Executor : GfxExecutor {
         if (indexBytes)
             memcpy(map + vertexBytes, frame.indices.data(), indexBytes);
         SDL_UnmapGPUTransferBuffer(device, tb);
-        SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
+        SDL_GPUCopyPass *copy = BeginCopyPass(cmd, "upload geometry");
         if (vertexBytes) {
             SDL_GPUTransferBufferLocation src = { tb, 0 };
             SDL_GPUBufferRegion dst = { vertexBuffer, 0, vertexBytes };
@@ -2486,7 +2584,7 @@ struct Executor : GfxExecutor {
             memcpy(SDL_MapGPUTransferBuffer(device, tb, false), b->vertices.data(), bytes);
             SDL_UnmapGPUTransferBuffer(device, tb);
             if (copy == NULL)
-                copy = SDL_BeginGPUCopyPass(cmd);
+                copy = BeginCopyPass(cmd, "upload vertex buffers");
             SDL_GPUTransferBufferLocation src = { tb, 0 };
             SDL_GPUBufferRegion dst = { g->buffer, 0, bytes };
             // Cycling keeps the contents earlier frames still draw from.
@@ -2559,11 +2657,9 @@ struct Executor : GfxExecutor {
             }
             (*cleared)++;
         }
-        SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(cmd, &color, 1, &depth);
-        if (pass != NULL)
-            NotePass(cmd, target == NULL ? std::string("scene back buffer") :
-                          "scene target " + std::to_string(w) + "x" + std::to_string(h));
-        return pass;
+        return BeginRenderPass(cmd, (target == NULL ? std::string("scene back buffer") :
+                                     "scene target " + std::to_string(w) + "x" + std::to_string(h)) +
+                                    " from command " + std::to_string(first), &color, 1, &depth);
     }
 
     void Execute(GfxFrame &frame, std::vector<GfxTexture *> &textures, GfxReadback &readback, bool present,
@@ -2571,7 +2667,7 @@ struct Executor : GfxExecutor {
     {
         if (device == NULL)
             return;
-        SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(device);
+        SDL_GPUCommandBuffer *cmd = AcquireCommandBuffer(present ? "frame" : "frame (not presented)");
         if (cmd == NULL) {
             Sys_Log("gfx: %s", SDL_GetError());
             return;
@@ -2623,9 +2719,8 @@ struct Executor : GfxExecutor {
             depth.clear_depth = 1.0f;
             depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
             depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-                SDL_GPURenderPass *spass = SDL_BeginGPURenderPass(cmd, &color, 1, &depth);
+                SDL_GPURenderPass *spass = BeginRenderPass(cmd, "shadow map", &color, 1, &depth);
                 if (spass != NULL) {
-                    NotePass(cmd, "shadow map");
                     SDL_BindGPUGraphicsPipeline(spass, ShadowPipeline());
                     SDL_GPUViewport svp = { 0.0f, 0.0f, (float)shadowSize, (float)shadowSize, 0.0f, 1.0f };
                     SDL_Rect sscissor = { 0, 0, shadowSize, shadowSize };
@@ -2713,7 +2808,7 @@ struct Executor : GfxExecutor {
                     SDL_EndGPURenderPass(pass);
                     pass = NULL;
                 }
-                SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
+                SDL_GPUCopyPass *copy = BeginCopyPass(cmd, "backdrop copy");
                 SDL_GPUTextureLocation src = {}, dst = {};
                 src.texture = backColor;
                 dst.texture = backdrop;
@@ -2912,7 +3007,7 @@ struct Executor : GfxExecutor {
                     taaIndex = prev;
                     temporalTracker.Commit(tf);
                     temporalOK = true;
-                    if (SDL_GPUCopyPass *dcopy = SDL_BeginGPUCopyPass(cmd)) {
+                    if (SDL_GPUCopyPass *dcopy = BeginCopyPass(cmd, "temporal AA depth history copy")) {
                         SDL_GPUTextureLocation dsrc = {}, ddst = {};
                         dsrc.texture = backDepth; ddst.texture = taaPrevDepth;
                         SDL_CopyGPUTextureToTexture(dcopy, &dsrc, &ddst, backWidth, backHeight, 1, false);
@@ -3079,7 +3174,7 @@ struct Executor : GfxExecutor {
             };
             if (!motionBlurHistory.seeded) {
                 // First frame after any reset: seed the read slot once, no blend of uninitialized pixels.
-                SDL_GPUCopyPass *copy=SDL_BeginGPUCopyPass(cmd);
+                SDL_GPUCopyPass *copy=BeginCopyPass(cmd,"motion blur history seed");
                 if(copy){SDL_GPUTextureLocation src={},dst={};src.texture=presentSource;dst.texture=historyRead;
                     SDL_CopyGPUTextureToTexture(copy,&src,&dst,backWidth,backHeight,1,false);SDL_EndGPUCopyPass(copy);MotionBlurHistory_Seed(motionBlurHistory);}
             } else if (historyWrite != presentSource && motionBlurTemp != NULL) {
@@ -3405,7 +3500,7 @@ struct Executor : GfxExecutor {
             if(presentSource!=backColor){
                 SDL_GPUBlitInfo blit={};blit.source.texture=presentSource;blit.source.w=backWidth;blit.source.h=backHeight;
                 blit.destination.texture=backColor;blit.destination.w=backWidth;blit.destination.h=backHeight;
-                blit.load_op=SDL_GPU_LOADOP_DONT_CARE;blit.filter=SDL_GPU_FILTER_NEAREST;SDL_BlitGPUTexture(cmd,&blit);
+                blit.load_op=SDL_GPU_LOADOP_DONT_CARE;blit.filter=SDL_GPU_FILTER_NEAREST;Blit(cmd,"post result to back buffer",&blit);
             }
             presentSource=backColor;
             bound=PassBindings();vertexUniformState=nullptr;fragmentUniformsSet=false;
@@ -3425,7 +3520,7 @@ struct Executor : GfxExecutor {
                 SDL_GPUTransferBufferCreateInfo tbi = { SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, reading->capacity, 0 };
                 reading->buffer = SDL_CreateGPUTransferBuffer(device, &tbi);
             }
-            SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
+            SDL_GPUCopyPass *copy = BeginCopyPass(cmd, "readback download");
             SDL_GPUTextureRegion src = {};
             src.texture = backColor;
             src.x = x;
@@ -3479,9 +3574,9 @@ struct Executor : GfxExecutor {
             bool scaled = false;
             if (metalFXSpatial && metalFXBlit != nullptr && !stretch &&
                 filmGrain == 0 && chromaticAberration == 0)
-                scaled = metalFXBlit(cmd, &blit);
+                scaled = MetalFXPresent(cmd, &blit);
             if (!scaled)
-                SDL_BlitGPUTexture(cmd, &blit);
+                Blit(cmd, "present to swapchain", &blit);
             if(metalFXSpatial)metalFXStatus=scaled?1:0;
             if (metalFXSpatial && !metalFXLogged) {
                 Sys_Log("gfx: MetalFX spatial %s (%dx%d -> %dx%d); no FPS claim",
@@ -3506,7 +3601,7 @@ struct Executor : GfxExecutor {
             reading->serial = ++readbackSerial;
             submitted = reading->fence != nullptr;
         } else submitted = SDL_SubmitGPUCommandBuffer(cmd);
-        LogPassTrail();
+        LogPassTrail(worldEffects && raceWorld);
         if (fogProbeCaptured) {
             fogProbeCaptured = 0;
             fogProbeArmed = 0;
@@ -3578,8 +3673,8 @@ struct Executor : GfxExecutor {
         uint32_t bytes = (uint32_t)backWidth * backHeight * 4;
         SDL_GPUTransferBufferCreateInfo tbi = { SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, bytes, 0 };
         SDL_GPUTransferBuffer *tb = SDL_CreateGPUTransferBuffer(device, &tbi);
-        SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(device);
-        SDL_GPUCopyPass *copy = SDL_BeginGPUCopyPass(cmd);
+        SDL_GPUCommandBuffer *cmd = AcquireCommandBuffer("frame hash");
+        SDL_GPUCopyPass *copy = BeginCopyPass(cmd, "download back buffer");
         SDL_GPUTextureRegion src = {};
         src.texture = backColor;
         src.w = backWidth;

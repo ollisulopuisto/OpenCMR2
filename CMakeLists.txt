@@ -133,6 +133,9 @@ if(NOT TARGET SDL3::SDL3)
             execute_process(COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_SOURCE_DIR}/cmake/metalfx/patch_sdl.py ${sdl3_SOURCE_DIR}
                 COMMAND_ERROR_IS_FATAL ANY)
+            # Re-run configure (and so the idempotent patch) when the patch itself changes.
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+                ${CMAKE_SOURCE_DIR}/cmake/metalfx/patch_sdl.py ${CMAKE_SOURCE_DIR}/cmake/metalfx/SDL_metalfx.m.inc)
             add_subdirectory(${sdl3_SOURCE_DIR} ${sdl3_BINARY_DIR} EXCLUDE_FROM_ALL)
         endif()
         # SDK symbols exist only on macOS13+. Weak-link to preserve ordinary

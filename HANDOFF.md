@@ -1,3 +1,30 @@
+# GPU encoder names in video.gpu_pass_log and Metal labels (23 December 2026)
+
+Goal: name every encoder Metal System Trace shows (~22 per France race frame: B0, R1-R8 small,
+R9 1.5-1.9 ms, B10, R11 main scene, dust R13-R15, post, MetalFX) to find the heavy R9 and the
+1-in-500 France spike after an upload-only blit command buffer. All SDL_GPU command buffers and
+encoders in src/render/gfx_gpu.cpp now go through one helper block (`// gpu-encoder-helpers`):
+AcquireCommandBuffer(name), BeginRenderPass, BeginCopyPass, Blit (SDL_BlitGPUTexture opens its own
+render encoder) and MetalFXPresent. tests/gpu_encoder_labels.py (red first) fails on any raw
+SDL_BeginGPU*Pass/SDL_BlitGPUTexture/SDL_AcquireGPUCommandBuffer/metalFXBlit outside the block or
+outside gfx_gpu.cpp. cmake/metalfx/patch_sdl.py gains a second, independently marked stage
+(`OPENCMR2_METAL_LABELS`, applied to already-MetalFX-patched trees too; CMAKE_CONFIGURE_DEPENDS on
+the patch): `OpenCMR2.MetalLabel(cmd, what, label)` sets MTLCommandBuffer.label (what 0) or the open
+encoder's label, else queues it for the next encoder (render/blit/compute creation all consume it).
+MetalFX's own encoders cannot be labelled; a command-buffer debug group "MetalFX spatial scaler"
+brackets them and the log prints them as unnumbered `X=`. Scene passes are named with their first
+command index ("scene back buffer from command 3"). Pipeline names gained temporal AA, clouds,
+sun glare (were "post-process"). Log format: `gpu passes (Metal encoders in order, frame F, race
+frame N): | cmd buffer 0 "frame": B0=upload geometry R1=shadow map ...`.
+
+VERIFIED: ctest 245/245; patch applied to pristine 3.4.18 and to a MetalFX-only tree gives the same
+file, and is idempotent. One native France attract run (2:0, vsync 0): the log printed at frames
+600/3000/6000, all three the SAME 5-encoder non-race frame (B0 upload geometry, R1 shadow map, R2/R3
+scene back buffer, R4 present blit) - uncapped, 6000 frames passed before the race. That is why the
+old log showed only 4 passes. Fixed after that run: logs at frame 600 and race frames 600 and 3000.
+UNVERIFIED natively: the race-frame log (the ~22 names), the labels in xctrace/Metal System Trace.
+Next: run with video.gpu_pass_log=1 on France, map R9 by name; record xctrace and check labels.
+
 # Round roads: interior road rows (23 December 2026)
 
 Follow-up to the shoulder/verge entry below (branch stacked on it). Edges
