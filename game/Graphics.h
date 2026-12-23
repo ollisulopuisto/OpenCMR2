@@ -989,13 +989,19 @@ struct Unk0x006e0bb0 {
     DWORD maxTextureHeight;  // 0xb8
 };
 
+// OpenCMR2: the original has 100 shared vertex buffers and drew any mesh that no longer fitted from
+// buffer 0 (holes and stray ground). The first 100 are created up front as before; the rest only when a
+// stage needs them (rounded roads and crests add vertices).
+#define SHARED_VERTEX_BUFFERS_ORIGINAL 100
+#define SHARED_VERTEX_BUFFERS 1000
+
 // PORT: the Direct3D objects are gone; vertex buffers are the renderer's.
 struct D3DTextureManager {
     void *pDD;                                   // 0x0  PORT: unused (IDirect3D7)
     void *pD3D;                                  // 0x4  PORT: unused (IDirect3DDevice7)
     BYTE deviceGUID[16];                         // 0x8  PORT: unused
-    GfxVertexBuffer* pVertexBuffers[100];          // 0x18
-    int vertexBufferFill[100];                     // 0x1a8 vertices used in each buffer
+    GfxVertexBuffer* pVertexBuffers[SHARED_VERTEX_BUFFERS];   // 0x18 (100 in the original)
+    int vertexBufferFill[SHARED_VERTEX_BUFFERS];              // 0x1a8 vertices used in each buffer
     GfxVertexBuffer* pVertexBuffer1;               // 0x338
     GfxVertexBuffer* pVertexBuffer2;               // 0x33c
     GfxVertexBuffer* pVertexBuffer3;               // 0x340

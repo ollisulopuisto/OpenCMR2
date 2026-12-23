@@ -4,6 +4,7 @@ All notable changes to OpenCMR2 are documented here.
 
 ## [Unreleased]
 
+- Fixed holes and stray ground on 19 stages with `--road-crest-rounding 1`: the shared vertex buffers now grow when a stage needs more than the original 100.
 - Stage tour capture: `--capture-tour N` with `--attract-capture DIR --capture-stage C:S` saves N pictures spread along the route of any stage, from just above the road, and quits. No replay needed; diagnostics only, off by default. See docs/ATTRACT-CAPTURE.md.
 - Complete cockpit interior: `--cockpit-full-interior 1` (`video.cockpit_full_interior`, default 0) adds the passenger door, windscreen pillar and roof edge that every cockpit model lacks, and continues doors, roof and floor rearward, from the interior's own parts. Every car. See docs/cockpit-cabin-hull.md.
 - Cockpit cabin hull: `--cockpit-cabin-hull 1` (`video.cockpit_cabin_hull`, default 0) fills the cockpit model's open roof, pillar, rear door and floor edges, seen when the speed FOV widens or the eye moves back, with the car's own body seen from inside. Dark tinted, windows stay open, every car. Native look unverified. See docs/cockpit-cabin-hull.md.

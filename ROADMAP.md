@@ -51,8 +51,9 @@ Next, in order:
    wider coverage is checked on Sweden 3:0 and Kenya 5:2 only. Free row
    ends are closed with foliage and every body stands on the ground behind
    its card (game/StripSite.h; also `--strip-hedge` and `--brush-volume`).
-   The FPS cost after that change is not measured yet; the flag stays
-   out of `--all-mods` until it is, on a quiet machine.
+   FPS on a quiet M2 (Sweden 3:0, two runs each): 97 without strips, 94
+   with them, the same before and after that change; no difference on
+   Kenya 5:2.
 4. **Tree look fixes.** With `--tree-coverage all`, dense crowns are now
    silhouette volumes, not smoothed shells
    (tools/scenery-patch/README.md, "Silhouette volume trees"). A front card

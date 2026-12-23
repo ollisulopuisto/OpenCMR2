@@ -1,3 +1,14 @@
+# Shared vertex buffers grow past the original 100 (23 December 2026)
+
+Found with --capture-tour on Finland 1 with --road-crest-rounding 1: holes in the road and stray ground.
+Stage meshes live in shared buffers of 2000 vertices. The original has 100 and, when they are full, silently
+draws the mesh from buffer 0. Now up to 1000 exist, the ones past 100 created on demand (Mesh_UploadVertices)
+and logged ("vertex buffers: stage needs more than the original 100"). Headless survey of 84 rally stages at
+the owner's detail settings: original roads and --roads round never need more; crest rounding does on 19
+(FIN01/02/04-09, AUS03/04/07, ITA02/05/07/09/10, UK06/09/10), at most 130. At the default detail nothing
+overflows, so a survey must use high detail. Native: Finland 1 tour, 12 pictures, clean. The other 18 stages
+were not looked at. Arcade and challenge stages were not surveyed.
+
 # Stage tour capture: pictures of any stage (23 December 2026)
 
 `--attract-capture DIR --capture-stage C:S --capture-tour N` saves N stills along the route of any stage and quits

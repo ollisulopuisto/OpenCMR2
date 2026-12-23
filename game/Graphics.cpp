@@ -295,7 +295,7 @@ void CGraphics::ReleaseCachedTextureSurfaces(void)
 
 // FUNCTION: CMR2 0x004b1de0
 void CGraphics::ReleaseVertexBuffers(void) {
-    int index = 99;
+    int index = SHARED_VERTEX_BUFFERS - 1;
 
     if (m_pTextureManager->pVertexBuffer3 != NULL) {
         Gfx_DestroyVertexBuffer(m_pTextureManager->pVertexBuffer3);
@@ -1577,7 +1577,7 @@ void CGraphics::AllocateSharedVertexBuffers(void)
 {
     int i;
 
-    for (i = 0; i < 100; i++) {
+    for (i = 0; i < SHARED_VERTEX_BUFFERS_ORIGINAL; i++) {
         m_pTextureManager->pVertexBuffers[i] = Gfx_CreateVertexBuffer(2000);
         m_pTextureManager->vertexBufferFill[i] = 0;
         m_unk0x006dd890 += 0x17700;

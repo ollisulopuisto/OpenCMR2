@@ -364,11 +364,11 @@ static ParallelWork::Pool &treePool(){
     static ParallelWork::Pool pool((unsigned)std::max(0,Sys_GetOption("video.tree_threads",0)));return pool;
 }
 // The vertices a stage mesh is drawn from: its slot of the shared vertex buffers (D3DTextureManager::pVertexBuffers,
-// 100), or nullptr (no buffers, range outside). Stage objects with the same card share pVertexData but each has its
+// SHARED_VERTEX_BUFFERS), or nullptr (no buffers, range outside). Stage objects with the same card share pVertexData but each has its
 // own slot, which Scene_RelightSector writes with that object's colour, so pVertexData holds the colour of whichever
 // object was relit last (native Sweden 3:0: a9b2af there, c1c4bc and acb4b1 in two slots). Read colours here.
 static const GfxVertex *DrawnVertices(GfxVertexBuffer *const *vertexBuffers,const Mesh *mesh,int count){
-    if(!vertexBuffers||!mesh||mesh->vertexBufferIndex<0||mesh->vertexBufferIndex>=100||mesh->vertexOffset<0||count<1)return nullptr;
+    if(!vertexBuffers||!mesh||mesh->vertexBufferIndex<0||mesh->vertexBufferIndex>=SHARED_VERTEX_BUFFERS||mesh->vertexOffset<0||count<1)return nullptr;
     return Gfx_PeekVertexBuffer(vertexBuffers[mesh->vertexBufferIndex],(DWORD)mesh->vertexOffset,(DWORD)count);
 }
 // The asset a stage texture routes to: exact original DDS bytes (source identities), or, in legacy packs without
@@ -433,7 +433,7 @@ static bool Stacked(const CardGroup &a,const CardGroup &b,float height){
     float overlap=std::min(ahi[0],bhi[0])-std::max(alo[0],blo[0]);
     return overlap>.5f*std::min(ahi[0]-alo[0],bhi[0]-blo[0]);                               // side by side: no
 }
-// vertexBuffers: the stage meshes' shared vertex buffers (D3DTextureManager::pVertexBuffers, 100), or nullptr.
+// vertexBuffers: the stage meshes' shared vertex buffers (D3DTextureManager::pVertexBuffers), or nullptr.
 static bool DrawReplacement(StageObject *object,const float *billboard,unsigned textureCount,Texture **textureBuffer,GfxVertexBuffer *const *vertexBuffers){
     if(!object||!object->pMesh||!billboard||Sys_GetOption("video.scenery_overrides",1)==0)return false;
     Mesh *mesh=object->pMesh;
