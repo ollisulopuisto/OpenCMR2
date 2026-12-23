@@ -9,6 +9,7 @@
 #include "port/sys.h"
 #include "capture_executor.h"
 #include <cstdio>
+#include <initializer_list>
 
 extern void Race_ApplySpeedEffectParams();
 extern void View_SetPlayerProjection(unsigned int player);

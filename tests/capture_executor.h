@@ -16,6 +16,7 @@ struct Capture : GfxExecutor {
     std::vector<CapturedDraw> draws;
     float streak = -1, focus = -1, vapor = -1;   // last values fed, -1 for none since Forget
     int suppressed = -1;
+    int bloom = -1, bloomAmount = -1, fog = -1, fogAmount = -1, blur = -1, rays = -1;   // -1: never set
     int cleared = 0;                              // Gfx_ClearSpeedEffects calls
 
     static Capture *Install()
@@ -31,6 +32,10 @@ struct Capture : GfxExecutor {
     void SetFullscreen(bool) override {}
     void DestroyTexture(GfxTexture *) override {}
     void ReadTexture(GfxTexture *) override {}
+    void SetBloom(BOOL on, int amount) override { bloom = on; bloomAmount = amount; }
+    void SetPostFog(BOOL on, int amount, int) override { fog = on; fogAmount = amount; }
+    void SetDepthOfField(BOOL on, int, int, int) override { blur = on; }
+    void SetGodRays(BOOL on, int) override { rays = on; }
     void SetSpeedStreak(float v) override { streak = v; }
     void SetSpeedFocus(float v) override { focus = v; }
     void SetVaporTrail(float v) override { vapor = v; }
