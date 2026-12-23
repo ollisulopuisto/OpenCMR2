@@ -145,6 +145,20 @@ CHECK(run({"t","--camera-move-chase","-60"})&&e2.empty()&&t.overrides["video.cam
  char* fv[9];for(int j=0;j<9;j++)fv[j]=fogArgs[j].data();
  SDL_SetEnvironmentVariable(SDL_GetEnvironment(),"SDL_VIDEODRIVER","dummy",true);CHECK(Platform_Init(9,fv));CHECK(Sys_GetOption("video.fog_amount",65)==20);Platform_Shutdown();
  CHECK(read(user/"opencmr2.ini")==ini+"fog_amount=37\n");write(user/"opencmr2.ini",ini);
+ // Option cache: repeated lookups are served from the cache, and every way an option changes
+ // (temporary override, saved menu change, a fresh launch with another INI) is visible at once.
+ {SDL_SetEnvironmentVariable(SDL_GetEnvironment(),"SDL_VIDEODRIVER","dummy",true);CHECK(Platform_Init(5,av));
+  unsigned long long h0=0,m0=0,h1=0,m1=0;Sys_GetOptionCacheStats(&h0,&m0);
+  for(int k=0;k<100;k++)CHECK(Sys_GetOption("video.fog_amount",65)==20);
+  Sys_GetOptionCacheStats(&h1,&m1);CHECK(h1-h0>=99&&m1-m0<=1);
+  CHECK(Sys_GetOption("video.fog_amount",11)==20);                       // a different fallback, same stored value
+  Sys_SetOptionTemporary("video.fog_amount",44);CHECK(Sys_GetOption("video.fog_amount",65)==44);
+  CHECK(Sys_SetOption("video.fog_amount",55));CHECK(Sys_GetOption("video.fog_amount",65)==55);
+  char key[32];snprintf(key,sizeof key,"video.%s","fog_amount");CHECK(Sys_GetOption(key,65)==55);
+  snprintf(key,sizeof key,"video.%s","fog_glow");CHECK(Sys_GetOption(key,65)==Sys_GetOption("video.fog_glow",65)); // reused buffer, new name
+  Platform_Shutdown();write(user/"opencmr2.ini",ini+"[video]\nfog_amount=12\n");
+  SDL_SetEnvironmentVariable(SDL_GetEnvironment(),"SDL_VIDEODRIVER","dummy",true);CHECK(Platform_Init(5,av));
+  CHECK(Sys_GetOption("video.fog_amount",65)==12);Platform_Shutdown();write(user/"opencmr2.ini",ini);}
  // Same startup reader the actual GPU constructor uses, not a log-only check.
  std::string aa[]={"test","--data",game.string(),"--user-dir",user.string(),"--effect=spatial_aa=on","--effect","metalfx_spatial=on"};
  char* aaArgs[8];for(int j=0;j<8;j++)aaArgs[j]=aa[j].data();
