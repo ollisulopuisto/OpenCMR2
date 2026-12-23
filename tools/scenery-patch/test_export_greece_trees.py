@@ -31,17 +31,26 @@ def make_archives(tmp, tamper=False):
             members.append((r['member'], body))
         members.append(('tre_132.dds', dds(64, 128)))
         members.append(('tre_110.tga', struct.pack('<12xHH', 64, 128)))
-        members.append(('unrelated.dds', b'private'))
+        members.append(('unrelated.dds', b'UNRELATED-MEMBER-BYTES'))
         (tmp / name).write_bytes(bfl(members))
         built[name] = members
     (m.HERE / 'uprez-textures.json').write_text(json.dumps(index), encoding='utf-8')
     return built
 
 class ExportGreeceTreesTests(unittest.TestCase):
+    # The archives are synthetic, so the index gets their hashes: in a copy, never in the
+    # repository's file, which other tests read at the same time.
     def setUp(self):
-        self._orig = (m.HERE / 'uprez-textures.json').read_bytes()
+        self._here, self._tmp = m.HERE, tempfile.TemporaryDirectory()
+        index = (m.HERE / 'uprez-textures.json').read_bytes()
+        m.HERE = Path(self._tmp.name)
+        (m.HERE / 'uprez-textures.json').write_bytes(index)
+        # What the exporter must pick up: the index's tre* members, and two per archive it does not list.
+        listed = [r for r in json.loads(index)['sources'] if r['archive'] in m.ARCHIVES and r['member'].startswith('tre')]
+        self.expected = len(listed) + 2 * len(m.ARCHIVES)
     def tearDown(self):
-        (m.HERE / 'uprez-textures.json').write_bytes(self._orig)
+        m.HERE = self._here
+        self._tmp.cleanup()
 
     def test_export_verified_pair_read_only(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -50,14 +59,15 @@ class ExportGreeceTreesTests(unittest.TestCase):
             before = {p.name: p.read_bytes() for p in data.iterdir()}
             out = root / 'greece.zip'
             report = m.export(data, out)
-            self.assertEqual(len(report['hits']), 10)  # tre_132/tre_110 + tre_s1_a/b/c per archive
+            self.assertGreater(self.expected, 2 * len(m.ARCHIVES))
+            self.assertEqual(len(report['hits']), self.expected)
             dims = {h['member']: h['dimensions'] for h in report['hits']}
             self.assertEqual(dims['tre_132.dds'], [64, 128])
             self.assertEqual(dims['tre_110.tga'], [64, 128])
             self.assertEqual(dims['tre_s1_a.dds'], None)  # synthetic identity body has no DDS header
             with zipfile.ZipFile(out) as z:
-                self.assertNotIn(b'private', b''.join(z.read(n) for n in z.namelist()))
-                self.assertEqual(len(z.namelist()), 11)  # 10 assets + manifest
+                self.assertNotIn(b'UNRELATED-MEMBER-BYTES', b''.join(z.read(n) for n in z.namelist()))
+                self.assertEqual(len(z.namelist()), self.expected + 1)  # and the manifest
             self.assertEqual(before, {p.name: p.read_bytes() for p in data.iterdir()})
             with self.assertRaises(ValueError): m.export(data, out)
             with self.assertRaises(ValueError): m.export(data, data / 'bad.zip')

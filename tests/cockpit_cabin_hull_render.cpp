@@ -40,8 +40,8 @@ bool Gfx_GpuIsAvailable(void) { return false; }
 extern "C" unsigned int Sys_GetTicks() { return 0; }
 extern "C" double Sys_GetTicksPrecise(void) { return 0; }
 extern "C" void Sys_GetDesktopSize(int *w, int *h) { *w = 96; *h = 64; }
+#include "touch_input_stub.cpp"   // shared: a new input function is added in one place
 void TouchOverlay_RecordFrame(int, int, bool) {}
-void Input_SetTouchPicture(int, int, BOOL) {}
 
 Graphics *g_pGraphics;
 double CGraphics::m_oneOver65536 = 1.0 / 65536.0;

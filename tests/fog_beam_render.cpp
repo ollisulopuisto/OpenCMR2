@@ -22,6 +22,7 @@ static int fogLightStrength=100;
 extern "C" int Sys_GetOption(const char *key, int fallback) { return !strcmp(key,"video.fog_lights") ? fogLightStrength : fallback; }
 SDL_Window *Platform_GetWindow() { return testWindow; }
 int Platform_GetSettingInt(const char *, int fallback) { return fallback; }
+#include "touch_input_stub.cpp"   // shared: a new input function is added in one place
 void TouchOverlay_RecordFrame(int, int, bool) {}
 // The harness compiles FixedMatrixCore.cpp without SceneNode.cpp, so the
 // 16.16 sqrt table is filled here with the formula Scene_InitFixedMathTables
@@ -42,7 +43,6 @@ extern "C" unsigned int Sys_GetTicks() { return 0; }
 extern "C" double Sys_GetTicksPrecise(void) { return 0; }
 extern "C" void Sys_GetDesktopSize(int *w, int *h) { *w = 96; *h = 64; }
 // input_sdl.cpp is not linked into this harness; the present path calls it.
-extern "C" void Input_SetTouchPicture(int width, int height, BOOL stretch) { (void)width; (void)height; (void)stretch; }
 
 // Globals the production path reads.
 FogLightSource g_fogLightSources[LIGHT_FIELD_MAX];

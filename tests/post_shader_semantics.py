@@ -106,7 +106,10 @@ left = (slice(24, 40), slice(2, 14))
 assert np.array_equal(t1[centre], stripes[centre]), 'centre must stay sharp'
 assert contrast(t1, left) < 0.8 * base, 'periphery must be blurred by tunnel vision alone'
 radial = [contrast(t1, (slice(26, 38), slice(x, x + 6))) for x in range(W // 2, 0, -8)]
-print('tunnel contrast centre->edge:', [round(r, 1) for r in radial]); assert all(p >= q - 1e-6 for p, q in zip(radial, radial[1:])), ('tunnel blur must not shrink toward the edge', radial)
+print('tunnel contrast centre->edge:', [round(r, 1) for r in radial]); gone = 0.25 * base
+# Falls toward the edge, and once the stripes are blurred away they stay so. Below that the contrast of a 3 px pattern only
+# ripples with the radius (4 to 16 of 127 between 4 and 8 px), so it says nothing about the blur growing further.
+assert all(q <= p + 1e-6 or max(p, q) < gone for p, q in zip(radial, radial[1:])) and radial[-1] < gone, ('tunnel blur must not shrink toward the edge', radial)
 # 6) Tunnel closes with speed: higher tunnel means equal or lower contrast at a fixed peripheral pixel.
 cs = [contrast(dof_run(flat, focus_pos(z_focus), 0.3, 0, tunnel=t, aspect=W / H, tunnel_px=8), (slice(26, 38), slice(10, 22))) for t in (0.25, 0.5, 0.75, 1.0)]
 assert all(p >= q - 1e-6 for p, q in zip(cs, cs[1:])), cs
