@@ -29,9 +29,9 @@ inline void WindshieldPaint_Build(WindshieldPaint *p)
     unsigned rng = 0x51ed269bu;
     auto rnd = [&rng]() { rng = rng * 1664525u + 1013904223u; return (float)((rng >> 8) & 0xffff) / 65535.0f; };
     for (auto &g : p->grain) g = (unsigned char)(rnd() * 255.0f);
-    for (int i = 0; i < 4200; i++) {
+    for (int i = 0; i < 11000; i++) {
         const float cx = rnd() * W, cy = rnd() * H, small = rnd();
-        const float r = 0.7f + 4.3f * small * small * small * small;   // mostly specks, a few real splashes
+        const float r = 0.55f + 2.1f * small * small * small * small;   // mostly specks, a few real splashes
         const float stretch = 1.0f + 0.9f * rnd();                    // the airflow drags them up the glass
         const float level = 0.04f + 0.92f * rnd();
         for (int y = (int)(cy - r * stretch) - 1; y <= (int)(cy + r * stretch) + 1; y++)
@@ -39,7 +39,7 @@ inline void WindshieldPaint_Build(WindshieldPaint *p)
                 if (x < 0 || y < 0 || x >= W || y >= H) continue;
                 const float dx = (x + 0.5f - cx) / r, dy = (y + 0.5f - cy) / (r * stretch), d2 = dx * dx + dy * dy;
                 if (d2 >= 1.0f) continue;
-                const int at = (int)((level + 0.12f * d2) * 255.0f);  // the rim fills in last
+                const int at = (int)((level + 0.30f * d2) * 255.0f);  // the rim fills in last
                 unsigned char &s = p->splash[y * W + x];
                 if (at < s) s = (unsigned char)at;
             }
@@ -68,6 +68,22 @@ inline void WindshieldPaint_Sweep(std::vector<unsigned char> &swept, float aspec
             unsigned char &cell = swept[y * W + x];
             if (s > cell) cell = (unsigned char)s;
         }
+}
+
+// Softens the straight start and end edges of the fans (a blade does not stop on a razor line).
+inline void WindshieldPaint_Soften(std::vector<unsigned char> &swept)
+{
+    const int W = WINDSHIELD_PAINT_W, H = WINDSHIELD_PAINT_H;
+    if (swept.empty()) return;
+    for (int pass = 0; pass < 2; pass++) {
+        const std::vector<unsigned char> from = swept;
+        for (int y = 2; y < H - 2; y++)
+            for (int x = 2; x < W - 2; x++) {
+                int sum = 0;
+                for (int k = -2; k <= 2; k++) sum += pass ? from[(y + k) * W + x] : from[y * W + x + k];
+                swept[y * W + x] = (unsigned char)(sum / 5);
+            }
+    }
 }
 
 // The ridge beside the fans: how close the nearest swept texel is (255 = touching), outside them only.
@@ -109,10 +125,10 @@ inline void WindshieldPaint_Draw(const WindshieldPaint &p, const WindshieldMap &
             const int i = y * W + x;
             if (fans) level *= 1.0f - 0.85f * swept[i] / 255.0f + 0.5f * ridge[i] / 255.0f;
             if (level > 255.0f) level = 255.0f;
-            float splash = p.splash[i] == 255 ? 0.0f : (level - p.splash[i]) / 14.0f;
+            float splash = p.splash[i] == 255 ? 0.0f : (level - p.splash[i]) / 60.0f;
             splash = splash < 0 ? 0 : splash > 1 ? 1 : splash;
-            const float film = level / 255.0f * (0.30f + 0.12f * p.grain[i] / 255.0f);
-            const float alpha = 1.0f - (1.0f - film) * (1.0f - 0.86f * splash);
+            const float film = level / 255.0f * (0.44f + 0.14f * p.grain[i] / 255.0f);
+            const float alpha = 1.0f - (1.0f - film) * (1.0f - 0.62f * splash);
             unsigned char *o = row + x * 4;
             o[0] = 0x48; o[1] = 0x62; o[2] = 0x7a;
             o[3] = (unsigned char)(alpha * alphaScale);

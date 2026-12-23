@@ -306,6 +306,7 @@ static void Windshield_TraceWipers(int slot, WsFineView &v)
         }
         node->current = saved;
     }
+    WindshieldPaint_Soften(v.swept);
     v.ridge = WindshieldPaint_Ridge(v.swept);
     size_t covered = 0;
     for (unsigned char s : v.swept) covered += s >= 128;
