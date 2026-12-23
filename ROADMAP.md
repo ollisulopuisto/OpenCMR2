@@ -93,6 +93,11 @@ Keep spectators 2D as specified below.
 - Longitudinal rows inside one road texture (centre and rut lines) bend
   with the outline too; tile seams across the road and verge stay put, and
   only longitudinal edges wobble.
+- The visible road is never wider than the real (collision) road: outside
+  corners are cut inward, inside curves and the wobble only eat into the
+  road (at most 0.5 m and 8% of the road width per side, plus up to 5 cm of
+  wobble at the default variation). Zero overshoot on all 188 models.
+  Checked natively on France only.
 - Next: crests keep their original vertical facets, and corners at a
   mesh's open edge cannot move.
 
