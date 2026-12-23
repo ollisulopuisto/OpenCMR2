@@ -471,6 +471,15 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
     auto fitted=asset->fitted.find(mesh);
     if(fitted==asset->fitted.end()){
         std::string card((const char*)v,sizeof(MeshVertexF)*(size_t)std::max(0,mesh->field_0x10));
+        // Lit fits sample specular and normals through these triangles. Equal vertex bytes
+        // alone do not imply equal interpolation (a quad can use either diagonal).
+        if(asset->shade){
+            card.insert(0,reinterpret_cast<const char*>(&mesh->field_0x10),sizeof(mesh->field_0x10));
+            for(int i=0;i<mesh->triangleCount;i++){
+                const auto &indices=mesh->pTriangles[i].vertexIndex;
+                card.append(reinterpret_cast<const char*>(indices),sizeof(indices));
+            }
+        }
         auto shared=asset->fittedByCard.find(card);
         if(shared!=asset->fittedByCard.end())fitted=asset->fitted.emplace(mesh,shared->second).first;
         else{
