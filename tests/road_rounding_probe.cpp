@@ -2,10 +2,13 @@
 // (game/RoadRounding.h) over owned original render models that the caller
 // extracted, checks the result and optionally writes the rounded model for a
 // preview. No proprietary bytes in this file; never commit its inputs/outputs.
-//   road_rounding_probe [--out DIR] STAGE=FILE.c3d ...
+//   road_rounding_probe [--out DIR] [--variation 0..100] [--outline-only] [--no-merge] [--no-interior] STAGE=FILE.c3d ...
 // Checks per model: layout re-parses, plan area is conserved exactly (no flip
 // or overlap: sum of |area| unchanged), no new open edges (no cracks), every
-// added vertex lies on an original triangle's plane, outline turn reduced.
+// added vertex lies on an original triangle's plane, outline turn reduced,
+// and the new surface never sinks more than 5 cm below (or rises more than
+// 5 cm above) the original one (sampled at every output triangle's centroid
+// and edge midpoints). Also reports slivers (min plan angle < 3 degrees).
 #include "RoadRounding.h"
 #include <cstdio>
 #include <cstdlib>
@@ -46,13 +49,17 @@ static std::pair<double,double> Turn(const Model&m,const std::vector<char>&road)
   double d=std::acos(std::max(-1.0,std::min(1.0,(ax*bx+az*bz)/l)))*57.29577951308232;if(d>90)continue;if(d>1){sum+=d;n++;}worst=std::max(worst,d);}
  return {worst,n?sum/n:0};}
 int main(int argc,char**argv){
- std::string outDir;int failures=0;
+ std::string outDir;int failures=0;RoadRounding::Options opt;
  for(int i=1;i<argc;i++){
   if(!strcmp(argv[i],"--out")&&i+1<argc){outDir=argv[++i];continue;}
+  if(!strcmp(argv[i],"--variation")&&i+1<argc){opt.variation=atoi(argv[++i]);continue;}
+  if(!strcmp(argv[i],"--outline-only")){opt.corridorRings=0;continue;}
+  if(!strcmp(argv[i],"--no-merge")){opt.mergePairs=false;continue;}
+  if(!strcmp(argv[i],"--no-interior")){opt.interiorRows=false;continue;}
   std::string arg=argv[i];auto eq=arg.find('=');if(eq==std::string::npos){fprintf(stderr,"expected STAGE=FILE\n");return 2;}
   std::string stage=arg.substr(0,eq),file=arg.substr(eq+1);
   std::ifstream f(file,std::ios::binary);std::vector<u8> in((std::istreambuf_iterator<char>(f)),{}),out;
-  RoadRounding::Stats st;bool applied=RoadRounding::Apply(in.data(),in.size(),stage.c_str(),out,&st);
+  RoadRounding::Stats st;bool applied=RoadRounding::Apply(in.data(),in.size(),stage.c_str(),out,&st,opt);
   const char*base=strrchr(file.c_str(),'/');base=base?base+1:file.c_str();
   if(!applied){printf("%-28s %-7s unchanged (no road pattern/outline or unsupported layout)\n",base,stage.c_str());continue;}
   std::vector<uint32_t> counts;Model a=Load(in,nullptr,&counts),b=Load(out,&counts,nullptr);
@@ -74,12 +81,29 @@ int main(int argc,char**argv){
     if(u<-1e-4||w<-1e-4||s<-1e-4)continue;best=std::min(best,std::fabs(u*A[1]+w*B[1]+s*C[1]-p[1]));}
    if(best>worstY){worstY=best;wv=p;}checked++;}
   if(worstY>0.01)why+=" height";
+  // Surface: original height under samples of every changed triangle.
+  auto origY=[&](double x,double z,double near,double&res){double best=1e30;bool any=false;
+   for(int t:grid[{(long)std::floor(x/8),(long)std::floor(z/8)}]){auto&A=a.pos[a.tri[t][0]];auto&B=a.pos[a.tri[t][1]];auto&C=a.pos[a.tri[t][2]];
+    double d=(B[0]-A[0])*(C[2]-A[2])-(B[2]-A[2])*(C[0]-A[0]);if(std::fabs(d)<1e-9)continue;
+    double u=((B[0]-x)*(C[2]-z)-(B[2]-z)*(C[0]-x))/d,w=((x-A[0])*(C[2]-z)-(z-A[2])*(C[0]-x))/d,s3=1-u-w;
+    if(u<-1e-6||w<-1e-6||s3<-1e-6)continue;double y=u*A[1]+w*B[1]+s3*C[1];if(!any||std::fabs(y-near)<std::fabs(best-near)){best=y;any=true;}}
+   res=best;return any;};
+  double sink=0,lift=0;int slivA=0,slivB=0;
+  auto minAng=[](const Model&m,size_t t){double r=180;for(int c=0;c<3;c++){auto&p=m.pos[m.tri[t][c]];auto&q=m.pos[m.tri[t][(c+1)%3]];auto&o=m.pos[m.tri[t][(c+2)%3]];
+   double ax=q[0]-p[0],az=q[2]-p[2],bx=o[0]-p[0],bz=o[2]-p[2],l=std::hypot(ax,az)*std::hypot(bx,bz);if(l<1e-12)return 0.0;r=std::min(r,std::acos(std::max(-1.0,std::min(1.0,(ax*bx+az*bz)/l)))*57.29577951308232);}return r;};
+  for(size_t t=0;t<a.tri.size();t++)slivA+=minAng(a,t)<3;
+  for(size_t t=0;t<b.tri.size();t++){slivB+=minAng(b,t)<3;bool changed=b.added[b.tri[t][0]]||b.added[b.tri[t][1]]||b.added[b.tri[t][2]];if(!changed)continue;
+   auto&P=b.pos[b.tri[t][0]];auto&Q=b.pos[b.tri[t][1]];auto&R=b.pos[b.tri[t][2]];
+   const double W[4][3]={{.5,.5,0},{0,.5,.5},{.5,0,.5},{1/3.,1/3.,1/3.}};
+   for(auto&w:W){double x=P[0]*w[0]+Q[0]*w[1]+R[0]*w[2],y=P[1]*w[0]+Q[1]*w[1]+R[1]*w[2],z=P[2]*w[0]+Q[2]*w[1]+R[2]*w[2],o;
+    if(!origY(x,z,y,o))continue;sink=std::max(sink,o-y);if(y-o>lift){lift=y-o;if(getenv("PROBE_DEBUG"))printf("    lift %.3f at (%.2f,%.2f,%.2f) tri (%.2f,%.2f,%.2f)(%.2f,%.2f,%.2f)(%.2f,%.2f,%.2f)\n",lift,x,y,z,P[0],P[1],P[2],Q[0],Q[1],Q[2],R[0],R[1],R[2]);}}}
+  if(sink>0.05||lift>0.05)why+=" surface"; // the header allows 4.5 cm
   if(getenv("PROBE_DEBUG"))printf("    signed %.4f->%.4f abs %.4f->%.4f worstV (%.2f,%.2f,%.2f)\n",sa,sb,aa,ab,wv[0],wv[1],wv[2]);
   std::vector<std::string> names=RoadRounding::TextureNames(in.data(),in.size());std::regex rx(RoadRounding::RoadPattern(stage.c_str()),std::regex::icase);
   auto roadOf=[&](const Model&m){std::vector<char> r(m.tri.size());for(size_t t=0;t<m.tri.size();t++)r[t]=m.tex[t]>=0&&size_t(m.tex[t])<names.size()&&std::regex_search(names[m.tex[t]],rx);return r;};
   auto ta=Turn(a,roadOf(a)),tb=Turn(b,roadOf(b));
-  printf("%-28s %-7s %s road=%d outline=%d rounded=%d straight=%d skipped=%d +v=%d tris %d->%d maxOffset=%.2fm turn max %.1f->%.1f mean %.1f->%.1f heightErr=%.4f\n",
-   base,stage.c_str(),why.empty()?"OK  ":"FAIL",st.roadTriangles,st.outlineEdges,st.roundedEdges,st.straightEdges,st.skippedEdges,st.addedVertices,st.trianglesBefore,st.trianglesAfter,st.maxOffset,ta.first,tb.first,ta.second,tb.second,worstY);
+  printf("%-28s %-7s %s road=%d outline=%d rounded=%d straight=%d skipped=%d +v=%d tris %d->%d maxOffset=%.2fm turn max %.1f->%.1f mean %.1f->%.1f heightErr=%.4f corridor=%d/%d interior=%d/%d wobble=%d merged=%d sink=%.3f lift=%.3f slivers %d->%d\n",
+   base,stage.c_str(),why.empty()?"OK  ":"FAIL",st.roadTriangles,st.outlineEdges,st.roundedEdges,st.straightEdges,st.skippedEdges,st.addedVertices,st.trianglesBefore,st.trianglesAfter,st.maxOffset,ta.first,tb.first,ta.second,tb.second,worstY,st.corridorRounded,st.corridorEdges,st.interiorRounded,st.interiorEdges,st.wobbleEdges,st.mergedPairs,sink,lift,slivA,slivB);
   if(!why.empty()){printf("    failed:%s\n",why.c_str());failures++;}
   if(!outDir.empty()){std::ofstream o(outDir+"/"+base,std::ios::binary);o.write((const char*)out.data(),out.size());}
  }

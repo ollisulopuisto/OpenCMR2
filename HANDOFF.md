@@ -1,3 +1,87 @@
+# Round roads: interior road rows (23 December 2026)
+
+Follow-up to the shoulder/verge entry below (branch stacked on it). Edges
+between two road triangles of the same texture (kind 3) now bend when they
+are longitudinal: within 35 degrees of the nearest road outline edge (40 m
+search, 20 m grid) and continuing smoothly (< 25 degrees) into another such
+edge at both ends, length >= 3 m. Diagonals and cross edges never qualify,
+so the road texture only bends along its rows. The same "longitudinal" test
+now gates the wobble: tile seams across the verge or the road (Finland's
+checkerboard verges) no longer wobble, which frees budget. Budget tier order:
+far wobble, far curves, near wobble, interior rows, verge curves, outline.
+`Options::interiorRows` (default on); Stats::interiorEdges/interiorRounded;
+probe prints interior=, --no-interior. tests/road_rounding.cpp was red
+(no Stats::interiorEdges/Options::interiorRows); new two-lane bend: centre
+row gains points off the old straight rows, cover exact, on ground, none
+with interiorRows off. Offline 188/188 OK at variation 0 and 60. Hi totals
+at 60: outline 93338/93536, corridor 170081/233816 (some far verge edges
+give way to rows within the 2.5x budget), interior 18975 rows rounded of
+202016 same-texture road edges (most are diagonals and cross edges and stay),
+mean outline turn 10.4 -> 3.0, worst surface deviation 0.045 m, triangles
+x2.49. Stages whose roads are one triangle column per texture (fin01, ken02)
+have no interior rows; Greece and the UK do. UNVERIFIED native look.
+# Round roads: shoulder/verge edges, natural variation, polygon cuts (23 December 2026)
+
+Owner (Finland replay, chase view): "corners still appear kinda sharp ... make
+em appear more natural, not the same smooth shape every time". The kink in
+the shot was the dirt shoulder against the grass, which #440 never touched.
+game/RoadRounding.h now rounds every texture boundary of the road corridor:
+road/ground (outline, kind 0), boundaries between two non-road textures up to
+`Options::corridorRings` (3) triangle rings from the road (shoulder, verge,
+grass edges; kind 1) and between two road textures (kind 2, curve only).
+Chains follow one kind; at a branch the smallest turn under 60 degrees
+continues. Variation (`video.road_round_variation`, `--road-round-variation`,
+default 60, read by CurvedRoad_Begin): per-corner tension 1 +- 0.45v (hash of
+stage id and vertex position), wobble of 0.08 m (outline) / 0.3 m (corridor)
+times v from 2D value noise (14 m wavelength) windowed by sin(pi s), and apex
+wear (shoulder/grass bulge on the inside of bends cut by up to 0.9v, never
+reversed so the corner stays round). Same stage id = same shape (hi/lo too).
+Points may now sit on any flat triangle around the edge's ends; each face with
+split edges is cut as a polygon by a max-min-angle DP over valid diagonals,
+and two same-record faces in one mesh may be cut together as a strip.
+Every cut is checked: simple polygon, all triangles keep the plan
+orientation, no overlap with any triangle around it, and the surface within
+4.5 cm of the original triangles (centroid and edge midpoints). A failing
+face shrinks its edges' offsets by 0.7 per round, then straightens them.
+Same-side folded edge pairs (same winding, same side) are now skipped; #440's
+check missed them. Budgets: < 2000 vertices per mesh (each distinct end pair
+counted), triangles <= min(65000, 2.5x + 4000), trimmed far wobble first,
+then far curves, near wobble, verge curves, the outline last.
+Tests: tests/road_rounding.cpp was red (no Options::variation /
+Stats::corridorEdges). New: shoulder strips on a 90 degree bend, both
+boundaries rounded with and without variation, exact cover (abs area), no
+cracks or flips, on the ground; variation deterministic, case-insensitive,
+different per stage and from plain; corridorRings 0 = outline only; strips
+fatter than single-face cuts. tests/enhancements.cpp pins the CLI option.
+tests/road_rounding_probe gains --variation/--outline-only/--no-merge and a
+surface check (fails past 5 cm) and sliver count. Offline over all 188 local
+hi/lo models at variation 0, 60 and 100: 188/188 OK each. Hi models totals at
+60: outline 93318/93536 rounded, corridor 191305/233816, mean outline turn
+10.4 -> 3.0 degrees, worst surface deviation 0.045 m, slivers (<3 deg)
+17532 -> 50155, triangles x2.48 (max 48824). The #440 code under the same
+probe: worst sink 0.52 m and lift 3.27 m on steep banks, slivers 75530.
+Load cost mean 0.28 s, max 0.55 s (gre01) per stage on the M2. ctest
+232/232 on macOS arm64. Previews (scratch only): Finland hairpin and a
+Kenya bend, outline and verges visibly round on both sides.
+UNVERIFIED: native Metal look, frame time with ~2.5x stage triangles near
+the road, z-fighting with decals. Interior rows of one road texture stay
+straight; mesh-boundary edges cannot move.
+# Round roads: UK pattern (23 December 2026)
+
+`--roads round` skipped the whole UK: the stage ids are `uk01`..`uk11` and
+`uki-ch` (cha08), and RoadPattern keyed on three letters with no "uk" entry.
+The earlier "164/166" count never included uk01-uk11 because the scratch
+extractor only matched three-letter stage stems. RoadPattern now compares a
+key of any length; new key "uk": tarmac T_/TL_/TLJ_/TJ_/T32T/T_M/G2T_/tc_/tsr_
+(collision surface 0), gravel G_ (15) and mud road M_<digit>/M_so (20).
+Verges Gr_G/Gr_M/tw_ (21), mud-grass fields M_Gr (19), grass Gr_ (21-24) and
+lakes Lk_ never match. Surface ids come from pairing render and HPC triangles
+over every UK hi/lo file; widths from area/perimeter (tarmac 8-16 m, gravel
+11 m, mud 10-13 m, 2-6 km long per stage). tests/road_rounding.cpp was red
+(line 135, no pattern for uk01) before the entry. Offline probe over all 188
+local hi/lo render models (166 + 22 UK): 188 OK, no cracks, flips or off-plane
+points; UK mean outline turn 7.7-14.4 -> 2.4-4.2 degrees. UNVERIFIED: native
+look on a UK stage.
 # UBSan trap build: three undefined-behaviour fixes (23 December 2026)
 
 A clang -fsanitize=undefined -fsanitize-trap=undefined build (what zig cc's
