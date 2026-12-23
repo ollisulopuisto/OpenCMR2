@@ -46,7 +46,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y python3-venv clang lld ninja-build glslang-tools spirv-cross \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev \
-            libwayland-dev wayland-protocols libegl1-mesa-dev libasound2-dev libpulse-dev libudev-dev libdbus-1-dev
+            libwayland-dev wayland-protocols libegl1-mesa-dev libasound2-dev libpulse-dev libudev-dev libdbus-1-dev \
+            mesa-vulkan-drivers libvulkan1
       - uses: actions/checkout@v4
       # Ubuntu 24.04 has no SDL3 package: the build fetches it.
       - run: python3 -m venv .ci-python
@@ -57,6 +58,8 @@ jobs:
       - run: cmake --preset linux -DOPENCMR2_VENDORED_SDL=ON -DOPENCMR2_SHADER_PIXEL_TESTS=ON
       - run: cmake --build --preset linux
       - run: ctest --timeout 120 --preset linux
+        env:
+          OPENCMR2_REQUIRE_GPU_TESTS: 1   # Mesa's software Vulkan is installed above: not finding it is a failure
 
   macos:
     timeout-minutes: 60

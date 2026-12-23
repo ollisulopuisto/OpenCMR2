@@ -1,31 +1,17 @@
 #!/usr/bin/env python3
-"""Pin the windshield dirt to the glass: a depth-tested pane in the 3D pass, never a screen-space layer."""
+"""Where in the frame the windscreen panes are drawn. The panes themselves (on the glass, behind the dash, writing no
+depth, nothing without a glass mesh) are run by cockpit_draw.cpp."""
 from pathlib import Path
-r=Path(__file__).resolve().parents[1]
-g=(r/'game/Game.cpp').read_text(); d=(r/'game/RallyData.cpp').read_text()
-w=(r/'game/WindshieldDirt.cpp').read_text(); gl=(r/'game/WindshieldGlass.cpp').read_text()
-a=g.index('int Game_DrawSceneViewport(SceneNode *pRoot');g=g[a:]
-# The old full-screen 2D overlay is gone everywhere.
-for name,t in (('Game.cpp',g),('RallyData.cpp',d),('WindshieldDirt.cpp',w)):
-    assert 'Windshield_DrawOverlay' not in t, name
-# The crack/dirt panes are drawn inside the 3D pass, before world effects end and the HUD.
+r = Path(__file__).resolve().parents[1]
+g = (r / 'game/Game.cpp').read_text(encoding='utf-8')
+g = g[g.index('int Game_DrawSceneViewport(SceneNode *pRoot'):]
+# Inside the 3D pass, before world effects end and the HUD, and only in the view from the driver's seat.
 assert g.index('Windshield_DrawCrackPane(bit)') < g.index('Gfx_EndWorldEffects();') < g.index('ScreenLine2D_Draw(3);')
 assert 'if (paneType == 3)' in g
-# The dirt pane is part of the cockpit pane draw and registered to the glass mesh.
-cp=w[w.index('void Windshield_DrawCrackPane(int view)'):]
-assert 'Windshield_DrawDirtPane(mview)' in cp
-pane=gl[gl.index('int WindshieldGlass_DrawDirtPane('):]
-pane=pane[:pane.index('\n}\n')]
-assert 'WindshieldGlass_GetFrontFrame' in pane and 'WgCollectDirtTriangles' in pane
-assert 'Gfx_SetDepthTest(TRUE)' in pane and 'Gfx_SetDepthWrite(FALSE)' in pane
-assert 'WsGlassFrame_UV' in pane
-assert 'sx' not in pane and 'resX' not in pane   # no screen-space coordinates
-# Without a glass mesh nothing is drawn (no screen-layer fallback).
-assert 'return 0;   // no glass mesh to register to' in pane
 # The ridge is built on first cockpit dirt render. Keep the radius search
 # separable so each output texel does not probe a square of input texels.
-paint = (r / 'game/WindshieldPaint.h').read_text()
+paint = (r / 'game/WindshieldPaint.h').read_text(encoding='utf-8')
 ridge = paint.split('WindshieldPaint_Ridge(', 1)[1].split('WindshieldPaint_Draw(', 1)[0]
 assert 'rowDistance2' in ridge and 'for (int i = -R; i <= R; i++)' not in ridge, (
     'windshield dirt ridge still probes a 15-by-15 neighbourhood per texel')
-print('PASS windshield dirt is a glass-registered, depth-tested pane in the 3D pass')
+print('ok windscreen panes are drawn in the 3D pass')

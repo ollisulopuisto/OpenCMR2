@@ -726,10 +726,7 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
         int radius=Sys_GetOption("video.tree_wind_radius",150);
         if(radius>0){
             float dx=object->position.x/65536.f-batchEye[0],dy=object->position.y/65536.f-batchEye[1],dz=object->position.z/65536.f-batchEye[2];
-            float d=std::sqrt(dx*dx+dy*dy+dz*dz);
-            float full=radius*0.6f;
-            if(d>=radius)windScale=0.f;
-            else if(d>full)windScale=(radius-d)/(radius-full);
+            windScale=SceneryMotion::WindScale(std::sqrt(dx*dx+dy*dy+dz*dz),radius);
         }
     }
     const bool windOn=Sys_GetOption("video.tree_wind",0)!=0&&windScale>0.005f;

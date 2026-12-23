@@ -248,6 +248,8 @@ struct GfxExecutor {
 
 GfxExecutor *Gfx_CreateGpuExecutor(void);
 GfxExecutor *Gfx_CreateNullExecutor(void);
+// Tests: from here on the recorded frames go to this executor (Gfx_Shutdown deletes it). The game never calls it.
+void Gfx_UseExecutor(GfxExecutor *executor);
 // Whether SDL_GPU has a hardware device on this system (gfx_gpu.cpp).
 bool Gfx_GpuIsAvailable(void);
 #ifdef OPENCMR2_RENDERER_GL

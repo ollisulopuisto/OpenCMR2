@@ -272,7 +272,8 @@ GLuint ApplyEffects()
     if (streakOn) {
         // SpeedStreakUniforms: settings + zeroed trail/depth fields + tunnelFocus at [256..259]
         // (same eased focus as the DoF pass, v pre-flipped for GL's bottom-up gl_FragCoord).
-        float u[264] = {speedStreakSmooth, backHeight ? (float)backWidth / (float)backHeight : 1.0f, speedStreakClock, speedStreakSmooth};
+        float u[264] = {speedStreakSmooth, backHeight ? (float)backWidth / (float)backHeight : 1.0f, speedStreakClock,
+            Sys_GetOption("video.speed_lines", 1) != 0 ? speedStreakSmooth : 0.0f};   // radial lines have their own toggle, as in gfx_gpu.cpp
         u[256] = tunnelFocusU; u[257] = 1.0f - tunnelFocusV; u[258] = 1.0f; u[259] = 0.0f;   // [260..263] carProtect stays zeroed: off on the GL backend
         run(10, 0, u, sizeof(u));
     }

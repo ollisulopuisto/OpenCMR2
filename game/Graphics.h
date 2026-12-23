@@ -1109,6 +1109,7 @@ class CGraphics {
     friend struct SceneryPackTestAccess; // Preserve private static linkage in the isolated renderer test.
     friend void France1Textures_Clear();
     friend struct France1TexturesTestAccess;
+    friend struct GraphicsTestAccess;
     friend bool SceneryPack_Draw(StageObject *, const float *);
     friend bool SceneryPack_DrawFixedPart(Mesh *, struct MeshPart *);
     friend void SceneryPack_DrawBehindPart(Mesh *, struct MeshPart *);

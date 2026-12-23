@@ -4,6 +4,7 @@ All notable changes to OpenCMR2 are documented here.
 
 ## [Unreleased]
 
+- OpenGL renderer: the radial speed lines follow their own setting (`video.speed_lines`, "Radial speed lines" in F10, default off). They were drawn at speed whatever it said. The default renderer (Metal, Vulkan, Direct3D 12) was right already.
 - **Look change** with `--generic-strips` (default on macOS and Windows): rows of trees and hedges no longer end in a straight vertical edge against the sky. Ragged foliage from the row's own texture closes free ends and the posts where a row bends out of sight. Drawing only.
 - **Look change on macOS and Windows:** rounded road corners (`--roads round`; `--roads original` turns it off), rounded road crests, the complete cockpit, 3D hedges and strips in every country (with prepared textures), reacting spectators and particles lit by car lights are on by default. Each option with `0` turns one off. Other platforms are unchanged.
 - Fog: a car far to the side of the view no longer throws its headlight glow into the middle of the picture (its position overflowed).

@@ -17,7 +17,8 @@ static SDL_Window *testWindow;
 static int glareSetting=0;
 static int snowGlintSetting=-1;
 static int particleLightSetting=-1;
-extern "C" int Sys_GetOption(const char*k,int fallback){return !strcmp(k,"video.sun_glare")?glareSetting:!strcmp(k,"video.snow_glint")&&snowGlintSetting>=0?snowGlintSetting:!strcmp(k,"video.particle_light")&&particleLightSetting>=0?particleLightSetting:fallback;}
+static int speedLinesSetting=-1;
+extern "C" int Sys_GetOption(const char*k,int fallback){return !strcmp(k,"video.sun_glare")?glareSetting:!strcmp(k,"video.snow_glint")&&snowGlintSetting>=0?snowGlintSetting:!strcmp(k,"video.particle_light")&&particleLightSetting>=0?particleLightSetting:!strcmp(k,"video.speed_lines")&&speedLinesSetting>=0?speedLinesSetting:fallback;}
 extern "C" void Gfx_SetEffectStatus(unsigned,unsigned,int,int){}
 extern "C" void Gfx_SetDofStatus(GfxDofStatus){}
 extern "C" void Gfx_SetFogDepthStatus(GfxFogDepthStatus){}
@@ -388,6 +389,25 @@ int main(int argc, char **argv)
             require(sdiff(sOnL,sOffL,0.25f,0.5f)+30<sdiff(sOnR,sOffR,0.25f,0.5f),"streak quiet disc follows the focus left");
             require(sdiff(sOnU,sOffU,0.5f,0.85f)+20<sdiff(sOnD,sOffD,0.5f,0.85f),"fed v-down 0.35 puts the streak disc in the UPPER half (GL v pre-flip orientation)");
             require(sdiff(sOnD,sOffD,0.5f,0.15f)+20<sdiff(sOnU,sOffU,0.5f,0.15f),"fed v-down 0.65 puts the streak disc in the lower half");
+            {   // Radial speed lines (video.speed_lines) have their own switch. The streak blurs towards
+                // the centre, so on one flat colour it changes nothing: whatever changes here is a line.
+                auto checker=tscene;
+                for(size_t i=0;i<tscene.size();i+=4){tscene[i]=60;tscene[i+1]=80;tscene[i+2]=100;}
+                auto changed=[&](const std::vector<unsigned char>&f,float lo,float hi){   // pixels off the flat colour, radius in screen heights
+                    int n=0;
+                    for(int y=0;y<th;y++)for(int x=0;x<tw;x++){
+                        float dx=(x+.5f-tw*.5f)/th,dy=(y+.5f-th*.5f)/th,r=std::sqrt(dx*dx+dy*dy);
+                        if(r>=lo&&r<hi&&memcmp(&f[((size_t)y*tw+x)*4],&tscene[((size_t)y*tw+x)*4],4))n++;}
+                    return n;};
+                speedLinesSetting=1;auto linesOn=streakFrame(.5f,.5f,true);
+                speedLinesSetting=0;e.encodedEffects=0;auto linesOff=streakFrame(.5f,.5f,true);
+                bool encoded=(e.encodedEffects&256)!=0;speedLinesSetting=-1;
+                require(changed(linesOn,.5f,9)>100,"speed_lines 1 draws radial lines at full streak");
+                require(changed(linesOn,0,.3f)==0,"radial lines keep the middle of the picture clear");
+                require(encoded,"speed_lines 0 leaves the streak pass running");
+                require(changed(linesOff,0,9)==0,"speed_lines 0 draws no radial lines");
+                tscene=checker;
+            }
             e.SetSpeedStreak(0);e.speedStreakSmooth=0;e.speedStreakTarget=0;
             if(argc>1){   // review frames: left|centre|right and up|centre|down triptychs
                 auto trip=[&](const char*tag,const std::vector<unsigned char>&a,const std::vector<unsigned char>&b,const std::vector<unsigned char>&c){

@@ -97,6 +97,14 @@ inline WindFrame MakeWindFrame(float height,uint64_t ticks,uint32_t phase,float 
  f.s1=std::sin(t1);f.c1=std::cos(t1);f.s2=std::sin(t2);f.c2=std::cos(t2);f.s3=std::sin(t3);f.c3=std::cos(t3);f.s4=std::sin(t4);f.c4=std::cos(t4);
  return f;
 }
+// WindFrame::ampScale of a tree this far from the eye: full to 60% of video.tree_wind_radius, fading to 0 at it. A
+// radius of 0 or less is no limit.
+inline float WindScale(float distance,int radius){
+ if(radius<=0)return 1.f;
+ float full=radius*0.6f;
+ if(distance>=radius)return 0.f;
+ return distance>full?(radius-distance)/(radius-full):1.f;
+}
 inline void ApplyWind(const WindVertex&w,const WindFrame&f,float *dx,float *du,float *dv){
  *dx=f.offset*w.w2*f.ampScale;*du=0;*dv=0;
  if(w.ce<=0||f.gustAmp<=0||f.ampScale<=0)return;

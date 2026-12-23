@@ -367,10 +367,11 @@ static int ShadeIntegration(const char*fixture){
  // Stage objects with the same card share pVertexData but draw from their own vertex buffer slot, whose colour
  // the relight wrote for that object: the slot's colour wins over pVertexData's.
  GfxVertexBuffer *slot=Gfx_CreateVertexBuffer(8);{GfxVertex *w=Gfx_LockVertexBuffer(slot);for(int i=0;i<8;i++)w[i].diffuse=i<2?0xff000000:0xff405060;Gfx_UnlockVertexBuffer(slot);}
- manager.pVertexBuffers[3]=slot;mesh.vertexBufferIndex=3;mesh.vertexOffset=2;
+ manager.pVertexBuffers[150]=slot;mesh.vertexBufferIndex=150;   // past the original 100 buffers
+ mesh.vertexOffset=2;
  CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);if(expectLit(true,0xff4a5c6f))return 1;
  mesh.vertexOffset=6;CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);if(expectLit(true,0xff122537))return 1; // past the buffer: pVertexData
- manager.pVertexBuffers[3]=nullptr;Gfx_DestroyVertexBuffer(slot);mesh.vertexBufferIndex=0;mesh.vertexOffset=0;
+ manager.pVertexBuffers[150]=nullptr;Gfx_DestroyVertexBuffer(slot);mesh.vertexBufferIndex=0;mesh.vertexOffset=0;
  // A mesh that would switch lighting mode: the tree is drawn unlit, still in the card's colour.
  mesh.flags=2;CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);if(expectLit(false,0xff122537))return 1;
  // Option off: the previous white unlit tree.
@@ -647,6 +648,16 @@ if(argc<2)return 0;base=argv[1];legacy=argc>2&&!strcmp(argv[2],"legacy");separat
  }CHECK(crownMoved);
  CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);
  CHECK(captured.size()==movedTree.size()&&!memcmp(captured.data(),movedTree.data(),captured.size()*sizeof(GfxVertex)));
+ // Sway fades with the distance to the eye (video.tree_wind_radius, 150 here): whole near by, half at 120, and past the
+ // radius the tree is drawn still, which is what keeps a far forest cheap.
+ {size_t top=0;for(size_t i=0;i<restTree.size();i++)if(std::fabs(movedTree[i].x-restTree[i].x)>std::fabs(movedTree[top].x-restTree[top].x))top=i;
+  const float full=movedTree[top].x-restTree[top].x;CHECK(std::fabs(full)>1e-3f);
+  bool drawn=true;
+  auto swayAt=[&](float distance)->float{float from[3]={object.position.x/65536.f-distance,object.position.y/65536.f,object.position.z/65536.f};
+   SceneryPack_BeginBatch(from,nullptr);captured.clear();drawn=drawn&&SceneryPack_Draw(&object,(float*)&billboard);SceneryPack_EndBatch();Gfx_Present(FALSE);
+   drawn=drawn&&captured.size()==restTree.size();return drawn?captured[top].x-restTree[top].x:9e9f;};
+  CHECK(std::fabs(swayAt(10)-full)<1e-5f);CHECK(std::fabs(swayAt(120)-full*.5f)<1e-4f);CHECK(swayAt(200)==0);CHECK(drawn);
+  SceneryPack_BeginBatch(nullptr,nullptr);SceneryPack_EndBatch();}
  windEnabled=false;CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);CHECK(!memcmp(captured.data(),restTree.data(),captured.size()*sizeof(GfxVertex)));windEnabled=true;
  // Distance LOD (5.9 fps forest run, 1.85M tree tris): past video.tree_3d_radius (default 250 world units)
  // a tree declines the 3D shell replacement so the original card draws instead; hysteresis 0.8x/1.2x per tree.
