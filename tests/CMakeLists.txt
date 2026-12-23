@@ -576,6 +576,7 @@ add_test(NAME scenery_strip_integration COMMAND scenery_pack_runtime_test ${CMAK
 add_test(NAME scenery_generic_strip_integration COMMAND scenery_pack_runtime_test ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scenery-pack generic)
 add_test(NAME scenery_pack_runtime COMMAND scenery_pack_runtime_test ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scenery-pack)
 add_test(NAME scenery_pack_atlas COMMAND scenery_pack_runtime_test ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scenery-pack atlas)
+add_test(NAME scenery_pack_tree_shade COMMAND scenery_pack_runtime_test ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scenery-pack shade)
 add_test(NAME cap_loader_integration COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cap_loader_integration.py $<TARGET_FILE:scenery_pack_format_test> WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 add_executable(driver_names_test driver_names.cpp)
 target_link_libraries(driver_names_test PRIVATE opencmr2_platform)
@@ -628,6 +629,9 @@ add_test(NAME scenery_source_fit COMMAND scenery_source_fit_test)
 add_executable(scenery_atlas_test scenery_atlas.cpp)
 target_include_directories(scenery_atlas_test PRIVATE ${PROJECT_SOURCE_DIR}/game)
 add_test(NAME scenery_atlas COMMAND scenery_atlas_test)
+add_executable(scenery_tree_shade_test scenery_tree_shade.cpp)
+target_include_directories(scenery_tree_shade_test PRIVATE ${PROJECT_SOURCE_DIR}/game)
+add_test(NAME scenery_tree_shade COMMAND scenery_tree_shade_test)
 
 add_test(NAME scenery_legacy_fallback COMMAND scenery_pack_runtime_test ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scenery-pack legacy)
 

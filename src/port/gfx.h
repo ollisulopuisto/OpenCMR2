@@ -506,6 +506,9 @@ GfxVertexBuffer *Gfx_CreateVertexBuffer(DWORD vertexCount);
 void Gfx_DestroyVertexBuffer(GfxVertexBuffer *buffer);
 /* The whole buffer, for writing; contents are kept between locks. */
 GfxVertex *Gfx_LockVertexBuffer(GfxVertexBuffer *buffer);
+/* Read-only view of vertices first..first+count-1 of a buffer, without a lock (nothing is re-uploaded or
+   flushed); NULL if the range is outside the buffer. Valid until the buffer is next locked or destroyed. */
+const GfxVertex *Gfx_PeekVertexBuffer(GfxVertexBuffer *buffer, DWORD first, DWORD count);
 void Gfx_UnlockVertexBuffer(GfxVertexBuffer *buffer);
 
 void Gfx_DrawPrimitiveVB(int primitive, GfxVertexBuffer *buffer, DWORD firstVertex, DWORD vertexCount);

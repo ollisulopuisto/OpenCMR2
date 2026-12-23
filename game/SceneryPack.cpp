@@ -10,6 +10,7 @@
 #include "ScenerySHA256.h"
 #include "SceneryPackFormat.h"
 #include "ScenerySourceFit.h"
+#include "SceneryTreeShade.h"
 #include "SceneryAtlas.h"
 #include "SceneryCull.h"
 #include "FixedStrip.h"
@@ -80,7 +81,10 @@ std::unordered_map<const Mesh*,CrowdMesh::Template<GfxVertex>> crowdMeshes;
 // vertex into the frame's streaming buffer each frame (tens of MB per frame on France1, held once
 // per frame in flight by the SDL_GPU cycling).
 struct Part { int rowTree=-1;std::vector<GfxVertex> vertices; PackTexture *texture=nullptr; std::vector<SceneryMotion::WindVertex> wind; float windBottom=0,windHeight=0; GfxVertexBuffer *vb=nullptr; };
-struct PendingTree{GfxMatrix m;std::vector<Part> *parts;SceneryMotion::WindFrame frame;};
+// Card lighting (SceneryTreeShade.h): shade = multiply by the card's colour cardColour; litCard = keep the pass's
+// lighting state as the card does instead of drawing unlit.
+struct CardLight{bool shade=false,litCard=false;DWORD cardColour=0xffffffff;};
+struct PendingTree{GfxMatrix m;std::vector<Part> *parts;SceneryMotion::WindFrame frame;CardLight light;};
 static OrderedBatch<PendingTree,std::vector<std::vector<GfxVertex>>> pendingTrees;
 // fitted: per stage mesh, the parts mapped onto that mesh's card. The fit is a pure function of the
 // card's vertex bytes (Build/Map read positions and UVs; bottom/height come from the same bytes), and
@@ -89,7 +93,7 @@ static OrderedBatch<PendingTree,std::vector<std::vector<GfxVertex>>> pendingTree
 // ~150 MB of copies after 75 s of France1, growing with every new sector driven into.
 // A fitted tree: its parts in mesh units plus their bounding sphere (for the view cull).
 struct Fitted { std::vector<Part> parts; float centre[3]={0,0,0}; float radius=0; };
-struct Asset { std::map<const Mesh*,std::shared_ptr<Fitted>> fitted; std::map<std::string,std::shared_ptr<Fitted>> fittedByCard; int sourceWidth=0,sourceHeight=0; SceneryFormat::Entry entry; std::string failure; std::set<std::string> loggedFailures; bool attempted=false,ready=false; std::vector<Part> parts; std::vector<PackTexture*> frames;
+struct Asset { std::map<const Mesh*,std::shared_ptr<Fitted>> fitted; std::map<std::string,std::shared_ptr<Fitted>> fittedByCard; int sourceWidth=0,sourceHeight=0; SceneryFormat::Entry entry; std::string failure; std::set<std::string> loggedFailures; bool attempted=false,ready=false; bool shade=false; float shadeMean=1; std::vector<Part> parts; std::vector<PackTexture*> frames;
  // Placed trees (SceneryAtlas.h), kept on the card's first placed row: the row each stage mesh's billboard selects,
  // nullptr when it selects none (the original card draws). Dropped with the assets at stage unload.
  std::unordered_map<const Mesh*,Asset*> routes; bool routeLogged=false; };
@@ -228,10 +232,22 @@ bool Prepare(Asset &a){
         p.texture=Load(it->second,true);if(!p.texture)return Reject(a,"tree texture missing, invalid TGA or texture allocation failed");
         for(auto &v:g.vertices)p.vertices.push_back({v.x,v.y,v.z,v.nx,v.ny,v.nz,0xffffffff,0,v.u,v.v,0,0});
         a.parts.push_back(std::move(p));}
+    // video.tree_match_lighting (default 1): converted trees take the card's lighting. The crown shading
+    // (SceneryTreeShade.h) is a property of the tree, so it is baked here, once, as a grey vertex colour;
+    // the card's own colour multiplies it in per draw. Read when the asset loads: a change takes effect at
+    // the next stage load.
+    a.shade=(a.entry.kind=="tree"||a.entry.kind=="tree-atlas")&&Sys_GetOption("video.tree_match_lighting",1)!=0;
+    if(a.shade){
+        std::vector<float> xyz;for(auto &p:a.parts)for(auto &q:p.vertices){xyz.push_back(q.x);xyz.push_back(q.y);xyz.push_back(q.z);}
+        auto crown=SceneryTreeShade::Measure(xyz.data(),xyz.size()/3,3);
+        a.shadeMean=SceneryTreeShade::MeanOcclusion(crown,xyz.data(),xyz.size()/3,3);
+        for(auto &p:a.parts)for(auto &q:p.vertices)q.diffuse=SceneryTreeShade::Scale(0xffffffffu,SceneryTreeShade::Occlusion(crown,q.x,q.y,q.z));
+    }
     return a.ready=true;
 }
-void State(const GfxMatrix &m,bool tree=false){
-    Gfx_PushState();Gfx_SetTransform(GFX_TRANSFORM_WORLD,&m);Gfx_SetLighting(FALSE);
+void State(const GfxMatrix &m,bool tree=false,const CardLight &light=CardLight()){
+    // litCard keeps the current lighting state: the deferred object pass draws the cards (mesh flag 0x20) with it.
+    Gfx_PushState();Gfx_SetTransform(GFX_TRANSFORM_WORLD,&m);if(!light.litCard)Gfx_SetLighting(FALSE);
     Gfx_SetDepthTest(TRUE);Gfx_SetDepthWrite(TRUE);Gfx_SetCullMode(GFX_CULL_NONE);
     Gfx_SetAlphaBlend(TRUE);Gfx_SetSrcBlend(GFX_BLEND_SRCALPHA);Gfx_SetDestBlend(GFX_BLEND_INVSRCALPHA);
     Gfx_SetAlphaTest(TRUE);Gfx_SetAlphaFunc(GFX_CMP_GREATER);Gfx_SetAlphaRef(127);
@@ -241,6 +257,11 @@ void State(const GfxMatrix &m,bool tree=false){
     if(tree){Gfx_SetStageMinFilter(0,GFX_FILTER_LINEAR);Gfx_SetStageMagFilter(0,GFX_FILTER_LINEAR);Gfx_SetStageMipFilter(0,GFX_MIPFILTER_LINEAR);}
     Gfx_SetStageTexCoordIndex(0,0);Gfx_SetStageTextureTransform(0,0);Gfx_SetStageAddress(0,GFX_ADDRESS_WRAP);
     Gfx_SetStageColorOp(1,GFX_TOP_DISABLE);Gfx_SetStageAlphaOp(1,GFX_TOP_DISABLE);
+    // The card's colour is relit at run time (Scene_RelightSector rewrites it per sector/object), so it is applied
+    // per draw as the texture factor, not baked into the shared fitted vertices. Alpha stays the texture's.
+    if(light.shade){Gfx_SetTextureFactor(light.cardColour);Gfx_SetTexture(1,nullptr);
+        Gfx_SetStageColorOp(1,GFX_TOP_MODULATE);Gfx_SetStageColorArg1(1,GFX_TA_CURRENT);Gfx_SetStageColorArg2(1,GFX_TA_TFACTOR);
+        Gfx_SetStageAlphaOp(1,GFX_TOP_SELECTARG1);Gfx_SetStageAlphaArg1(1,GFX_TA_CURRENT);}
 }
 }
 void SceneryPack_LogStatus(){
@@ -292,7 +313,8 @@ static ParallelWork::Pool &treePool(){
     // video.tree_threads: 0 = automatic (cores, at most 8), 1 = no worker threads. Read once.
     static ParallelWork::Pool pool((unsigned)std::max(0,Sys_GetOption("video.tree_threads",0)));return pool;
 }
-static bool DrawReplacement(StageObject *object,const float *billboard,unsigned textureCount,Texture **textureBuffer){
+// vertexBuffers: the stage meshes' shared vertex buffers (D3DTextureManager::pVertexBuffers, 100), or nullptr.
+static bool DrawReplacement(StageObject *object,const float *billboard,unsigned textureCount,Texture **textureBuffer,GfxVertexBuffer *const *vertexBuffers){
     if(!object||!object->pMesh||!billboard||Sys_GetOption("video.scenery_overrides",1)==0)return false;
     Mesh *mesh=object->pMesh;
     // Only replace single-source cutouts, never a composite stage mesh.
@@ -450,6 +472,15 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
                 asset->fitted.emplace(mesh,empty);asset->fittedByCard.emplace(card,empty);Reject(*asset,"source card is cropped, nonplanar or invalid for full-canvas fit");LogRejection(*asset);return false;
             }
             auto parts=std::make_shared<Fitted>();parts->parts=asset->parts;
+            // Card lighting (SceneryTreeShade.h): the card's specular (its fog factor) and normal, sampled where each
+            // tree vertex sits on the card. Both are part of the key (the card bytes). The diffuse colour is not baked:
+            // it is applied per draw.
+            std::vector<float> cardUv;std::vector<uint32_t> cardSpecular;std::vector<unsigned short> cardTriangles;
+            if(asset->shade){
+                for(int i=0;i<mesh->field_0x10;i++){cardUv.push_back(v[i].textureCoordinates[0][0]);cardUv.push_back(v[i].textureCoordinates[0][1]);
+                    cardSpecular.push_back(v[i].specularColour);}
+                for(int i=0;i<mesh->triangleCount;i++)for(int j=0;j<3;j++)cardTriangles.push_back(mesh->pTriangles[i].vertexIndex[j]);
+            }
             for(auto &part:parts->parts)for(auto &q:part.vertices){float xyz[3];
                 float u=.5f+q.x*asset->sourceHeight/asset->sourceWidth;
                 float sv=1.f-q.y,depth=q.z;
@@ -458,6 +489,19 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
                 fit.Map(u,sv,depth,xyz);
                 if(!std::isfinite(xyz[0])||!std::isfinite(xyz[1])||!std::isfinite(xyz[2])){
                     asset->fitted.emplace(mesh,empty);asset->fittedByCard.emplace(card,empty);Reject(*asset,"source-fit produced nonfinite geometry");LogRejection(*asset);return false;
+                }
+                if(asset->shade){
+                    SceneryTreeShade::Sample at;uint32_t specular;float n[3]={0,0,0};
+                    if(SceneryTreeShade::Locate((const float(*)[2])cardUv.data(),mesh->field_0x10,cardTriangles.data(),mesh->triangleCount,u,sv,at)){
+                        specular=SceneryTreeShade::Blend(cardSpecular.data(),at);
+                        for(int k=0;k<3;k++){const auto &c=v[at.index[k]];n[0]+=c.nx*at.weight[k];n[1]+=c.ny*at.weight[k];n[2]+=c.nz*at.weight[k];}
+                    }else{
+                        specular=SceneryTreeShade::Average(cardSpecular.data(),mesh->field_0x10);
+                        for(int i=0;i<mesh->field_0x10;i++){n[0]+=v[i].nx;n[1]+=v[i].ny;n[2]+=v[i].nz;}
+                    }
+                    q.specular=specular; // diffuse keeps the crown shading baked in Prepare
+                    float length=std::sqrt(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);
+                    if(std::isfinite(length)&&length>1e-6f){q.nx=n[0]/length;q.ny=n[1]/length;q.nz=n[2]/length;}
                 }
                 q.x=xyz[0];q.y=xyz[1];q.z=xyz[2];
             }
@@ -516,9 +560,25 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
     const bool windOn=Sys_GetOption("video.tree_wind",0)!=0&&windScale>0.005f;
     SceneryMotion::WindFrame windFrame={};
     if(windOn){double t0=Sys_GetTicksPrecise();windFrame=SceneryMotion::MakeWindFrame(height,animationTime,phase,Sys_GetOption("video.tree_rustle",100)/100.f);windFrame.ampScale=windScale;timeWindMathNs+=(unsigned long long)((Sys_GetTicksPrecise()-t0)*1e6);}
+    // The card keeps the pass's lighting state when its mesh says so (flag 0x20, every stage billboard seen);
+    // otherwise it would switch to a stage lighting mode, which the tree does not reproduce: drawn unlit.
+    CardLight light;
+    if(asset->shade){
+        light.shade=true;light.litCard=(mesh->flags&0x20)!=0;
+        // Card average: the relight writes one colour per object mesh (per vertex only for flag 0x80 meshes).
+        // Read from the mesh's slot of the vertex buffer, which is what the card draws: stage objects with the
+        // same card share pVertexData but each has its own slot, so pVertexData holds the colour of whichever
+        // object was relit last (native Sweden 3:0: a9b2af there, c1c4bc and acb4b1 in two slots).
+        uint32_t colours[64];int n=std::min(mesh->field_0x10,64);
+        const GfxVertex *drawn=vertexBuffers&&mesh->vertexBufferIndex>=0&&mesh->vertexBufferIndex<100?
+            Gfx_PeekVertexBuffer(vertexBuffers[mesh->vertexBufferIndex],(DWORD)mesh->vertexOffset,(DWORD)n):nullptr;
+        for(int i=0;i<n;i++)colours[i]=drawn?drawn[i].diffuse:v[i].diffuseColour;
+        // Divided by the tree's mean crown shade: on average the tree is as bright as the card.
+        light.cardColour=SceneryTreeShade::Scale(SceneryTreeShade::Average(colours,n),1.f/asset->shadeMean);
+    }
     if(!windOn){
         FlushTrees(); // keep the recorded order: anything deferred before this tree goes first
-        State(m,true);
+        State(m,true,light);
         for(auto &p:fittedParts){
             treeTrianglesTotal+=p.vertices.size()/3;
             Gfx_SetTexture(0,p.texture->surface);
@@ -548,7 +608,7 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
         }
         treeRustledVerticesTotal+=p.vertices.size();
     }
-    pendingTrees.Push({m,&fittedParts,windFrame});
+    pendingTrees.Push({m,&fittedParts,windFrame,light});
     if(!treeBatch)FlushTrees();
     return true;
 }
@@ -568,7 +628,7 @@ void FlushTrees(){
     },8); // Keep tiny batches on caller: no worker wake/wait for 1..7 trees.
     double t1=Sys_GetTicksPrecise();
     pendingTrees.RecordAll([](const PendingTree &t,std::vector<std::vector<GfxVertex>> &out){
-        State(t.m,true);
+        State(t.m,true,t.light);
         for(size_t k=0;k<t.parts->size();k++){Gfx_SetTexture(0,(*t.parts)[k].texture->surface);Gfx_DrawPrimitive(GFX_TRIANGLELIST,out[k].data(),out[k].size());}
         Gfx_PopState();
     });
@@ -617,7 +677,7 @@ void SceneryPack_GetTimeTotals(unsigned long long *replacementNs,unsigned long l
 struct DrawTimer{double t0=Sys_GetTicksPrecise();DrawTimer(){++drawDepth;}~DrawTimer(){--drawDepth;timeOtherNs+=(unsigned long long)((Sys_GetTicksPrecise()-t0)*1e6);++timeCalls;}};
 bool SceneryPack_Draw(StageObject *object,const float *billboard){
     DrawTimer drawTimer;
-    {double t0=Sys_GetTicksPrecise();++replacementDepth;bool done=DrawReplacement(object,billboard,CGraphics::m_textureCount,CGraphics::GetTextureBuffer());--replacementDepth;timeReplacementNs+=(unsigned long long)((Sys_GetTicksPrecise()-t0)*1e6);if(done)return true;}
+    {double t0=Sys_GetTicksPrecise();++replacementDepth;bool done=DrawReplacement(object,billboard,CGraphics::m_textureCount,CGraphics::GetTextureBuffer(),CGraphics::m_pTextureManager?CGraphics::m_pTextureManager->pVertexBuffers:nullptr);--replacementDepth;timeReplacementNs+=(unsigned long long)((Sys_GetTicksPrecise()-t0)*1e6);if(done)return true;}
     if(!object||!object->pMesh||!billboard||!Sys_GetOption("video.scenery_overrides",1))return false;
     auto mesh=object->pMesh;
     if(!(mesh->flags&2)||!mesh->pTriangles||mesh->triangleCount<1||mesh->triangleCount>64||!mesh->pVertexData||mesh->field_0x10<3||mesh->field_0x10>64)return false;
