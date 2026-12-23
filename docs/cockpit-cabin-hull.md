@@ -69,7 +69,8 @@ of them stop close behind the steering wheel. The hull above only put flat grey 
 
 - Driver-side trim is mirrored to the passenger side wherever that side has no surface within 6 cm.
 - Open rear edges of the doors, roof rail, roof and floor go on 1.6 units behind the wheel. Above the
-  window sill only near-level edges do, so side windows stay open.
+  window sill only near-level edges do, so side windows stay open. The roof steps up 0.12 first, or
+  the near plane cuts it open under cameras that sit close below it (Puma).
 - Wipers, glass, the see-through sun strip, needles, the wheel and the driver's arms are never copied.
 - Same textures, normals and lighting mode as the original. Lettering on a mirrored part is reversed.
 

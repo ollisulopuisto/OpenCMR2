@@ -1,3 +1,18 @@
+# Complete cockpit interior: passenger door, pillar, roof (23 December 2026)
+
+`--cockpit-full-interior 1` (`video.cockpit_full_interior`, default 0, not in --all-mods). The owner judged
+the cabin hull alone still not good: it fills holes with flat grey body panels. Every shipped cockpit model
+(14 distinct shapes, 22 cars, left- and right-hand drive) has a door, pillar and roof rail on the driver's
+side only and ends behind the wheel. game/CabinInterior.h mirrors the driver-side trim to the passenger side
+where that is empty and continues doors, rail, roof and floor rearward, with the interior's own textures,
+normals and lighting mode. Drawn between the interior and the hull's depth pass; use both options together.
+The roof steps up 0.12 behind its front edge: the Puma's camera is so close under it that the near plane
+cut a flat panel open. Node type 0x18 (see-through sun strip) must never be copied.
+Verified natively (Metal, Kenya 5:2 demo forced into cockpit view by a local test patch, not committed): one
+frame each of all 22 cars; Subaru, Lancer, SEAT, Lancia, Stratos and Puma against the option off. The last
+roof change was re-checked on six cars. Not checked: night, split screen, damage, eye shift, other stages.
+Original quirks left alone: the Stratos camera sees over its roof, a grey panel in the SEAT's side window.
+
 # Closed ends and grounded feet for 3D hedges and forest strips (23 December 2026)
 
 Where a row of strips stopped, `--generic-strips` showed its layers as open slices and `--strip-hedge` showed
