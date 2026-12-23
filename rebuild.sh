@@ -48,6 +48,7 @@
 #                               to cover the see-through cut edge; matches only the original Subaru interior geometry, other cars are untouched. Native look unverified
 #   --cockpit-extend-rear N     Experimental, default off: draw door-card and floor strips continuing the Subaru cockpit rearward by N/100 model units (0-150),
 #                               stretching the door card's own gradient patch (not a repeating pattern). Original Subaru interior only. Native look unverified
+#   --windshield-dirt-fine 0|1   Windscreen dirt as splashes left where the wipers do not reach (default 1).
 #   --cockpit-full-interior 0|1  Experimental, default off: passenger door, pillar and rear cabin made from the interior's own parts (every car).
 #   --cockpit-cabin-hull 0|1   Experimental, default off: fill the cockpit model's open edges (roof, pillars, rear doors, floor) with the car's
 #                               own exterior body seen from inside, dark tinted, windows left open. Every car, not in --all-mods. Native look unverified
@@ -110,9 +111,9 @@ while [ "$#" -gt 0 ]; do
         --export-brush-placement) EXPORT_BRUSH=1; shift ;;
         --brush-placement-output) need_value "$@"; BRUSH_OUT="$2"; shift 2 ;;
         --dry-run) DRY=1; shift ;;
-        --fog-amount|--fog-glow|--fog-clear|--fog-lights|--air-motes-amount|--fog-evolve|--snow-glint|--snow-material|--cockpit-door-extend|--cockpit-extend-rear|--cockpit-full-interior|--cockpit-cabin-hull) need_value "$@"; TUNING+=("$1" "$2"); shift 2 ;;
+        --fog-amount|--fog-glow|--fog-clear|--fog-lights|--air-motes-amount|--fog-evolve|--snow-glint|--snow-material|--cockpit-door-extend|--cockpit-extend-rear|--windshield-dirt-fine|--cockpit-full-interior|--cockpit-cabin-hull) need_value "$@"; TUNING+=("$1" "$2"); shift 2 ;;
         --fog-cull|--fog-probe|--cockpit-extend-probe|--fog-spatial|--tree-rows|--strip-hedge|--generic-strips|--brush-volume|--windshield-crack-overlay|--windshield-dirt-fade-cracked|--wiper-geometry|--tunnel-track|--particle-light) need_value "$@"; case "$2" in 0|1) ;; *) die "$1 takes 0 or 1, got '$2'" ;; esac; TUNING+=("$1" "$2"); shift 2 ;;
-        --fog-amount=*|--fog-glow=*|--fog-clear=*|--fog-lights=*|--air-motes-amount=*|--fog-evolve=*|--snow-glint=*|--snow-material=*|--cockpit-door-extend=*|--cockpit-extend-rear=*|--cockpit-full-interior=*|--cockpit-cabin-hull=*) TUNING+=("${1%%=*}" "${1#*=}"); shift ;;
+        --fog-amount=*|--fog-glow=*|--fog-clear=*|--fog-lights=*|--air-motes-amount=*|--fog-evolve=*|--snow-glint=*|--snow-material=*|--cockpit-door-extend=*|--cockpit-extend-rear=*|--windshield-dirt-fine=*|--cockpit-full-interior=*|--cockpit-cabin-hull=*) TUNING+=("${1%%=*}" "${1#*=}"); shift ;;
         --fog-cull=*|--fog-probe=*|--cockpit-extend-probe=*|--fog-spatial=*|--tree-rows=*|--strip-hedge=*|--generic-strips=*|--brush-volume=*|--windshield-crack-overlay=*|--windshield-dirt-fade-cracked=*|--wiper-geometry=*|--tunnel-track=*) case "${1#*=}" in 0|1) ;; *) die "${1%%=*} takes 0 or 1" ;; esac; TUNING+=("${1%%=*}" "${1#*=}"); shift ;;
         *) die "unknown option '$1' (see --help)" ;;
     esac

@@ -15,6 +15,8 @@
 #include "CarParts.h"
 #include "StageBlock.h"
 #include "WindshieldDirt.h"
+#include "WindshieldPaint.h"
+bool CarInterior_PoseWiper(int index, int wiper, float t);   // StageObjects.cpp
 #include "WindshieldGlassFrame.h"
 #include "GraphicsOptions.h"
 #include "GameInfo.h"
@@ -268,6 +270,81 @@ void Windshield_AddDrivingSpatter(int view, int amount)
 
 static GfxTexture *g_windshieldTex;
 
+// The fine picture of a view's dirt (WindshieldPaint.h). The area the blades cover is traced once per stage
+// from the cockpit's own wipers: each is posed through its whole stroke and put back.
+static WindshieldPaint g_wsPaint;
+struct WsFineView {
+    GfxTexture *texture = NULL;
+    bool traced = false;
+    std::vector<unsigned char> swept, ridge;
+    int age = 0, lastTotal = -1, lastScale = -1;
+};
+static WsFineView g_wsFine[2];
+
+static void Windshield_TraceWipers(int slot, WsFineView &v)
+{
+    WsGlassFrame frame;
+    if (!WindshieldGlass_GetFrontFrame(slot, &frame) || !frame.valid)
+        return;   // not ready: try again next frame
+    v.traced = true;
+    v.swept.clear();
+    int blades = 0;
+    for (int b = 0; b < 2; b++) {
+        SceneNode *node = g_carInteriorNodeRows[slot].wiperNodes[b];
+        if (node == NULL)
+            continue;
+        const FixMatrix saved = node->current;
+        WsBladeUV previous = {};
+        const int steps = 24;
+        for (int i = 0; i <= steps; i++) {
+            if (!CarInterior_PoseWiper(slot, b, (float)i / steps))
+                break;
+            const WsBladeUV now = Windshield_ResolveBlade(slot, b, &frame);
+            WindshieldPaint_Sweep(v.swept, frame.aspect, &previous, &now);
+            blades += i == steps && now.valid && previous.valid;
+            previous = now;
+        }
+        node->current = saved;
+    }
+    WindshieldPaint_Soften(v.swept);
+    v.ridge = WindshieldPaint_Ridge(v.swept);
+    size_t covered = 0;
+    for (unsigned char s : v.swept) covered += s >= 128;
+    Sys_Log("windshield dirt: car %d wipers clean %d%% of the glass (%d blades traced)", slot,
+            (int)(covered * 100 / (WINDSHIELD_PAINT_W * WINDSHIELD_PAINT_H)), blades);
+}
+
+static GfxTexture *Windshield_FinePicture(int view, const WindshieldMap *m)
+{
+    if (view < 0 || view > 1)
+        return NULL;
+    WsFineView &v = g_wsFine[view];
+    if (g_wsPaint.splash.empty())
+        WindshieldPaint_Build(&g_wsPaint);
+    const bool wasTraced = v.traced;
+    if (!v.traced)
+        Windshield_TraceWipers(view, v);
+    if (v.texture == NULL) {
+        v.texture = Gfx_CreateTexture(WINDSHIELD_PAINT_W, WINDSHIELD_PAINT_H, GFX_FORMAT_BGRA8, 1, 0);
+        v.lastTotal = -1;
+    }
+    if (v.texture == NULL)
+        return NULL;
+    // Repainted when the dirt changed, at most every fourth frame (about 100,000 texels).
+    const int total = Windshield_TotalDirt(m);
+    const int scale = Windshield_DirtAlphaScale(g_windshieldGlassState[view], Sys_GetOption("video.windshield_dirt_fade_cracked", 0));
+    v.age++;
+    if (v.lastTotal >= 0 && wasTraced == v.traced && scale == v.lastScale && (total == v.lastTotal || v.age < 4))
+        return v.texture;
+    GfxLockedRect lr;
+    if (!Gfx_LockTexture(v.texture, 0, 0, &lr))
+        return NULL;
+    WindshieldPaint_Draw(g_wsPaint, *m, v.swept, v.ridge, scale, (unsigned char *)lr.pixels, lr.pitch);
+    Gfx_UnlockTexture(v.texture, 0, 0);
+    v.age = 0; v.lastTotal = total; v.lastScale = scale;
+    return v.texture;
+}
+
 // Glass-registered dirt pane. The dirt map is a texture in glass-local uv and
 // is drawn ONLY on the real front-glass triangles (WindshieldGlass_DrawDirtPane),
 // depth tested in the 3D pass, so the dash, pillars, roof, wheel and hands
@@ -294,6 +371,12 @@ static void Windshield_DrawDirtPane(int view)
     }
     if (reason != 0)
         return;
+    if (Sys_GetOption("video.windshield_dirt_fine", 1) != 0) {
+        if (GfxTexture *fine = Windshield_FinePicture(mview, m))
+            if (WindshieldGlass_DrawDirtPane(mview, fine))
+                g_wsDrawn[mview]++;
+        return;
+    }
     if (g_windshieldTex == NULL) {
         g_windshieldTex = Gfx_CreateTexture(WINDSHIELD_MAP_W, WINDSHIELD_MAP_H, GFX_FORMAT_BGRA8, 1, 0);
         if (g_windshieldTex == NULL) return;
@@ -334,6 +417,7 @@ void Windshield_DrawCrackPane(int view)
 
 void Windshield_ResetAll(void)
 {
+    for (WsFineView &v : g_wsFine) { v.traced = false; v.swept.clear(); v.ridge.clear(); v.lastTotal = -1; }
     for (int i = 0; i < WINDSHIELD_MAX_VIEWS; i++)
         g_windshieldGlassState[i] = -1;
     for (int i = 0; i < WINDSHIELD_MAX_VIEWS; i++)

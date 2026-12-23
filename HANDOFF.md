@@ -1,3 +1,24 @@
+# Windscreen dirt and cracks on the cockpit's own glass (23 December 2026)
+
+Owner reports: dirt and cracks showed above the windscreen's upper rim with a hard diagonal edge, dirt should
+be left where wipers do not reach, side glass ended mid-window. Cause of the first two: both were drawn on the
+exterior model's front window, which stands in front of the cockpit's headliner and lacks part of its inner
+faces on some cars. Now WgCockpitWindscreen (WindshieldGlass.cpp) uses the cockpit model's own windscreen:
+largest connected sheet of node 0x19 glass (CabinInterior::Windscreen), moved to the exterior glass node's space
+through local matrices, so the dirt map, wiper blades and frame keep one space. Fallback: the exterior pane.
+Crack UVs are a least-squares plane map of the exterior triangles' UVs (WindshieldCrackPane::FitMap).
+Dirt look (game/WindshieldPaint.h, `--windshield-dirt-fine`, default 1, 0 = old blobs): 384x256 picture from the
+96x64 map, small splashes over a thin film. The swept area is traced once per stage by posing the car's own wipers
+through a full stroke (CarInterior_PoseWiper, node matrix restored); inside it only 15% of the dirt shows, also
+with the wipers off, and a ridge lies along the fans. The map, spatter and wiping logic are unchanged.
+--cockpit-full-interior also continues the side glass rearward and mirrors it, and its parts now keep the
+lighting mode already set (mesh flag 0x20) as the original interior does.
+Native (Metal, Kenya 5:2): dirt in 14 different cockpits, all found their windscreen, 36-64% swept. Cracks forced
+on in Subaru, Lancer, Mini and Puma. The final lighting change was looked at on the Subaru only. Not checked:
+real damage in a race with the new pane, rain, split screen, FPS. Left: a faint edge in the Subaru side window
+(probably the exterior side window, drawn too); side window cracks still use the exterior panes; the Stratos
+camera looks over its roof and shows little of the glass.
+
 # Shared vertex buffers grow past the original 100 (23 December 2026)
 
 Found with --capture-tour on Finland 1 with --road-crest-rounding 1: holes in the road and stray ground.
