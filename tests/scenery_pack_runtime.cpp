@@ -304,6 +304,18 @@ static int ShadeIntegration(const char*fixture){
  SceneryPack_Clear();matchLighting=0;mesh.flags=2|0x20;SceneryPack_RegisterArchive(&archive,"DATA/FRAHIT.BFL");
  CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);
  CHECK(captured.size()==3&&!capturedLit&&capturedStage1==GFX_TOP_DISABLE);for(auto &q:captured)CHECK(q.diffuse==0xffffffff&&q.specular==0);
+ // Fitted lighting must distinguish different triangle diagonals even when the vertex bytes match.
+ SceneryPack_Clear();matchLighting=1;strcpy(source.name,"tre_diagonal.dds");SceneryPack_RegisterArchive(&archive,"DATA/FRAHIT.BFL");
+ verts[0].specularColour=verts[2].specularColour=0x40000000;
+ verts[1].specularColour=verts[3].specularColour=0xc0000000;
+ Mesh other=mesh;MeshTriangle otherTris[2]={};const int otherIdx[6]={0,1,3,1,2,3};
+ for(int i=0;i<6;i++)otherTris[i/3].vertexIndex[i%3]=(unsigned short)otherIdx[i];
+ other.pTriangles=otherTris;
+ CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);
+ CHECK(captured.size()==3&&captured[2].specular==0x40000000); // center UV, first diagonal
+ object.pMesh=&other;
+ CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);
+ CHECK(captured.size()==3&&captured[2].specular==0xc0000000); // center UV, second diagonal
  SceneryPack_Clear();Gfx_Shutdown();puts("converted trees take the card's colour, crown shading and lighting state: pass");return 0;
 }
 int main(int argc,char **argv){
