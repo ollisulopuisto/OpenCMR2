@@ -29,8 +29,8 @@ int main()
     const auto light = Draw(p, 60, none, none), heavy = Draw(p, 220, none, none);
     CHECK(Mean(light, 0, 0, W, H) > 5 && Mean(heavy, 0, 0, W, H) > 2 * Mean(light, 0, 0, W, H));
     int thin = 0, thick = 0;
-    for (int i = 0; i < W * H; i++) { thin += light[i * 4 + 3] < 40; thick += light[i * 4 + 3] > 150; }
-    CHECK(thin > W * H / 2 && thick > W * H / 200);
+    for (int i = 0; i < W * H; i++) { thin += heavy[i * 4 + 3] < 130; thick += heavy[i * 4 + 3] > 180; }
+    CHECK(thin > W * H / 10 && thick > W * H / 10);
     CHECK(Mean(Draw(p, 220, none, none, 0), 0, 0, W, H) == 0);
 
     // One blade, pivot at the bottom centre, swinging from the left to upright.
