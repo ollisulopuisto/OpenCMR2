@@ -41,8 +41,39 @@ int main(){
  CHECK(!StageGates::TextureSourceAccepted("fin01",true,"a78fbf25efcecb20a0cd7360c2bfc28e24ba040a028f6225a0d1f690f9eed8d0"));
  CHECK(StageGates::TextureSourceAccepted("gre01",true,"f07641014a56442aae606f6148d5f9575005e1fd460c562ef751f79db42e2aed"));
  CHECK(StageGates::TextureSourceAccepted("gre01",true,"5d07fa23a2454bbe950233d61b4378144a47dc247c3e6f659f52b91a113e19c5"));
- for(const char*s:{"fin10","swe01","",(const char*)nullptr}){CHECK(!StageGates::TextureStageKnown(s,true));CHECK(!StageGates::TextureSourceAccepted(s,true,"f07641014a56442aae606f6148d5f9575005e1fd460c562ef751f79db42e2aed"));}
+ for(const char*s:{"fin1","swe99","",(const char*)nullptr}){CHECK(!StageGates::TextureStageKnown(s,true));CHECK(!StageGates::TextureSourceAccepted(s,true,"f07641014a56442aae606f6148d5f9575005e1fd460c562ef751f79db42e2aed"));}
+ // Generic strip rows (StageGenericRows.inc): uprez only, nothing but kGenericStrips,
+ // and only for their own recorded temp.c3d.
+ for(const char*s:{"fin10","swe01","aus05","ita01","ken03","jap11","cha08","fra02","gre11"}){
+  CHECK(StageGates::TextureStageKnown(s,true)&&!StageGates::TextureStageKnown(s,false));
+  const StageGates::TextureStage*row=StageGates::FindTextureStage(s,true);CHECK(row->features==StageGates::kGenericStrips&&row->c3d[0]);
+  CHECK(StageGates::StageFeatures(s,true,row->c3d[0])==StageGates::kGenericStrips);
+  CHECK(StageGates::StageFeatures(s,false,row->c3d[0])==0&&StageGates::StageFeatures(s,true,"f07641014a56442aae606f6148d5f9575005e1fd460c562ef751f79db42e2aed")==0);
+ }
+ // The three hand-reviewed stages keep their own rows and never gain the generic body here.
+ for(const char*s:{"fin01","fra01","gre01"})CHECK(!(StageGates::FindTextureStage(s,true)->features&StageGates::kGenericStrips));
+ // The attract demo passes the stage path, not the bare code.
+ CHECK(StageGates::TextureStageKnown(".\\Game\\Tracks\\SWEDEN\\SWE01",true)&&!StageGates::FindRoadStage("Game/Tracks/Finland/FIN01"));
+ CHECK(!StageGates::TextureStageKnown(".\\Game\\Tracks\\SWEDEN\\",true)&&!StageGates::TextureStageKnown("SWE01\\x",true));
+ int rows=0;for(auto&r:StageGates::textureStages){rows++;for(auto&o:StageGates::textureStages)CHECK(&r==&o||!StageGates::SameStage(r.stage,o.stage));}
+ CHECK(rows>=80);
  CHECK(!StageGates::TextureSourceAccepted("gre01",true,nullptr));
+ // Per-stage feature masks (#424 table): what each recorded stage may enable.
+ // No behaviour change: the masks are exactly the features that were wired to
+ // fin01/fra01/gre01 before; unknown stages and foreign sources get nothing.
+ using namespace StageGates;
+ const char*fraHi="a78fbf25efcecb20a0cd7360c2bfc28e24ba040a028f6225a0d1f690f9eed8d0",*finHi="ecfd29aac42deb799d798fa8ce2a5db840147f77a3d49c80276f93d0e8a3157b",*greHi="f07641014a56442aae606f6148d5f9575005e1fd460c562ef751f79db42e2aed";
+ CHECK(StageFeatures("fra01",false,fraHi)==kTextures);
+ CHECK(StageFeatures("fra01",true,fraHi)==(kTextures|kFixedStrips));
+ CHECK(StageFeatures("fin01",true,finHi)==(kTextures|kFixedStrips|kStripHedge|kTreeRows));
+ CHECK(StageFeatures("FIN01",true,"b613c03d3c3cd7e0e6cf14c99be09e9ace96863af520e350f0cf215176a89c35")==(kTextures|kFixedStrips|kStripHedge|kTreeRows));
+ CHECK(StageFeatures("gre01",true,greHi)==(kTextures|kFixedStrips|kBrushWalls));
+ CHECK(StageFeatures("fin01",false,finHi)==0&&StageFeatures("gre01",false,greHi)==0);
+ CHECK(StageFeatures("fin01",true,fraHi)==0&&StageFeatures("fin01",true,nullptr)==0);
+ for(const char*s:{"fin10","swe01","",(const char*)nullptr})CHECK(StageFeatures(s,true,finHi)==0);
+ // Every mask bit is distinct, so a later generic-strip row cannot alias an old feature.
+ unsigned bits[]={kTextures,kFixedStrips,kStripHedge,kTreeRows,kBrushWalls,kGenericStrips};unsigned seen=0;
+ for(unsigned b:bits){CHECK(b&&!(b&(b-1))&&!(seen&b));seen|=b;}
  puts("stage gates: fin01/fra01/gre01 rows pinned, unknown stages and sources refused");
  return 0;
 }

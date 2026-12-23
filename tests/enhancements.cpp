@@ -24,6 +24,10 @@ int main(){
  CHECK(run("1")&&e2.empty()&&hedge.overrides["video.strip_hedge"]==1);
  CHECK(run("0")&&e2.empty()&&hedge.overrides["video.strip_hedge"]==0);
  CHECK(run("2")&&!e2.empty());CHECK(run("x")&&!e2.empty());}
+ {EnhancementOptions g;std::string e2;auto run=[&](std::string value){std::string a[]={"test","--generic-strips",value};char*av[]={a[0].data(),a[1].data(),a[2].data()};int i=1;e2.clear();return g.Consume(i,3,av,e2);};
+ CHECK(run("1")&&e2.empty()&&g.overrides["video.generic_strips"]==1);
+ CHECK(run("0")&&e2.empty()&&g.overrides["video.generic_strips"]==0);
+ CHECK(run("2")&&!e2.empty());}
 
  {EnhancementOptions pack;char a0[]="test",a1[]="--asset-upgrades";char*av[]={a0,a1};int i=1;CHECK(pack.Consume(i,2,av,error)&&error.empty());pack.Apply();CHECK(pack.trees=="shell"&&pack.treeCoverage=="all"&&pack.spectators=="animated"&&pack.textures=="uprez"&&pack.roads=="round"&&pack.overrides["video.texture_uprez"]==1&&pack.overrides["video.road_round"]==1);}
 
