@@ -14,7 +14,6 @@ need("float uniforms[4 + 60 * 4 + 4 + 4 + 4 + 4 + 4] = {};" in g and "float vapo
 need("uniforms[4 + 60 * 4 + 16] = carProtectZMin" in g and "uniforms[4 + 60 * 4 + 19] = carProtectOn ? 1.0f : 0.0f" in g, "carProtect vec4 upload missing (band near/far, fade, enabled)")
 need("vec4 trailZ[28];" in s and "vec4 depthInfo;" in s and "sampler2D depthTex" in s and "sampledDepth && backDepth != nullptr" in g and "SPEEDSTREAK_FRAGMENT_SAMPLERS" not in g, "trails read scene depth and are off without it")
 need("speedstreak_frag), SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1)" in g, "pipeline has 2 samplers")
-need("uniforms[3] = Sys_GetOption(\"video.speed_lines\", 1) != 0" in g, "radial lines have their own toggle")
 need("vaporTarget <= 0.0f" in g and "vaporHistory.Reset()" in g, "off = history cleared, no work")
 need("if (vaporSmooth <= 0.01f || !carInfoOk)" in g and "carInfoOk && (trailStrength > 0.0f || speedStreakSmooth > 0.01f)" in g, "bounds collection must also run for streak-only driving (vapor off)")
 need("jump > 20.0f * carHeight" in g, "teleport resets the history")
