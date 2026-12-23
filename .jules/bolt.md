@@ -207,3 +207,13 @@ On Linux (GCC 11.4, `-O3`, AMD EPYC 9655), the median packet-to-clock work
 across a synthetic 10,000-packet playback with 29,141 HUD samples fell
 from 33.91 ms to 0.074 ms over ten paired runs. Clock values matched. This
 is the packet-counting cost, not replay simulation time or game FPS.
+
+## 2026-12-23 - Build the windscreen dirt ridge in two axis passes
+
+Find each row's nearest swept texel first. For each pixel, compare only
+those horizontal distances from rows within seven texels. The radius,
+128 threshold, and opacity math are unchanged. On a synthetic 384×256
+two-wiper mask, median ridge generation took 5.14 to 0.53 ms; the two
+sweeps, softening and ridge together took 27.90 to 23.42 ms (12 paired
+runs, Linux x86-64, GCC 11.4). The ridge and full BGRA dirt texture matched
+byte for byte. This helps initial cockpit dirt setup; it is not an FPS result.
