@@ -93,7 +93,7 @@ static OrderedBatch<PendingTree,std::vector<std::vector<GfxVertex>>> pendingTree
 // ~150 MB of copies after 75 s of France1, growing with every new sector driven into.
 // A fitted tree: its parts in mesh units plus their bounding sphere (for the view cull).
 struct Fitted { std::vector<Part> parts; float centre[3]={0,0,0}; float radius=0; };
-struct Asset { std::map<const Mesh*,std::shared_ptr<Fitted>> fitted; std::map<std::string,std::shared_ptr<Fitted>> fittedByCard; int sourceWidth=0,sourceHeight=0; SceneryFormat::Entry entry; std::string failure; std::set<std::string> loggedFailures; bool attempted=false,ready=false; bool shade=false; float shadeMean=1; std::vector<Part> parts; std::vector<PackTexture*> frames;
+struct Asset { std::map<const Mesh*,std::shared_ptr<Fitted>> fitted; std::map<std::string,std::shared_ptr<Fitted>> fittedByCard; int sourceWidth=0,sourceHeight=0; SceneryFormat::Entry entry; std::string failure; std::set<std::string> loggedFailures; bool attempted=false,ready=false; bool shade=false; float shadeMean=1; std::vector<Part> parts; std::vector<PackTexture*> frames; PackTexture *raised=nullptr;
  // Placed trees (SceneryAtlas.h), kept on the card's first placed row: the row each stage mesh's billboard selects,
  // nullptr when it selects none (the original card draws). Dropped with the assets at stage unload.
  std::unordered_map<const Mesh*,Asset*> routes; bool routeLogged=false; };
@@ -210,6 +210,10 @@ bool Prepare(Asset &a){
     if(a.entry.kind=="spectator"){
         int w=0,h=0;for(auto &path:a.entry.frames){PackTexture *t=Load(path);if(!t)return Reject(a,"spectator frame missing, invalid TGA or texture allocation failed");
             if(w&&(t->width!=w||t->height!=h))return Reject(a,"spectator frame dimensions disagree");w=t->width;h=t->height;a.frames.push_back(t);}
+        // Optional raised-arm cheer frame (video.spectator_react). A missing or mismatched one rejects the atlas,
+        // the same as any other frame of a corrupt pack.
+        if(!a.entry.raised.empty()){PackTexture *t=Load(a.entry.raised);if(!t)return Reject(a,"spectator raised frame missing, invalid TGA or texture allocation failed");
+            if(t->width!=w||t->height!=h)return Reject(a,"spectator raised frame dimensions disagree");a.raised=t;}
         return a.ready=!a.frames.empty();
     }
     std::string text;if(!Read(root+a.entry.asset,text))return Reject(a,"tree OBJ missing or unreadable");
@@ -383,13 +387,24 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
         // Heads follow the car, hands up and hops on fast close passes (video.spectator_react, default off).
         // Reads only the replayed car slots (every ordered car, so split screen reacts to both) and the
         // stage clock; card right axis = first row of this card's world matrix.
+        // Car::speed/65536 is world units per 25 Hz stage tick (native France 2:0 demo: 0.85..1.4 per tick
+        // while the car covers 20..31 units a second); the model's cheer gate is in units per second.
+        const float kReactTicksPerSecond=25.f;
         SpectatorReact::Card react{0,0,0};
         if(Sys_GetOption("video.spectator_react",0)!=0){
             SpectatorReact::Car cars[8];int n=0;
-            for(const auto &c:reactCars)cars[n++]={c.x,c.z,c.speed,c.valid&&animationTime-c.at<65536ull*50};
+            for(const auto &c:reactCars)cars[n++]={c.x,c.z,c.speed*kReactTicksPerSecond,c.valid&&animationTime-c.at<65536ull*50};
             react=SpectatorReact::Evaluate(object->position.x/65536.f,object->position.z/65536.f,billboard[0],billboard[2],cars,n);
         }
         PackTexture *t=asset->frames[frame];
+        // Cheering placements hold a raised-arm frame. With the atlas's own raised-arm frame the arm art
+        // replaces the upper-body reach (reach 0); an authored forearm atlas without one holds its peak
+        // pose (frame 2 of 0,a,2a,a) and keeps the reach. Other atlases keep the reach only.
+        float reach=1.f;
+        if(SpectatorReact::HoldRaised(react.cheer,phase)){
+            if(asset->raised){t=asset->raised;reach=0.f;}
+            else if(asset->frames.size()==4)t=asset->frames[2];
+        }
         bool irregular=Sys_GetOption("video.spectator_irregular",1)!=0;
         float left=v[0].x,right=v[0].x;for(int i=1;i<mesh->field_0x10;i++){left=std::min(left,v[i].x);right=std::max(right,v[i].x);}
         float span=right-left;
@@ -398,7 +413,7 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
         if(!irregular){
             for(int i=0;i<mesh->triangleCount;i++)for(int j=0;j<3;j++){
                 unsigned ix=mesh->pTriangles[i].vertexIndex[j];if(ix>=(unsigned)mesh->field_0x10)return false;
-                auto &p=v[ix];float rx,ry;SpectatorReact::Offset(p.y,bottom,height,.5f,animationTime,phase,react,&rx,&ry);
+                auto &p=v[ix];float rx,ry;SpectatorReact::Offset(p.y,bottom,height,.5f,animationTime,phase,react,&rx,&ry,reach);
                 vertices.push_back({p.x+SceneryMotion::ReactiveOffset(p.y,bottom,height,animationTime,phase,excitement)+rx,p.y+ry,p.z,p.nx,p.ny,p.nz,p.diffuseColour,p.specularColour,p.textureCoordinates[0][0],p.textureCoordinates[0][1],0,0});}
         }else{
             // Each source triangle is cut into 16 once per mesh (silhouette and texture mapping unchanged) so the sway can
@@ -420,7 +435,7 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
             for(size_t k=0;k<tpl.verts.size();k++){
                 GfxVertex g=tpl.verts[k];
                 float u=span>0?(g.x-left)/span:0;
-                float rx,ry;SpectatorReact::Offset(g.y,bottom,height,u,animationTime,phase,react,&rx,&ry);
+                float rx,ry;SpectatorReact::Offset(g.y,bottom,height,u,animationTime,phase,react,&rx,&ry,reach);
                 g.x+=SceneryMotion::ReactivePersonOffset(g.y,bottom,height,u,animationTime,phase,excitement)+rx;g.y+=ry;
                 vertices[k]=g;
             }

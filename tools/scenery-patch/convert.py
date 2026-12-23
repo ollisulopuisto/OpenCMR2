@@ -530,16 +530,22 @@ def convert_card(a,rel,decoded,*,bush,archive,stem,crossed=False):
  status=('adaptive-crossed'+('-no-stem-data' if no_stem and not bush else '')) if sparse else 'adaptive-volume-'+shape_class(silhouette_metrics(alpha))
  return asset,status
 
-def articulated_spectator(src):
- # Exact manually authored demo recipe, only for hash-verified spc_mn9a.
- # This is four forearm poses on a 2D atlas, not a general skeleton.
- mask=Image.new('L',src.size);ImageDraw.Draw(mask).polygon([(64,13),(69,8),(96,4),(98,11),(75,16),(70,20)],fill=255)
+MN9A_ARM={'pivot':[68,14],'polygon':[[64,13],[69,8],[96,4],[98,11],[75,16],[70,20]]}
+
+def _mn9a_layers(src):
+ mask=Image.new('L',src.size);ImageDraw.Draw(mask).polygon([tuple(p) for p in MN9A_ARM['polygon']],fill=255)
  arm=src.copy();arm.putalpha(Image.composite(src.getchannel('A'),Image.new('L',src.size),mask))
  base=src.copy();base.putalpha(Image.composite(Image.new('L',src.size),src.getchannel('A'),mask))
  d=ImageDraw.Draw(base)
  d.polygon([(87,11),(88,8),(93,7),(98,8),(101,11),(101,14),(97,16),(92,15)],fill=(74,64,54,255))
  d.polygon([(89,11),(93,10),(99,11),(99,14),(94,16),(90,14)],fill=(129,111,94,255))
  d.polygon([(86,14),(86,11),(89,10),(91,12),(89,15)],fill=(58,50,43,255))
+ return base,arm,mask
+
+def articulated_spectator(src):
+ # Exact manually authored demo recipe, only for hash-verified spc_mn9a.
+ # This is four forearm poses on a 2D atlas, not a general skeleton.
+ base,arm,_=_mn9a_layers(src)
  poses=[]
  for angle in [0,10,20,10]:
   im=base.copy();im.alpha_composite(arm.rotate(gained(angle),resample=Image.Resampling.BICUBIC,center=(68,14)));poses.append(im)
@@ -719,11 +725,10 @@ ANIM_GAIN=1.0  # --animation-gain: scales the spectators' sway distance and arm 
 def gained(angle):
  return max(-110.0,min(110.0,angle*ANIM_GAIN))
 
-def foreground_limb_poses(src,name):
- original_size=src.size
- if src.size!=(128,128):src=src.resize((128,128),Image.Resampling.NEAREST)
- if name=='spc_mn9a':poses=articulated_spectator(src)
- else:
+def _limb_layers(src,name):
+ # 128px source -> (base with the authored plate/donor repair, arm layer, arm mask) for one authored limb.
+ if name=='spc_mn9a':return _mn9a_layers(src)
+ if True:
   r=FOREGROUND_LIMBS[name];mask=Image.new('L',src.size);ImageDraw.Draw(mask).polygon([tuple(p) for p in r['polygon']],fill=255)
   arm=src.copy();arm.putalpha(Image.composite(src.getchannel('A'),Image.new('L',src.size),mask))
   base=src.copy();base.putalpha(Image.composite(Image.new('L',src.size),src.getchannel('A'),mask))
@@ -748,10 +753,70 @@ def foreground_limb_poses(src,name):
    'spc_mn15a':([(21,8),(23,7),(26,8),(28,10),(26,12),(22,11)],(124,104,86,255))}
   if name in plates:
    points,color=plates[name];ImageDraw.Draw(base).polygon(points,fill=color)
+ return base,arm,mask
+
+def _fill_enclosed(base,mask,src):
+ # Vacated arm texels that lie inside the body (opaque non-arm source texels within 6px on both sides, along
+ # the row or the column) are filled from their opaque neighbours; where the arm stuck out into the background
+ # they stay clear.
+ b=np.array(base).astype(np.float32);m=np.array(mask)>0;solid=(np.array(src)[...,3]>0)&~m
+ h,w=m.shape;fill=np.zeros_like(m)
+ for y,x in zip(*np.nonzero(m&(b[...,3]==0))):
+  if (solid[y,max(0,x-6):x].any() and solid[y,x+1:x+7].any()) or (solid[max(0,y-6):y,x].any() and solid[y+1:y+7,x].any()):fill[y,x]=True
+ for _ in range(32):
+  if not fill.any():break
+  opaque=b[...,3]>0;acc=np.zeros((h,w,4),np.float32);n=np.zeros((h,w),np.float32)
+  for dy,dx in ((-1,0),(1,0),(0,-1),(0,1)):
+   sh=np.roll(np.roll(b,dy,0),dx,1);so=np.roll(np.roll(opaque,dy,0),dx,1)
+   acc+=sh*so[...,None];n+=so
+  ready=fill&(n>0);b[ready]=acc[ready]/n[ready][:,None];b[ready,3]=255;fill&=~ready
+ return Image.fromarray(np.clip(np.rint(b),0,255).astype(np.uint8),'RGBA')
+
+def raised_angle(pivot,polygon):
+ # Rotation (PIL degrees, counter-clockwise on screen) that turns the authored forearm from its rest direction
+ # (pivot -> farthest mask vertex) to pointing up, leaning 20 degrees outward. Bounded to +/-160.
+ far=max(polygon,key=lambda p:(p[0]-pivot[0])**2+(p[1]-pivot[1])**2)
+ vx,vy=far[0]-pivot[0],pivot[1]-far[1] # y up
+ now=math.degrees(math.atan2(vy,vx));target=90-20*(1 if vx>=0 else -1)
+ turn=(target-now+180)%360-180
+ return max(-160.0,min(160.0,turn))
+
+def raised_pose(src,name):
+ # Cheer frame for an atlas with an authored limb: the same arm mask and pivot, turned up past the authored
+ # swing. Vacated body texels are filled from neighbours. Same size rules as foreground_limb_poses.
+ original_size=src.size
+ if src.size!=(128,128):src=src.resize((128,128),Image.Resampling.NEAREST)
+ r=MN9A_ARM if name=='spc_mn9a' else FOREGROUND_LIMBS[name]
+ base,arm,mask=_limb_layers(src,name)
+ im=_fill_enclosed(base,mask,src)
+ im.alpha_composite(arm.rotate(raised_angle(r['pivot'],r['polygon']),resample=Image.Resampling.BICUBIC,center=tuple(r['pivot'])))
+ return im.resize((original_size[0]*2,original_size[1]*2),Image.Resampling.NEAREST)
+
+def foreground_limb_poses(src,name):
+ original_size=src.size
+ if src.size!=(128,128):src=src.resize((128,128),Image.Resampling.NEAREST)
+ if name=='spc_mn9a':poses=articulated_spectator(src)
+ else:
+  r=FOREGROUND_LIMBS[name];base,arm,_=_limb_layers(src,name)
   poses=[]
   for angle in r['angles']:
    im=base.copy();im.alpha_composite(arm.rotate(gained(angle),resample=Image.Resampling.BICUBIC,center=tuple(r['pivot'])));poses.append(im)
  return [im.resize((original_size[0]*2,original_size[1]*2),Image.Resampling.NEAREST) for im in poses]
+
+# Raised-arm cheer frames (raised_pose), only where the contact sheet review found the result credible:
+# the forearm comes free of the body and nothing is left behind. Reviewed on the 128px high sources.
+# Rejected: spc_ma02/ma08 (sleeve remnants), spc_ma05 (sliver along the hip), spc_ma11/ma12/spe_06/spe_09
+# (held object or hand stays in front of the body), spe_05/spc_mn7a/spc_mn11a/spc_mn13a (arm crosses the
+# torso: dark hole or smear), spe_08 (folded arm), spc_mn15a (hand detaches from the arm).
+# The 12-frame upper-body-sway atlases have no authored arm mask and keep the engine's upper-body reach.
+RAISED_REVIEWED=frozenset({'spc_ma07','spe_07','spe_10','spc_mn1a','spc_mn9a'})
+
+def spectator_raised(a,rel):
+ # Path of the raised-arm cheer frame for this atlas, or None (manifest: frames field suffix "|path").
+ name=Path(a.get('texture','')).stem
+ if a.get('archive') not in ('frahit.bfl','fralot.bfl','finhit.bfl','finlot.bfl') or name not in RAISED_REVIEWED:return None
+ src=Image.open(a['path']).convert('RGBA');p=root/rel;p.mkdir(parents=True,exist_ok=True)
+ path=p/'raised.tga';raised_pose(src,name).save(path,compression=None);return str(rel/path.name)
 
 def spectator(a,rel):
  p=root/rel;p.mkdir(parents=True,exist_ok=True);src=Image.open(a['path']).convert('RGBA');frames=[]
@@ -886,7 +951,9 @@ def main():
       rows.append('\t'.join(['tree-atlas',archive,leaf,asset,placement(decoded.width,decoded.height,canvas,box),'1']));statuses.append(sub)
      status='atlas-'+str(len(statuses))+':'+','.join(statuses)
     elif rec.get('category')=='spectator':
-     frames=spectator(a,Path('spectators')/rel);rows.append('\t'.join(['spectator',archive,leaf,frames[0],','.join(frames),'6' if len(frames)==4 else '5']));status='articulated-forearm' if len(frames)==4 else 'upper-body-sway'
+     frames=spectator(a,Path('spectators')/rel);raised=spectator_raised(a,Path('spectators')/rel)
+     rows.append('\t'.join(['spectator',archive,leaf,frames[0],','.join(frames)+('|'+raised if raised else ''),'6' if len(frames)==4 else '5']))
+     status=('articulated-forearm' if len(frames)==4 else 'upper-body-sway')+('-raised' if raised else '')
     else:status='retained-original'
     print(f'Converted {i}/{total}: {leaf} ({status})',flush=True)
     if rec.get('category')=='individual-tree':wind_identities.append('\t'.join([key,str(len(data[key])),rec['sha256']]))

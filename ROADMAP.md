@@ -87,9 +87,14 @@ Keep spectators 2D as specified below.
   jumping on fast passes. 2D people stay 2D; volume is for vegetation only.
 - First pass behind `--spectator-react 1` (`video.spectator_react`, default
   off): in-plane card motion only. Heads lean toward the nearest car, and on
-  fast close passes the upper card reaches up, arms wave and people hop. No
-  new atlas frames, so "hands up" is a reach of the upper body, not drawn
-  raised arms. Native Metal look and FPS unverified.
+  fast close passes the upper card reaches up, arms wave and people hop.
+- Raised arms: cheering placements (a per-placement threshold) hold a
+  raised-arm frame. Five reviewed authored-forearm atlases (`spc_ma07`,
+  `spe_07`, `spe_10`, `spc_mn1a`, `spc_mn9a`, high and low) get a prepared
+  raised frame that replaces the upper-body reach. The other authored
+  atlases hold their peak forearm pose and keep the reach. The 12-frame sway
+  atlases keep the reach only: they have no authored arm mask, and their
+  arms sit in pockets, folded or in sleeves the colour of the jacket.
 
 ## How work lands
 

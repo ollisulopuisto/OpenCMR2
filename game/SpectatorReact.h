@@ -15,7 +15,7 @@
 // Neighbouring vertices at the same u move together, so the card never tears.
 // Constants are untuned first guesses; not yet checked on a native Mac.
 namespace SpectatorReact {
-struct Car{float x,z,speed;bool valid;};            // world units, speed in the same units as Car::speed/65536
+struct Car{float x,z,speed;bool valid;};            // world units; speed in world units per second (Car::speed/65536 is per 25 Hz tick)
 struct Card{float attend,cheer,look;};              // attend 0..1 (watching), cheer 0..1 (fast close pass), look -1..1 along the card's right axis
 
 inline float Clamp01(float x){return x<0?0:x>1?1:x;}
@@ -23,7 +23,7 @@ inline float Smooth(float e0,float e1,float x){float t=Clamp01((x-e0)/(e1-e0));r
 
 const float kWatchRadius=45.f;   // heads follow any car this close
 const float kCheerRadius=30.f;   // fast passes this close make people cheer
-const float kCheerSlow=12.f,kCheerFast=24.f; // speed gate for cheering (same speed units as SceneryMotion::Excitement)
+const float kCheerSlow=12.f,kCheerFast=24.f; // speed gate for cheering, world units per second
 
 // One card against every live car. rightX/rightZ: the card's local +x axis in world space
 // (first row of its world matrix); its length does not matter.
@@ -56,10 +56,19 @@ inline Card Evaluate(float cardX,float cardZ,float rightX,float rightZ,const Car
 // would shear the phase apart across the card as the stage clock grows.
 inline float HopTempo(uint32_t phase){return 1.4f+.5f*float((phase*2654435761u)>>8&0xffff)/65535.f;}
 
+// Raised-arm frame (an atlas with a raised-arm cheer frame, or the authored peak forearm pose):
+// a placement holds it while cheer >= its own threshold, 0.2..0.65 by placement, so a fast pass
+// raises hands across the crowd in a spread, not all at once, and the closest cards go first.
+// Per placement only: one atlas frame covers the whole card.
+inline float RaiseThreshold(uint32_t phase){return .2f+.45f*float((phase*2246822519u)>>8&0xffff)/65535.f;}
+inline bool HoldRaised(float cheer,uint32_t phase){return std::isfinite(cheer)&&cheer>0&&cheer>=RaiseThreshold(phase);}
+
 // Card-plane offset for one vertex. y/bottom/height: card vertical extent; u: 0..1 across the card.
 // Head look: top of the card leans toward the car, below the shoulders fixed, feet never slide.
 // Cheer: hands up (upper card reaches upward), arm wave, and hops (whole person lifts, never below the ground).
-inline void Offset(float y,float bottom,float height,float u,uint64_t ticks,uint32_t phase,const Card &card,float *dx,float *dy){
+// reach 0..1 scales the upper-card reach: 0 while the card shows a real raised-arm frame, so the arm
+// art replaces the stretch; 1 otherwise.
+inline void Offset(float y,float bottom,float height,float u,uint64_t ticks,uint32_t phase,const Card &card,float *dx,float *dy,float reach=1.f){
  *dx=0;*dy=0;
  if(!std::isfinite(y)||!std::isfinite(bottom)||!std::isfinite(height)||height<=0||!std::isfinite(u))return;
  if(!std::isfinite(card.attend)||!std::isfinite(card.cheer)||!std::isfinite(card.look))return;
@@ -76,7 +85,7 @@ inline void Offset(float y,float bottom,float height,float u,uint64_t ticks,uint
   float join=Smooth(.3f,.7f,v1); // some people stay down and only wave
   float hop=std::sin(time*tau*tempo+p+u*11.f);if(hop<0)hop=0;
   yy+=cheer*join*hop*height*.08f;
-  yy+=cheer*upper*height*.08f*(.6f+.4f*v2);
+  if(std::isfinite(reach))yy+=Clamp01(reach)*cheer*upper*height*.08f*(.6f+.4f*v2);
   x+=cheer*upper*std::sin(time*tau*tempo*1.25f+u*19.f+p*1.7f)*height*.03f;
  }
  *dx=x;*dy=yy;

@@ -42,6 +42,10 @@ int main(){
  Check(slowCard.attend>.5f,"slow nearby car is watched");
  Check(slowCard.cheer==0,"slow car does not make people jump");
  Check(fastCard.cheer>.5f,"fast close pass makes people cheer");
+ // Native scale: the France 2:0 demo car does 0.85..1.4 units per 25 Hz tick (20..31 units a second).
+ Car demo[1]={{6,0,1.2f*25,true}},crawl[1]={{6,0,.3f*25,true}};
+ Check(Evaluate(0,0,1,0,demo,1).cheer>.5f,"native demo speed (1.2 units per tick, as units per second) cheers");
+ Check(Evaluate(0,0,1,0,crawl,1).cheer==0,"native crawl (0.3 units per tick) does not cheer");
  Car fastFar[1]={{28,0,40,true}};
  Check(Evaluate(0,0,1,0,fastFar,1).cheer<fastCard.cheer,"closer pass cheers more");
 
@@ -146,5 +150,34 @@ int main(){
  }
 
  if(failures)printf("%d failure(s)\n",failures);else printf("spectator_react ok\n");
+ // Raised-arm frame: per placement threshold, no one at rest, everyone at full cheer, a spread in between.
+ {
+  int held=0,total=0;bool monotone=true,quiet=true,full=true;
+  for(uint32_t ph=0;ph<4000;ph+=7){
+   total++;held+=HoldRaised(.42f,ph);
+   quiet&=!HoldRaised(0,ph)&&!HoldRaised(.19f,ph)&&!HoldRaised(NAN,ph);full&=HoldRaised(1,ph)&&HoldRaised(.66f,ph);
+   bool was=false;for(float c=0;c<=1;c+=1/64.f){bool now=HoldRaised(c,ph);if(was&&!now)monotone=false;was=now;}
+  }
+  Check(quiet,"raised arms: nobody at rest or below the lowest threshold");
+  Check(full,"raised arms: everybody at a full cheer");
+  Check(held>total/5&&held<total*4/5,"raised arms: a mid cheer raises some placements, not all");
+  Check(monotone,"raised arms: once up, a stronger cheer keeps them up");
+  Check(RaiseThreshold(1234)==RaiseThreshold(1234)&&RaiseThreshold(1)!=RaiseThreshold(2),"raised arms: threshold per placement, deterministic");
+ }
+ // reach 0 (card shows raised-arm art): no upper-body stretch, hops and look unchanged.
+ {
+  Card cheer{1,1,.5f};bool same=true,lower=true,neutral=true;
+  for(uint64_t t=0;t<2*S;t+=S/25)for(float y=0;y<=1;y+=.125f){
+   float a,b,c,d,e,f;Offset(y,0,1,.3f,t,11,cheer,&a,&b);Offset(y,0,1,.3f,t,11,cheer,&c,&d,0.f);Offset(y,0,1,.3f,t,11,cheer,&e,&f,1.f);
+   same&=a==c&&a==e&&b==f;lower&=d<=b&&d>=0;
+   if(y<.5f)neutral&=b==d; // below the shoulders the reach never applied
+  }
+  Check(same,"reach: default 1 is the old behaviour; sideways motion unchanged");
+  Check(lower,"reach 0: card rises less, never below the ground");
+  Check(neutral,"reach 0: lower body unchanged");
+  float a,b,c,d;Offset(1,0,1,.3f,S/7,11,cheer,&a,&b,0.f);Offset(1,0,1,.3f,S/7,11,cheer,&c,&d,1.f);
+  Check(d-b>.04f,"reach 0: the head no longer stretches up");
+  Offset(1,0,1,.3f,S/7,11,cheer,&a,&b,NAN);Check(std::isfinite(b),"reach: non-finite refused");
+ }
  return failures?1:0;
 }
