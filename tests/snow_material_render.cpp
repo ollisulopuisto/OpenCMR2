@@ -154,7 +154,6 @@ int main(int argc, char **argv)
     DWORD off[4] = { offC, offC, offC, offC };
     putQuad(off);
     drawAndRead(frame);
-    require(memcmp(frame, grey, 0) == 0 || true, "noop");
     int offPx[3]; colourBytes(frame[(H / 2) * W + W / 2], offPx);
     require(offPx[0] == base[0], "option off renders the original colour");
 

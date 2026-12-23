@@ -15,6 +15,16 @@ ELSEWHERE = {
     'tests/manual/test_macos_keychain_transport.py': 'needs a macOS keychain; credential-transport.yml runs it',
     'scripts/tests/test_release_credentials.py': 'credential-transport.yml runs it',
 }
+# Programs compiled so that they keep compiling, and run by hand: why.
+ONLY_BUILT = {
+    'monkey_probe': 'random input over the real game; needs game data',
+    'road_rounding_probe': 'offline look at one owned stage; needs extracted models',
+    'road_crest_probe': 'offline look at one owned stage; needs extracted models',
+    'road_loader_probe': 'needs an owned road model',
+    'road_runtime_probe': 'needs owned stage files',
+    'metalfx_spatial_probe': 'macOS diagnostic behind OPENCMR2_METALFX_PROBE',
+    'dust_plume_motion': 'prints a motion table to look at; dust_plume checks the maths',
+}
 cmake = re.sub(r'(?m)(^|\s)#.*$', '', (root / 'tests/CMakeLists.txt').read_text())   # a comment runs nothing
 # foreach lists name render and wiring tests without their suffix
 for words in re.findall(r'foreach\(render ([^)]*)\)', cmake):
@@ -51,6 +61,16 @@ for name, why in ELSEWHERE.items():
         wrong.append(f'{name}: in ELSEWHERE but gone')
     if '.yml runs it' in why and pathlib.PurePosixPath(name).name not in workflows:
         wrong.append(f'{name}: no workflow runs it')
+# A program that is only compiled checks nothing: its target must be a test's command or argument.
+commands = ' '.join(re.findall(r'(?s)add_test\((.*?)\)\n', re.sub(r'\$\{[^}]*\}|\$<TARGET_FILE:([^>]*)>', r' \1 ', cmake)))
+for target, sources in re.findall(r'(?s)add_executable\((\S+)\s+([^)]*)\)', cmake):
+    if '$' in target or re.search(rf'(?<![\w-]){re.escape(target)}(?![\w-])', commands):
+        continue
+    if target not in ONLY_BUILT:
+        wrong.append(f'{target}: compiled but no test runs it; give the reason in ONLY_BUILT')
+for target in ONLY_BUILT:
+    if not re.search(rf'add_executable\({re.escape(target)}\s', cmake):
+        wrong.append(f'{target}: in ONLY_BUILT but gone')
 if seen < 200:
     wrong.append(f'only {seen} test files found: this check is looking in the wrong place')
 print('\n'.join(wrong) if wrong else f'all {seen} test files are run')

@@ -1,3 +1,6 @@
+# Release-type builds define NDEBUG, which turns every assert() into nothing: a test built that way cannot fail.
+add_compile_options(-UNDEBUG)
+
 # These isolation tests interpose platform symbols - GNU ELF --wrap or
 # multiple-definition override - and use Itanium C++ symbol names.
 # Compiler brand is not the capability: Windows Clang uses COFF/lld-link and

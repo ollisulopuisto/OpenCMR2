@@ -8,6 +8,10 @@ Found broken when first run: four pixel tests lacked Input_SetTouchPicture (all 
 windshield_render lacked four functions and read one frame although the dirt is repainted every fourth;
 test_export_greece_trees had a stale count, rewrote the repository's uprez-textures.json while running, and took
 macOS's /private path for leaked data; test_workflow_policy described an older workflow. The game code was right each time.
+Tests keep assert() (-UNDEBUG in tests/CMakeLists.txt): release-type builds removed it, so tree_wind_radius checked nothing.
+An audit of the 74 tests that only read source text: 15 right as they are, 6 redundant, 53 would pass with the feature
+broken. Two of them demanded a faulty line (touch pads never drawn; OpenGL ignores video.speed_lines). Prefer a test that
+runs the code; if a text test is all there is, say so in it.
 macOS runs are red on main when GitHub never provides a runner ("not acquired"): run the full ctest on a Mac before a merge.
 
 # Rounded road corners on by default on macOS and Windows (23 December 2026)
