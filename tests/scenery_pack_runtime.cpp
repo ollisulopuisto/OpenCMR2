@@ -349,9 +349,18 @@ if(argc<2)return 0;base=argv[1];legacy=argc>2&&!strcmp(argv[2],"legacy");separat
    CHECK(logs.find("tree wind active")!=std::string::npos);
    if(argc>3){std::ofstream evidence(argv[3]);for(auto &v:beforeWind)evidence<<"before "<<v.x<<" "<<v.y<<" "<<v.z<<"\n";for(auto &v:captured)evidence<<"after "<<v.x<<" "<<v.y<<" "<<v.z<<"\n";}
 
+   // Stage objects with the same card share pVertexData, but each draws from its own vertex buffer slot, which
+   // the relight (Scene_RelightSector) writes for that object: the wind card takes the slot's colours.
+   {GfxVertexBuffer *slot=Gfx_CreateVertexBuffer(4);GfxVertex *w=Gfx_LockVertexBuffer(slot);for(int i=0;i<4;i++){w[i].diffuse=0xff112233+i;w[i].specular=0x80000000;}Gfx_UnlockVertexBuffer(slot);
+    manager.pVertexBuffers[5]=slot;mesh.vertexBufferIndex=5;mesh.vertexOffset=1;
+    CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);CHECK(captured.size()==3);
+    for(int k=0;k<3;k++){unsigned ix=triangle.vertexIndex[k];CHECK(captured[k].diffuse==0xff112233+1+ix&&captured[k].specular==0x80000000);}
+    mesh.vertexOffset=2;CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE); // slot range past the buffer: pVertexData
+    for(int k=0;k<3;k++)CHECK(captured[k].diffuse==verts[triangle.vertexIndex[k]].diffuseColour);
+    manager.pVertexBuffers[5]=nullptr;Gfx_DestroyVertexBuffer(slot);mesh.vertexBufferIndex=0;mesh.vertexOffset=0;}
    windEnabled=false;CHECK(!SceneryPack_Draw(&object,(float*)&billboard));windEnabled=true;
    SceneryPack_RegisterSource(&source,"bad",3);CHECK(!SceneryPack_Draw(&object,(float*)&billboard));
-   unsigned td=0,wd=0,og=0,fc=1;SceneryPack_GetTreeStatus(&td,&wd,&og,&fc);CHECK(wd==2&&td==1&&fc==0); // no eye set: LOD gate never declines
+   unsigned td=0,wd=0,og=0,fc=1;SceneryPack_GetTreeStatus(&td,&wd,&og,&fc);CHECK(wd==4&&td==1&&fc==0); // no eye set: LOD gate never declines
    strcpy(source.name,"spc_mn9a.dds");
    SceneryPack_RegisterSource(&source,"xyz",3);CHECK(!SceneryPack_Draw(&object,(float*)&billboard));
    CHECK(logs.find("spectator sidecar active")!=std::string::npos);
