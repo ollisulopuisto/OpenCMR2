@@ -1,3 +1,29 @@
+# Round roads: hairpin outsides, and the dirt roads of five stages (23 December 2026)
+
+Two reasons corners were still sharp with --roads round, both in game/RoadRounding.h.
+1. Outside corners. What held them was not the 0.5 m / 8% width cap (4 of 5,115 corners still over 10
+degrees on the 94 hi models) but the height bound (4,114): cutting a corner stretched the verge triangle
+into the road, and beside a sloped verge that left the real ground by more than 8 cm, so the cut was
+shrunk away. Now the ground beside the road is not touched at all. The strip between the curve and the
+old outline is a "ledge": the verge's texture, running on past the old edge, on the original road surface.
+Only road faces are re-cut. One surface bound again, 4.5 cm. Then the width cap showed on long-edged
+hairpins (gre01: flats with small arcs), so for outside corners it grows with the turn, from 0.5 m / 8% at
+15 degrees to 1.0 m / 12% of the road width at 30.
+2. The road texture pattern missed the dirt roads M_Gr4/M_GrT4 (uk01, uk04: 79% of the route) and Dt_
+(uk06, uk08: 21% and 47%), and mud MR_ and tarmac T_ on ken03 (52%). They are 7-10 m wide between
+grass, with their own collision surface (19, 16, 0). The old comment called M_Gr a field; it is not.
+Those roads were never rounded. All other hi stages have at least 97% of the route on matched road.
+All 188 models at variation 60, before -> after: outline corners over 10 degrees 15,299 (of 66,216) ->
+2,914 (of 67,588, more road counted); cramped arcs on outside corners 1,048 with the old cap -> 86.
+Overshoot stays 0.000 m at variation 0, 60 and 100. Narrowing p95 0.238 -> 0.268 m, mean 0.072 -> 0.081,
+max 0.544 -> 0.940, area 1.08 -> 1.22%. Triangles x2.5 as before, load time slightly lower (mean 0.18 s).
+Thin triangles (<3 degrees) 114,599 -> about 836,000: the ledges are long and narrow; they lie flat on the
+road and share all their vertices, so no gaps. Each ledge costs two triangles, so some verge edges further
+out lose their curve (corridor rounded 318,970 of 468,340; was 339,649 of 465,598). Left sharp: mostly
+turns of 60 degrees and more (junction corners).
+Tests: tests/road_rounding.cpp was red (pattern names; 60% banks beside the road kept the corners sharp).
+ctest 247/247 on macOS arm64 (1 skipped). VERIFIED natively: France `2:0` capture (10 frames, no gaps
+or flicker seen in the stills). UNVERIFIED: hairpins and the five dirt-road stages natively.
 # Round roads: the visible road is never wider than the real one (23 December 2026)
 
 Owner rule: err towards the road looking narrower. Grip comes from the collision triangle, and the

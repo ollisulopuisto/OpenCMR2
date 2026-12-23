@@ -56,8 +56,8 @@ void CurvedRoad_Begin(GenericFile *a,const char*stage){
   if(!rp){Sys_Log("roads: round: allocation failed; original render kept");return;}
   if(CGame::RegisterCallback((void*)Clear,nullptr)<0){CFileBuffer::FreeGenericFileBuffer(rp);Sys_Log("roads: round: no lifecycle callback slot; original render kept");return;}
   memcpy(rp,out.data(),out.size());render=rp;contact=nullptr;selected=true;
-  Sys_Log("roads: round: %s VISUAL-ONLY rounded %d/%d road outline edges and %d/%d shoulder/verge edges (variation %d, %d wobbling, %d strip pairs; %d outside corners cut inward, max %.2fm; visible road inside the original; +%d vertices, %d->%d triangles, max %.2fm); ORIGINAL contact/FIN/route/physics; native appearance unverified",
-   stage,st.roundedEdges,st.outlineEdges,st.corridorRounded,st.corridorEdges,opt.variation,st.wobbleEdges,st.mergedPairs,st.cutCorners,st.maxCut,st.addedVertices,st.trianglesBefore,st.trianglesAfter,st.maxOffset);
+  Sys_Log("roads: round: %s VISUAL-ONLY rounded %d/%d road outline edges and %d/%d shoulder/verge edges (variation %d, %d wobbling, %d strip pairs; %d outside corners cut inward, max %.2fm, %d verge ledges on the road surface; visible road inside the original; +%d vertices, %d->%d triangles, max %.2fm); ORIGINAL contact/FIN/route/physics; native appearance unverified",
+   stage,st.roundedEdges,st.outlineEdges,st.corridorRounded,st.corridorEdges,opt.variation,st.wobbleEdges,st.mergedPairs,st.cutCorners,st.maxCut,st.ledges,st.addedVertices,st.trianglesBefore,st.trianglesAfter,st.maxOffset);
   return;
  }
  // Per-stage exact-source table (StageGates.h): unknown stages keep originals.

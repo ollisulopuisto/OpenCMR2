@@ -95,9 +95,11 @@ Keep spectators 2D as specified below.
   only longitudinal edges wobble.
 - The visible road is never wider than the real (collision) road: outside
   corners are cut inward, inside curves and the wobble only eat into the
-  road (at most 0.5 m and 8% of the road width per side, plus up to 5 cm of
-  wobble at the default variation). Zero overshoot on all 188 models.
-  Checked natively on France only.
+  road (at most 0.5 m and 8% of the road width per side, up to 1 m and 12%
+  on hairpin outsides, plus up to 5 cm of wobble at the default variation).
+  The strip that is given up is drawn as verge on the road's own surface, so
+  steep banks no longer keep corners sharp. Zero overshoot on all 188 models.
+  Checked natively on France only. Junction corners over 60 degrees stay.
 - Next: crests keep their original vertical facets, and corners at a
   mesh's open edge cannot move.
 

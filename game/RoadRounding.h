@@ -17,8 +17,11 @@
 // collision triangle under the wheel, so road drawn past the original outline
 // would look like tarmac and grip like grass. Road/ground outline points
 // therefore only move toward the road: outside corners of a bend are cut (the
-// corner vertex itself moves in), inside corners keep their vertex and the
-// curve bulges into the road, and wobble only eats into the road. Boundaries
+// road's corner moves in), inside corners keep their vertex and the curve
+// bulges into the road, and wobble only eats into the road. The ground beside
+// the road is not touched: the strip between the curve and the old outline
+// becomes a ledge, drawn with the verge's texture but lying on the original
+// road surface, so even a steep bank next to the road stays where it is. Boundaries
 // between two road surfaces keep a curve through their corners: either side is
 // road, so neither direction is safer, and the two errors stay equal.
 //
@@ -54,7 +57,7 @@ struct Stats{
  // Longitudinal rows inside one road texture (lane/rut lines of the road surface).
  int interiorEdges=0,interiorRounded=0;
  // Outside corners of the outline cut toward the road, and the largest cut (metres).
- int cutCorners=0;double maxCut=0;
+ int cutCorners=0,cappedCorners=0,ledges=0;double maxCut=0; // capped: arc shorter than 70% of its half edge
 };
 struct Options{
  double degreesPerPoint=3.0; // one extra point per this much turn at the edge's ends
@@ -68,6 +71,8 @@ struct Options{
  bool mergePairs=true;       // retriangulate split face pairs as strips (fewer slivers) when the surface stays put
  double maxNarrow=0.5;       // the outline curve gives up at most this much road per side (metres)...
  double maxNarrowShare=0.08; // ...and at most this share of the local road width (wobble adds up to 0.08 m * variation)
+ double maxHairpinCut=1.0;       // outside corners: the two limits grow to these from a 15 to a 30 degree turn,
+ double maxHairpinShare=0.12;    // so hairpins with long straight edges get a wide arc, not flats with small corners
  bool interiorRows=true;     // also bend the road surface's own longitudinal rows (same texture on both sides)
 };
 
@@ -284,8 +289,9 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
    if(len[0]<1e-6||len[1]<1e-6)continue;const double c=-(d[0].x*d[1].x+d[0].z*d[1].z),ang=std::acos(std::max(-1.0,std::min(1.0,c)));
    // Same 60 degree limit as the chains; the road must be the narrow side at both edges.
    if(ang<0.01||ang>=60/57.29577951308232)continue;const double w=d[0].x*d[1].z-d[0].z*d[1].x;if(w*side[0]<=0||w*side[1]>=0)continue;
-   V2 in{d[0].x+d[1].x,d[0].z+d[1].z};double il=std::hypot(in.x,in.z);in.x/=il;in.z/=il;const double limit=narrowCap(widthFrom(wxz[v],in,wy[v]));
-   double h=0.5*std::min(len[0],len[1])*(1-var*0.45*cornerHash((int)v));h=std::min(h,2*limit/std::sin(ang/2));
+   V2 in{d[0].x+d[1].x,d[0].z+d[1].z};double il=std::hypot(in.x,in.z);in.x/=il;in.z/=il;const double width=widthFrom(wxz[v],in,wy[v]),sharp=std::max(0.0,std::min(1.0,(ang*57.29577951308232-15)/15));
+   const double limit=std::max(0.0,std::min(opt.maxNarrow+(opt.maxHairpinCut-opt.maxNarrow)*sharp,(opt.maxNarrowShare+(opt.maxHairpinShare-opt.maxNarrowShare)*sharp)*width));
+   double h=0.5*std::min(len[0],len[1])*(1-var*0.45*cornerHash((int)v));h=std::min(h,2*limit/std::sin(ang/2));if(ang>10/57.29577951308232&&h<0.35*std::min(len[0],len[1]))st.cappedCorners++;
    if(h<1e-3)continue;reach[v]=h;cut[v]={h/4*(d[0].x+d[1].x),h/4*(d[0].z+d[1].z)};}}
  // Desired shape per edge: point count and target offsets (curve + variation).
  struct Want{int count=0,curveCount=0;bool wobble=false;std::vector<V2> lin,off;std::vector<double> s;};
@@ -327,7 +333,7 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
    double width=40;for(double s:{0.15,0.5,0.85})width=std::min(width,widthFrom({A.x+(Z.x-A.x)*s,A.z+(Z.z-A.z)*s},in,wy[e.a]+(wy[e.z]-wy[e.a])*s));
    const double limit=narrowCap(width),k=peak>limit?limit/peak:1;
    auto arc=[](const End&E,double x){if(E.h<=0||x>=E.h)return 0.0;const double q=1-E.cs,c=E.cs+x/E.h,t=c/(E.cs+std::sqrt(std::max(0.0,E.cs*E.cs+q*c)));return t>=1?0.0:E.h*(1-t)*(1-t)*E.sn;};
-   auto off=[&](double x){return std::min(limit,arc(EA,x)+arc(EZ,len-x)+k*bump(x/len));};
+   auto off=[&](double x){return arc(EA,x)+arc(EZ,len-x)+k*bump(x/len);};
    // Points at equal shares of the curve's own turn (with a little even spacing).
    const double lo=EA.h/4*(1-EA.cs),hi=len-EZ.h/4*(1-EZ.cs);const int N=64;double acc[N+1];acc[0]=0;double total=0,turns[N+1];
    for(int i=0;i<=N;i++){double x=lo+(hi-lo)*i/N,g=(hi-lo)/N;turns[i]=i==0||i==N?0:std::fabs(off(x+g)-2*off(x)+off(x-g))/g;total+=turns[i];}
@@ -335,6 +341,7 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
    for(int j=1;j<=w.count;j++){double target=acc[N]*j/(w.count+1);int i=1;while(i<N&&acc[i]<target)i++;double x=lo+(hi-lo)*(i-1+(target-acc[i-1])/(acc[i]-acc[i-1]))/N,s=x/len,o=off(x);
     V2 lin{A.x+(Z.x-A.x)*s,A.z+(Z.z-A.z)*s};
     if(amp>0){double wob=amp*0.5*(1+Noise(seed,lin.x,lin.z,wave))*std::sin(3.14159265358979*s);o+=wob;st.maxWobble=std::max(st.maxWobble,wob);}
+    o=std::max(o,0.01); // the ledge beside the curve keeps a real width
     w.lin.push_back(lin);w.off.push_back({in.x*o,in.z*o});w.s.push_back(s);}
    return;}
   for(int j=1;j<=w.count;j++){double s=double(j)/(w.count+1);V2 lin{A.x+(Z.x-A.x)*s,A.z+(Z.z-A.z)*s};
@@ -355,8 +362,8 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
  // corridor curves, the road outline last.
  for(int pass=0;pass<64;pass++){std::vector<uint32_t> add(nm,0);long long tris=0;std::vector<std::vector<int>> users(nm);
   for(size_t ei=0;ei<edges.size();ei++){if(!want[ei].count)continue;const Edge&e=edges[ei];uint32_t a0,z0,a1,z1;ends(e.near,e,a0,z0);ends(e.far,e,a1,z1);
-   int m0=faces[e.near].mesh,m1=faces[e.far].mesh;add[m0]+=want[ei].count;users[m0].push_back((int)ei);
-   if(m1!=m0||a0!=a1||z0!=z1){add[m1]+=want[ei].count;if(m1!=m0)users[m1].push_back((int)ei);}tris+=2*want[ei].count;}
+   int m0=faces[e.near].mesh,m1=faces[e.far].mesh;add[m0]+=want[ei].count+(e.kind==0);users[m0].push_back((int)ei);
+   if(m1!=m0||a0!=a1||z0!=z1){add[m1]+=want[ei].count+(e.kind==0?2:0);if(m1!=m0)users[m1].push_back((int)ei);}tris+=2*want[ei].count+(e.kind==0?2:0);}
   // Whole model: at most about 2.5x the original triangles (memory, draw cost), never past the 16-bit limit.
   const long long limit=std::min<long long>(65000,(long long)(nf*2.5)+4000);
   std::vector<int> pool;bool global=nf+tris>limit;
@@ -386,16 +393,18 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
   std::vector<int> cand{e.near,e.far};for(int v:{e.a,e.z})for(int f:vertFaces[v])if(f!=e.near&&f!=e.far)cand.push_back(f);
   std::sort(cand.begin()+2,cand.end());cand.erase(std::unique(cand.begin()+2,cand.end()),cand.end());
   for(int j=0;j<w.count;j++){V2 lin=w.lin[j];double dx=w.off[j].x*scale[ei],dz=w.off[j].z*scale[ei];const Face*host=nullptr;V2 p=lin;
-   if(e.kind!=0){const double s=w.s[j];dx+=(cxz[e.a].x-wxz[e.a].x)*(1-s)+(cxz[e.z].x-wxz[e.z].x)*s;dz+=(cxz[e.a].z-wxz[e.a].z)*(1-s)+(cxz[e.z].z-wxz[e.z].z)*s;} // follow moved ends
+   if(e.kind>=2){const double s=w.s[j];dx+=(cxz[e.a].x-wxz[e.a].x)*(1-s)+(cxz[e.z].x-wxz[e.z].x)*s;dz+=(cxz[e.a].z-wxz[e.a].z)*(1-s)+(cxz[e.z].z-wxz[e.z].z)*s;} // follow moved ends
    for(int tries=0;tries<8&&!host;tries++){V2 q{lin.x+dx,lin.z+dz};for(int f:cand){const Face&F=faces[f];if(flat(F)&&std::fabs(area(F))>1e-6&&inside(F,q)){p=q;host=&F;break;}}if(!host){dx*=.5;dz*=.5;}}
    double y=host?planeY(*host,p):wy[e.a]+(wy[e.z]-wy[e.a])*w.s[j];
    plan[ei].push_back({(double)(float)p.x,(double)(float)p.z,(double)(float)y,w.s[j]});}};
  for(size_t ei=0;ei<edges.size();ei++)build(ei);
+ // The outline cuts road faces only; the ground beside it stays whole (see ledges).
+ auto cuts=[&](const Face&f,int ei){return edges[ei].kind!=0||f.road;};
  // Polygon of a face: corners and the split points of its edges, in corner order.
  struct PV{V2 p;double y;int face,corner,edge,j;};
  auto polygon=[&](int fi){std::vector<PV> poly;const Face&f=faces[fi];
-  for(int k=0;k<3;k++){poly.push_back({cxz[f.weld[k]],cy[f.weld[k]],fi,k,-1,-1});
-   auto it=edgeOf.find(ekey(f.weld[k],f.weld[(k+1)%3]));if(it==edgeOf.end())continue;int ei=it->second;const auto&pts=plan[ei];if(pts.empty())continue;
+  for(int k=0;k<3;k++){poly.push_back({f.road?cxz[f.weld[k]]:wxz[f.weld[k]],f.road?cy[f.weld[k]]:wy[f.weld[k]],fi,k,-1,-1});
+   auto it=edgeOf.find(ekey(f.weld[k],f.weld[(k+1)%3]));if(it==edgeOf.end()||!cuts(f,it->second))continue;int ei=it->second;const auto&pts=plan[ei];if(pts.empty())continue;
    bool fwd=edges[ei].a==f.weld[k];for(size_t q=0;q<pts.size();q++){size_t j=fwd?q:pts.size()-1-q;poly.push_back({{pts[j].x,pts[j].z},pts[j].y,fi,-1,ei,(int)j});}}
   return poly;};
  auto minAngle=[](V2 a,V2 b,V2 c){auto ang=[](V2 p,V2 q,V2 r){double ax=q.x-p.x,az=q.z-p.z,bx=r.x-p.x,bz=r.z-p.z;double l=std::hypot(ax,az)*std::hypot(bx,bz);if(l<1e-18)return 0.0;return std::acos(std::max(-1.0,std::min(1.0,(ax*bx+az*bz)/l)));};
@@ -430,25 +439,23 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
   std::vector<std::pair<int,int>> stack{{0,m-1}};
   while(!stack.empty()){auto [i,j]=stack.back();stack.pop_back();if(j-i<2)continue;int k=best[size_t(i)*m+j].k;tri.push_back({i,k,j});stack.push_back({i,k});stack.push_back({k,j});}
   if(worst)*worst=root.lo;return true;};
- // The cut surface must stay within 4.5 cm (road) or 8 cm (ground: the strip
- // where a verge reaches into a cut corner) of the original surface (sampled at
+ // The cut surface must stay within 4.5 cm of the original surface (sampled at
  // each new triangle's centroid and edge midpoints against the original
  // triangles around `around`).
  auto surfaceOk=[&](const std::vector<PV>&poly,const std::vector<std::array<int,3>>&tri,std::initializer_list<int> around){
   std::vector<int> cand;for(int fi:around){cand.push_back(fi);for(int k=0;k<3;k++)for(int g:vertFaces[faces[fi].weld[k]])cand.push_back(g);}
   std::sort(cand.begin(),cand.end());cand.erase(std::unique(cand.begin(),cand.end()),cand.end());
-  const double tolerance=faces[*around.begin()].road?0.045:0.08;
   static const double W[4][3]={{.5,.5,0},{0,.5,.5},{.5,0,.5},{1/3.,1/3.,1/3.}};
   for(auto&t:tri)for(auto&w:W){V2 p{poly[t[0]].p.x*w[0]+poly[t[1]].p.x*w[1]+poly[t[2]].p.x*w[2],poly[t[0]].p.z*w[0]+poly[t[1]].p.z*w[1]+poly[t[2]].p.z*w[2]};
    double y=poly[t[0]].y*w[0]+poly[t[1]].y*w[1]+poly[t[2]].y*w[2];double best=1e30;
    for(int g:cand){const Face&G=faces[g];if(std::fabs(area(G))<1e-6||!inside(G,p))continue;double o=planeY(G,p);if(std::fabs(o-y)<std::fabs(best-y))best=o;}
-   if(best>=1e29||std::fabs(best-y)>tolerance)return false;} // off every nearby original triangle counts as off the surface
+   if(best>=1e29||std::fabs(best-y)>0.045)return false;} // off every nearby original triangle counts as off the surface
   return true;};
  // Faces touched by split edges or moved corners.
- auto split=[&](int fi){const Face&f=faces[fi];for(int k=0;k<3;k++){if(moved(f.weld[k]))return true;auto it=edgeOf.find(ekey(f.weld[k],f.weld[(k+1)%3]));if(it!=edgeOf.end()&&!plan[it->second].empty())return true;}return false;};
- auto faceEdges=[&](int fi,std::vector<int>&out_){out_.clear();const Face&f=faces[fi];for(int k=0;k<3;k++){auto it=edgeOf.find(ekey(f.weld[k],f.weld[(k+1)%3]));if(it!=edgeOf.end()&&!plan[it->second].empty())out_.push_back(it->second);}};
- std::vector<int> touched;for(size_t ei=0;ei<edges.size();ei++)if(!plan[ei].empty()){touched.push_back(edges[ei].near);touched.push_back(edges[ei].far);}
- for(size_t v=0;v<wxz.size();v++)if(moved((int)v))touched.insert(touched.end(),vertFaces[v].begin(),vertFaces[v].end());
+ auto split=[&](int fi){const Face&f=faces[fi];for(int k=0;k<3;k++){if(f.road&&moved(f.weld[k]))return true;auto it=edgeOf.find(ekey(f.weld[k],f.weld[(k+1)%3]));if(it!=edgeOf.end()&&cuts(f,it->second)&&!plan[it->second].empty())return true;}return false;};
+ auto faceEdges=[&](int fi,std::vector<int>&out_){out_.clear();const Face&f=faces[fi];for(int k=0;k<3;k++){auto it=edgeOf.find(ekey(f.weld[k],f.weld[(k+1)%3]));if(it!=edgeOf.end()&&cuts(f,it->second)&&!plan[it->second].empty())out_.push_back(it->second);}};
+ std::vector<int> touched;for(size_t ei=0;ei<edges.size();ei++)if(!plan[ei].empty()){touched.push_back(edges[ei].near);if(edges[ei].kind!=0)touched.push_back(edges[ei].far);}
+ for(size_t v=0;v<wxz.size();v++)if(moved((int)v))for(int f:vertFaces[v])if(faces[f].road)touched.push_back(f);
  std::sort(touched.begin(),touched.end());touched.erase(std::unique(touched.begin(),touched.end()),touched.end());
  std::vector<std::vector<std::array<int,3>>> faceTris(nf);std::vector<std::vector<PV>> facePoly(nf);
  // Plan overlap of two triangles' interiors (touching is not overlap).
@@ -468,17 +475,28 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
    bool hit=false;for(auto&a:mine){for(auto&b:theirs)if(overlap(a.data(),b.data())){hit=true;break;}if(hit)break;}
    if(hit){ok=false;if(!faceTris[h].empty())culprits.push_back(h);}}
   return ok;};
+ // Ledge of an outline edge: old edge, then the curve back (in the road face's
+ // corner order). Vertex tags: corner 0/1 = old end a/z, 2/3 = moved end a/z.
+ std::vector<std::vector<PV>> ledgePoly(edges.size());std::vector<std::vector<std::array<int,3>>> ledgeTris(edges.size());
+ auto ledge=[&](int ei){const Edge&e=edges[ei];auto&poly=ledgePoly[ei];auto&tri=ledgeTris[ei];poly.clear();tri.clear();if(e.kind!=0||(plan[ei].empty()&&!moved(e.a)&&!moved(e.z)))return true;
+  bool fwd;edgeCorner(faces[e.near],e.a,e.z,fwd);const int c0=fwd?0:1,v0=fwd?e.a:e.z,v1=fwd?e.z:e.a;const auto&pts=plan[ei];
+  poly.push_back({wxz[v0],wy[v0],e.far,c0,ei,-1});poly.push_back({wxz[v1],wy[v1],e.far,1-c0,ei,-1});if(moved(v1))poly.push_back({cxz[v1],cy[v1],e.far,3-c0,ei,-1});
+  for(size_t q=0;q<pts.size();q++){size_t j=fwd?pts.size()-1-q:q;poly.push_back({{pts[j].x,pts[j].z},pts[j].y,e.far,-1,ei,(int)j});}
+  if(moved(v0))poly.push_back({cxz[v0],cy[v0],e.far,2+c0,ei,-1});
+  return triangulate(poly,area(faces[e.near])>0?1:-1,tri,nullptr)&&surfaceOk(poly,tri,{e.near});};
  // Validate; a face that cannot be cut cleanly halves its edges' offsets, then straightens them.
- {std::vector<char> dirty(nf,1);
+ {std::vector<char> dirty(nf,1),ledgeDirty(edges.size(),1);
  for(int iter=0;iter<30;iter++){std::vector<int> bad;
   for(int fi:touched){if(!dirty[fi])continue;dirty[fi]=0;if(!split(fi)){facePoly[fi].clear();faceTris[fi].clear();continue;}facePoly[fi]=polygon(fi);
    if(!triangulate(facePoly[fi],area(faces[fi])>0?1:-1,faceTris[fi],nullptr)||!surfaceOk(facePoly[fi],faceTris[fi],{fi})){bad.push_back(fi);faceTris[fi].clear();}}
   {std::vector<int> culprits;for(int fi:touched){if(faceTris[fi].empty())continue;if(!coverOk(fi,culprits)){bad.push_back(fi);bad.insert(bad.end(),culprits.begin(),culprits.end());}}}
+  for(size_t ei=0;ei<edges.size();ei++)if(edges[ei].kind==0&&ledgeDirty[ei]){ledgeDirty[ei]=0;if(!ledge((int)ei))bad.push_back(edges[ei].near);}
   std::sort(bad.begin(),bad.end());bad.erase(std::unique(bad.begin(),bad.end()),bad.end());
   if(bad.empty())break;
-  std::vector<int> es,vs_;for(int fi:bad){faceEdges(fi,es);for(int ei:es){scale[ei]=iter<9?scale[ei]*0.7:0;build(ei);dirty[edges[ei].near]=dirty[edges[ei].far]=1;}for(int k=0;k<3;k++)if(moved(faces[fi].weld[k]))vs_.push_back(faces[fi].weld[k]);}
+  std::fill(ledgeDirty.begin(),ledgeDirty.end(),0);
+  std::vector<int> es,vs_;for(int fi:bad){faceEdges(fi,es);for(int ei:es){scale[ei]=iter<9?scale[ei]*0.7:0;build(ei);dirty[edges[ei].near]=dirty[edges[ei].far]=1;ledgeDirty[ei]=1;}if(faces[fi].road)for(int k=0;k<3;k++)if(moved(faces[fi].weld[k]))vs_.push_back(faces[fi].weld[k]);}
   std::sort(vs_.begin(),vs_.end());vs_.erase(std::unique(vs_.begin(),vs_.end()),vs_.end());
-  for(int v:vs_){cutScale[v]=iter<12?cutScale[v]*0.7:0;placeCorner(v);for(int f:vertFaces[v]){dirty[f]=1;for(int k=0;k<3;k++){auto it=edgeOf.find(ekey(faces[f].weld[k],faces[f].weld[(k+1)%3]));
+  for(int v:vs_){cutScale[v]=iter<12?cutScale[v]*0.7:0;placeCorner(v);for(int f:vertFaces[v]){dirty[f]=1;for(int k=0;k<3;k++){auto it=edgeOf.find(ekey(faces[f].weld[k],faces[f].weld[(k+1)%3]));if(it!=edgeOf.end())ledgeDirty[it->second]=1;
    if(it!=edgeOf.end()&&edges[it->second].kind!=0&&!plan[it->second].empty()){build(it->second);dirty[edges[it->second].near]=dirty[edges[it->second].far]=1;}}}}
   if(iter==29)return false;}}
  // Strips: two faces of the same material in one mesh sharing an unsplit edge
@@ -513,27 +531,34 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
   const Edge&e=edges[ei];V2 A=wxz[e.a],Z=wxz[e.z];for(auto&q:plan[ei])st.maxOffset=std::max(st.maxOffset,std::hypot(q.x-(A.x+(Z.x-A.x)*q.s),q.z-(A.z+(Z.z-A.z)*q.s)));}
  if(!st.roundedEdges)return false;
  for(size_t v=0;v<wxz.size();v++)if(moved((int)v)){st.cutCorners++;st.maxCut=std::max(st.maxCut,std::hypot(cxz[v].x-wxz[v].x,cxz[v].z-wxz[v].z));}
- // Re-emit every mesh: original vertex/light prefix kept (only the positions of cut corners change), new vertices appended.
+ // Re-emit every mesh: original vertex/light prefix untouched, new vertices appended.
+ std::vector<std::vector<int>> meshLedges(nm);for(size_t ei=0;ei<edges.size();ei++)if(!ledgeTris[ei].empty()){meshLedges[faces[edges[ei].far].mesh].push_back((int)ei);st.ledges++;}
  std::vector<uint8_t> headers(in+ms,in+ss),tris,verts,lights;tris.reserve(size_t(nt)*76*2);
  uint32_t totalTris=0;
  for(int mi=0;mi<nm;mi++){const MeshInfo&m=meshes[mi];
   std::vector<uint8_t> vv(in+vs+m.vo,in+vs+m.vo+size_t(m.vc)*48),ll(in+ls+m.lo,in+ls+m.lo+size_t(m.vc)*4);
-  for(uint32_t t=0;t<m.tc;t++){const Face&f=faces[(m.to/76)+t];for(int k=0;k<3;k++)if(moved(f.weld[k])){uint8_t*v=&vv[size_t(f.local[k])*48];PutF32(v,(float)cxz[f.weld[k]].x);PutF32(v+4,(float)cy[f.weld[k]]);PutF32(v+8,(float)cxz[f.weld[k]].z);}}
   std::map<std::tuple<int,int,uint32_t,uint32_t>,uint32_t> made; // (edge, point, local a, local z) -> local vertex
   uint32_t ntri=0;
   // Vertex id and colour of a polygon vertex as used by face `fi`'s record.
   auto vertexOf=[&](const PV&v,uint32_t&id,uint8_t col[4]){const Face&f=faces[v.face];const uint8_t*tr=f.rec;
-   if(v.corner>=0){id=f.local[v.corner];memcpy(col,tr+52+v.corner*4,4);return;}
+   if(v.corner>=0&&v.edge<0){id=f.local[v.corner];memcpy(col,tr+52+v.corner*4,4);const int w=f.weld[v.corner];if(!f.road||!moved(w))return;
+    auto it=made.find(std::make_tuple(-1,0,id,0u));if(it==made.end()){uint8_t nvx[48];memcpy(nvx,&vv[size_t(id)*48],48);PutF32(nvx,(float)cxz[w].x);PutF32(nvx+4,(float)cy[w]);PutF32(nvx+8,(float)cxz[w].z);int32_t lv;memcpy(&lv,&ll[size_t(id)*4],4);
+     const uint32_t nid=uint32_t(vv.size()/48);vv.insert(vv.end(),nvx,nvx+48);ll.insert(ll.end(),(uint8_t*)&lv,(uint8_t*)&lv+4);it=made.emplace(std::make_tuple(-1,0,id,0u),nid).first;st.addedVertices++;}
+    id=it->second;return;}
    const Edge&e=edges[v.edge];bool fwd;int k=edgeCorner(f,e.a,e.z,fwd);int ka=fwd?k:(k+1)%3,kz=fwd?(k+1)%3:k;uint32_t la=f.local[ka],lz=f.local[kz];
-   const Point&q=plan[v.edge][v.j];double s=q.s;
+   if(v.corner==0||v.corner==1){const int c=v.corner==0?ka:kz;id=f.local[c];memcpy(col,tr+52+c*4,4);return;} // ledge: old corner
+   // Curve point, or a ledge's moved corner; on a ledge the ground texture runs on past the old edge.
+   Point q;if(v.corner<0)q=plan[v.edge][v.j];else{const V2 A=wxz[e.a],Z=wxz[e.z];const double l2=(Z.x-A.x)*(Z.x-A.x)+(Z.z-A.z)*(Z.z-A.z);q={v.p.x,v.p.z,v.y,std::max(0.0,std::min(1.0,((v.p.x-A.x)*(Z.x-A.x)+(v.p.z-A.z)*(Z.z-A.z))/l2))};}
+   const double s=q.s;double run=0,foot=0;int kc=3-ka-kz;if(e.kind==0&&!f.road){const V2 A=wxz[e.a],Z=wxz[e.z],C=wxz[f.weld[kc]];const double dx=Z.x-A.x,dy=wy[e.z]-wy[e.a],dz=Z.z-A.z,cx=C.x-A.x,cy_=wy[f.weld[kc]]-wy[e.a],cz=C.z-A.z,l2=dx*dx+dy*dy+dz*dz;
+    foot=(cx*dx+cy_*dy+cz*dz)/l2;const double rx=cx-dx*foot,ry=cy_-dy*foot,rz=cz-dz*foot,far_=std::sqrt(rx*rx+ry*ry+rz*rz);run=far_>1e-3?std::min(1.0,std::hypot(q.x-A.x-dx*s,q.z-A.z-dz*s)/far_):0;}
    for(int ch=0;ch<4;ch++)col[ch]=(uint8_t)std::lround(tr[52+ka*4+ch]*(1-s)+tr[52+kz*4+ch]*s);
-   auto key=std::make_tuple(v.edge,v.j,la,lz);auto it=made.find(key);
+   auto key=std::make_tuple(v.edge,v.corner<0?v.j:-v.corner,la,lz);auto it=made.find(key);
    if(it==made.end()){const uint8_t*va=&vv[size_t(la)*48];const uint8_t*vz=&vv[size_t(lz)*48];uint8_t nvx[48];memcpy(nvx,va,48);
     PutF32(nvx,(float)q.x);PutF32(nvx+4,(float)q.y);PutF32(nvx+8,(float)q.z);
     double nx=F32(va+12)*(1-s)+F32(vz+12)*s,ny=F32(va+16)*(1-s)+F32(vz+16)*s,nz=F32(va+20)*(1-s)+F32(vz+20)*s,nl=std::sqrt(nx*nx+ny*ny+nz*nz);
     if(nl>1e-12){nx/=nl;ny/=nl;nz/=nl;}PutF32(nvx+12,(float)nx);PutF32(nvx+16,(float)ny);PutF32(nvx+20,(float)nz);
     for(int c=24;c<32;c++)nvx[c]=(uint8_t)std::lround(va[c]*(1-s)+vz[c]*s);
-    for(int c=32;c<48;c+=4)PutF32(nvx+c,(float)(F32(va+c)*(1-s)+F32(vz+c)*s));
+    const uint8_t*vc=&vv[size_t(f.local[kc])*48];for(int c=32;c<48;c+=4){const double a=F32(va+c),z=F32(vz+c);PutF32(nvx+c,(float)(a*(1-s)+z*s-run*(F32(vc+c)-(a*(1-foot)+z*foot))));}
     int32_t lA,lZ;memcpy(&lA,&ll[size_t(la)*4],4);memcpy(&lZ,&ll[size_t(lz)*4],4);int32_t lv=(int32_t)std::lround(lA*(1-s)+lZ*s);
     uint32_t nid=uint32_t(vv.size()/48);vv.insert(vv.end(),nvx,nvx+48);ll.insert(ll.end(),(uint8_t*)&lv,(uint8_t*)&lv+4);it=made.emplace(key,nid).first;st.addedVertices++;}
    id=it->second;};
@@ -547,6 +572,8 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
    for(auto&c:*cut){uint8_t o[76];memcpy(o,tr,76);for(int q=0;q<3;q++){uint32_t id;uint8_t col[4];vertexOf((*poly)[c[q]],id,col);PutU16(o+64+q*2,(uint16_t)id);memcpy(o+52+q*4,col,4);}
     tris.insert(tris.end(),o,o+76);ntri++;written++;}
    st.addedTriangles+=written-(mate[fi]>=0?2:1);}
+  for(int ei:meshLedges[mi]){const uint8_t*tr=faces[edges[ei].far].rec;for(auto&c:ledgeTris[ei]){uint8_t o[76];memcpy(o,tr,76);for(int q=0;q<3;q++){uint32_t id;uint8_t col[4];vertexOf(ledgePoly[ei][c[q]],id,col);PutU16(o+64+q*2,(uint16_t)id);memcpy(o+52+q*4,col,4);}
+    tris.insert(tris.end(),o,o+76);ntri++;st.addedTriangles++;}}
   if(vv.size()/48>=2000)return false;
   uint8_t*h=&headers[size_t(mi)*288];PutU32(h+12,(uint32_t)verts.size());PutU32(h+16,uint32_t(vv.size()/48));
   PutU32(h+36,uint32_t(totalTris*76));PutU32(h+40,ntri);PutU32(h+52,(uint32_t)lights.size());PutU32(h+256,0);
