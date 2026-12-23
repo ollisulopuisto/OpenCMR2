@@ -1,3 +1,30 @@
+# Round roads: the visible road is never wider than the real one (23 December 2026)
+
+Owner rule: err towards the road looking narrower. Grip comes from the collision triangle, and the
+old curve ran through the original outline corners, so on the outside of bends it drew road over
+grass. Checked against every stage's HPC (188 hi/lo models, variation 60): 44.7% of the outline lay
+outside the original road, p95 0.241 m, max 1.255 m, 89,401 m2; 92% of those samples were on another
+collision surface than the road beside them. Now 0.000 m and 0 m2 on all 188, at variation 0, 60 and 100.
+How (game/RoadRounding.h): an outside corner's vertex moves toward the road (quadratic Bezier arc with
+the old corner as control point, in every mesh that shares it); an inside corner keeps its vertex and
+the curve bulges into the road; outline wobble only eats into the road. Offsets are never negative, so
+a point cannot leave the road. Points sit at equal shares of the curve's own turn. Curve narrowing per
+side: at most 0.5 m and 8% of the local road width, plus up to 0.08 m x variation of wobble. Measured at
+60: p95 0.238 m, max 0.544 m, mean 0.072 m, 1.08% of the road area (before: p95 0.175, max 1.071, 0.50%).
+Not moved: corners at open, folded or multiply shared mesh edges, junction tips (not exactly two
+outline edges) and turns over 60 degrees; their edges stay on or inside the old line.
+Road against road (tarmac/gravel, `kind 2`) and rows inside one road (`kind 3`) keep the curve through
+the corners: both sides are road, so neither direction is safer. Verge/grass edges are unchanged.
+Surface tolerance is still 4.5 cm on the road, now 8 cm on ground triangles: the verge reaches into the
+cut corner, and with 4.5 cm many corners on sloped verges stayed sharp. Outline corners still over 10
+degrees: 66,216 in the originals, 15,829 with the old curve, 15,299 now. Mean turn 10.4 -> 2.7. Same
+triangle count (x2.49); slivers (<3 degrees) 97,585 -> 114,599. Load cost no higher than before.
+Tests: tests/road_rounding.cpp was red (overshoot) and now checks overshoot, narrowing bound, cut
+corners, stitching and roundness for shoulders/lanes, variation 0/60/100, three stage seeds. The probe
+(`road_rounding_probe`, tests/road_plan_metrics.h) reports overshoot/narrowing, fails over 1 cm of
+overshoot, and `--hpc DIR` compares collision surfaces. ctest 247/247 on macOS arm64 (1 skipped).
+VERIFIED natively (France `2:0` attract capture, before/after): 503 corners cut, bends look round, no
+gaps seen in 10 frames. UNVERIFIED: other countries natively, the owner's view of the new look.
 # Finland1 and Greece1 leftover strips (23 December 2026)
 
 Stacked on the generic-strips coverage PR. strip_inventory.py plus a per-part hash check found:
