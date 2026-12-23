@@ -2381,18 +2381,18 @@ struct Executor : GfxExecutor {
         return "post-process";
     }
 
-    void Trail(SDL_GPUCommandBuffer *cmd, char kind, const std::string &name)
+    void Trail(SDL_GPUCommandBuffer *cmd, char kind, const char *name, const char *suffix = "")
     {
         if (!passLogged && Sys_GetOption("video.gpu_pass_log", 0) != 0)
-            passTrail.push_back({ cmd, kind, name });
+            passTrail.push_back({ cmd, kind, std::string(name) + suffix });
     }
 
     // Names the encoder just begun on cmd (kind R render, B blit/copy).
-    void NotePass(SDL_GPUCommandBuffer *cmd, const std::string &name, char kind = 'R')
+    void NotePass(SDL_GPUCommandBuffer *cmd, const char *name, char kind = 'R')
     {
-        SDL_InsertGPUDebugLabel(cmd, name.c_str());
+        SDL_InsertGPUDebugLabel(cmd, name);
         if (metalLabel != nullptr)
-            metalLabel(cmd, 1, name.c_str());
+            metalLabel(cmd, 1, name);
         Trail(cmd, kind, name);
     }
 
@@ -2416,7 +2416,7 @@ struct Executor : GfxExecutor {
     {
         SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(cmd, color, colorCount, depth);
         if (pass != nullptr)
-            NotePass(cmd, name);
+            NotePass(cmd, name.c_str());
         return pass;
     }
 
@@ -2433,7 +2433,7 @@ struct Executor : GfxExecutor {
     {
         if (metalLabel != nullptr)
             metalLabel(cmd, 1, name);
-        Trail(cmd, 'R', std::string(name) + " (SDL blit)");
+        Trail(cmd, 'R', name, " (SDL blit)");
         SDL_BlitGPUTexture(cmd, info);
     }
 
@@ -2449,7 +2449,7 @@ struct Executor : GfxExecutor {
         SDL_PopGPUDebugGroup(cmd);
         if (scaled) {
             Trail(cmd, 'X', "MetalFX spatial scaler (own encoders, not numbered)");
-            Trail(cmd, 'R', std::string(finalBlit) + " (SDL blit)");
+            Trail(cmd, 'R', finalBlit, " (SDL blit)");
         }
         return scaled;
     }
