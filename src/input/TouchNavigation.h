@@ -46,6 +46,7 @@ public:
                 cancelled = false;
                 moved = false;
                 peak = 0;
+                repeated = false;
                 direction = None;
                 started = now;
             }
@@ -55,7 +56,7 @@ public:
             if (peak > 2) cancelled = true;
             return None;
         }
-        if (outside) cancelled = true;
+        // Only where a finger lands matters: a swipe may end in a black bar.
         auto found = fingers.find(id);
         if (found == fingers.end()) return None;
         // Physical distance relative to the short edge, not different
@@ -71,21 +72,32 @@ public:
             // direction in all axes, as chosen by Olli for this sketch.
             direction = std::fabs(dx) >= std::fabs(dy)
                 ? (dx < 0 ? Right : Left) : (dy < 0 ? Down : Up);
+            directionAt = now;
         }
         if (type != 2) return None;
         fingers.erase(found);
         if (!fingers.empty()) return None;
-        if (cancelled || now < started || now - started > 700) return None;
+        if (cancelled || now < started || repeated) return None;
+        if (peak == 1 && direction != None) return direction; // however slow
+        if (now - started > 700) return None;
         if (peak == 2) return moved ? None : Back;
-        if (direction != None) return direction;
         return moved ? None : Confirm;
+    }
+    // A swipe whose finger stays down holds its direction, so that sliders
+    // and long lists keep moving at the game's own repeat rate.
+    Action Held(uint64_t now)
+    {
+        if (cancelled || peak != 1 || fingers.size() != 1 || direction == None || now < directionAt + 350)
+            return None;
+        repeated = true;
+        return direction;
     }
 private:
     struct Finger { float x, y; };
     std::map<long long, Finger> fingers;
-    bool cancelled = false, moved = false;
+    bool cancelled = false, moved = false, repeated = false;
     int peak = 0;
     Action direction = None;
-    uint64_t started = 0;
+    uint64_t started = 0, directionAt = 0;
 };
 #endif

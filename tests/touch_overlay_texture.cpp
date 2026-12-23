@@ -42,6 +42,16 @@ int main()
     CHECK(AlphaAt(buf, size, 0.99f, 0.0f) == 0);       // edge transparent
     CHECK(AlphaAt(buf, size, 0.99f, 0.99f) == 0);      // corner transparent
 
+    for (int icon = 0; icon < 4; icon++) {
+        TouchOverlay_FillButtonBGRA(buf, size, icon);
+        CHECK(AlphaAt(buf, size, 0.99f, 0.99f) == 0);    // round
+        CHECK(AlphaAt(buf, size, 0.0f, 0.7f) > 90 && AlphaAt(buf, size, 0.0f, 0.7f) < 140); // dark disc
+        int white = 0;
+        for (int i = 0; i < size * size; i++)
+            white += buf[i * 4] > 200 && buf[i * 4 + 3] > 200;
+        CHECK(white > size * size / 40);                 // with a clear sign on it
+    }
+
     // Presentation mapping: window pixels -> content space through the same
     // rect the executor's final blit uses, with the clamp bar policy.
     float m[4];

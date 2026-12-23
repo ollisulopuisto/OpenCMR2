@@ -2868,6 +2868,7 @@ void GameMenu_SetupStageResults(int value);
 int Sound_RestartOpenedMusicStream(void);
 void CarSkid_ClearWheelTrails(void);
 BYTE StageUI_GetRaceEndEventCount(void);
+BYTE RallyData_GetDriverAutomaticGearbox(BYTE param1);
 void StageUI_UpdateDriverEventAwards(void);
 char *Race_GetStagePathBuffer38444(void);
 void StageTiming_InsertDriverSplitRanking(int driver, int hundredths, int split);
@@ -5556,6 +5557,9 @@ void Race_UpdatePlayerViewAndDrivenCars(BYTE param1, int param2)
                         b1 = InRaceMenu_IsBackPressed(g_raceUpdateCar);
                         b2 = Race_GetPlayerRecordField4(g_raceUpdateCar);
                         b3 = NetRace_IsPlayerFadeActive(g_raceUpdateCar);
+                        // OpenCMR2: gear buttons on a touch screen, only while driving with the manual gearbox.
+                        if (g_raceUpdateCar == 0)
+                            Input_SetTouchGears(b2 == 0 && RallyData_GetDriverAutomaticGearbox(StageUI_GetRaceEndEventCount()) == 0);
                         if (b1 != 0 && b2 == 0 && b3 == 0 &&
                             (char)CGameInfo::GetGameInfoSessionFlag() == 0) {
                             InRaceMenu_Open(g_raceUpdateCar);

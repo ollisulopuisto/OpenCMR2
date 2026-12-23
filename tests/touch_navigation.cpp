@@ -68,6 +68,23 @@ int main() {
     t.Event(0,11,.01f,.5f,1900,1200,800,true);
     CHECK(t.Event(2,11,.01f,.5f,1950,1200,800,true)==T::None);
     t.Event(0,12,.5f,.5f,2000,1200,800);
-    CHECK(t.Event(2,12,.01f,.5f,2050,1200,800,true)==T::None);
+    // Only where the finger lands counts: a swipe may end in a black bar.
+    CHECK(t.Event(2,12,.01f,.5f,2050,1200,800,true)==T::Right);
+    // A held swipe keeps its direction, after which lifting adds no step.
+    t.Event(0,13,.5f,.5f,3000,1200,800);
+    CHECK(t.Held(3400)==T::None);
+    t.Event(1,13,.7f,.5f,3500,1200,800);
+    CHECK(t.Held(3600)==T::None);
+    CHECK(t.Held(3900)==T::Left && t.Held(9000)==T::Left);
+    CHECK(t.Event(2,13,.7f,.5f,9100,1200,800)==T::None);
+    CHECK(t.Held(9200)==T::None);
+    // Neither a resting finger, two fingers nor a changed screen repeats.
+    t.Event(0,14,.5f,.5f,10000,1200,800);
+    CHECK(t.Held(12000)==T::None);
+    t.Event(1,14,.7f,.5f,12100,1200,800);t.Event(0,15,.5f,.5f,12110,1200,800);
+    CHECK(t.Held(13000)==T::None);
+    t.Reset();
+    t.Event(0,16,.5f,.5f,14000,1200,800);t.Event(1,16,.7f,.5f,14050,1200,800);t.Cancel();
+    CHECK(t.Held(15000)==T::None);
     std::puts("touch_navigation: all checks passed");
 }

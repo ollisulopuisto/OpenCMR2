@@ -24,6 +24,17 @@ Seen, not changed: the Subaru's windscreen glass writes depth (also before the e
 blur's edge test see the glass, not the scenery behind it.
 The Mac was reset by its watchdog at 19:56 while a base/new batch ran and the Mac kept falling asleep. Cause not proven. Still one submit
 and one drawable wait per frame, no new fences. About 40 guarded runs after it: no reset, no GPU error logged.
+# iPad touch driving: gradual, with pause, camera and gears (23 December 2026)
+
+A review found that touch could not pause or leave a stage, that 1 mm of thumb travel gave full steering
+(5% of a deflection pressed an arrow key), that a thumb past the circle had to come all the way back, and that
+gears and camera were missing. AccumulateTouch now gives analog values and counts as an axis, with the
+gamepad's smoothed steering (Input_IsSmoothSteering); physics untouched. TouchControls::SetScreen makes both axes
+count in short edges and keeps the small buttons inside the picture. FollowThumb moves the anchor per axis.
+Buttons: roles after ROLE_FIRST_SMALL_BUTTON, TouchPadView kinds 6-9, drawn by TouchOverlay_FillButtonBGRA. Race.cpp
+reports the manual gearbox each step (Input_SetTouchGears). Info-iOS.plist had UILaunchScreen_Generation, which is a
+build setting and not a plist key: now UILaunchScreen, or iOS would run the app in a smaller compatibility size.
+Details: docs/mobile/ios-touch-navigation.md. Feel, sizes and fps on the iPad: UNVERIFIED.
 
 # Windscreen dirt and cracks on the cockpit's own glass (23 December 2026)
 

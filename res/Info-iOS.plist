@@ -13,7 +13,9 @@
 	<key>CFBundleVersion</key><string>1</string>
 	<key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
 	<key>LSRequiresIPhoneOS</key><true/>
-	<key>UILaunchScreen_Generation</key><true/>
+	<!-- An (empty) launch screen is what gives the app the whole display. -->
+	<key>UILaunchScreen</key><dict/>
+	<key>UIRequiresFullScreen</key><true/>
 	<key>UISupportedInterfaceOrientations</key>
 	<array><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
 	<!-- Lets the user drop the owned CMR2 game data into the app's Documents
