@@ -53,7 +53,7 @@ REVIEWED = {
                                 'tsh_ha1b', 'tsh_ha1c', 'tsh_hb1b', 'tsh_hb1c', 'tsh_hc1b', 'tsh_hc1c')},
 }
 # Cutouts already filtered for fin01/fra01/gre01 whose other stages use the same generic path.
-EXISTING_STRIP = re.compile(r'^(tresh|tre_w2|tre_wl|bsh_st1|bsh_sh1|tre_s1_[bcz])')
+EXISTING_STRIP = re.compile(r'^(tresh|tre_w2|tre_wl|bsh_st1|bsh_sh1|tre_s1_[abcz])')
 STAGE_ARCHIVE = re.compile(r'^([a-z]{3}\d\d)(hi|lo)\.bfl$')
 
 

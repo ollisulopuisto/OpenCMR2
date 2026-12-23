@@ -27,7 +27,7 @@ class Tests(unittest.TestCase):
   self.assertFalse([r for r in generic if r['member'].startswith(('pal_','tre_fal','tre_stp','tre_sd','tre_3','bsh_40','shr_lf4'))])
   table=(root/'game/StripCutoutSources.inc').read_text()
   actual=re.findall(r'\{"([0-9a-f]{64})","([^"]+)","([0-9a-f]{64})"\}',table)
-  existing=[r for r in REVIEWED if r.get('kind')=='full-canvas-cutout'and re.match(r'^(tresh|tre_w2|tre_wl|bsh_st1|bsh_sh1|tre_s1_[bcz])',r['member'])]
+  existing=[r for r in REVIEWED if r.get('kind')=='full-canvas-cutout'and re.match(r'^(tresh|tre_w2|tre_wl|bsh_st1|bsh_sh1|tre_s1_[abcz])',r['member'])]
   self.assertEqual(actual,[(r['sha256'],r['output'],r['output_sha256'])for r in existing+generic])
   counts=collections.Counter(r['archive'][:3] for r in generic)
   self.assertEqual(sorted(counts),['aus','gre','ita','ken','swe','ukh','ukl'])   # Japan's strips are byte-identical to UK/Greece cards
