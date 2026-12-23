@@ -1,3 +1,8 @@
+# Rounded road corners on by default on macOS and Windows (23 December 2026)
+
+`video.road_round` joined kDesktopDefaults (tuned_defaults.h); it needs no prepared pack. Any other named `--roads`
+value now sets it to 0, so `--roads original` still gives the original corners and the prepared road sets stay alone.
+
 # Desktop look on by default on macOS and Windows (23 December 2026)
 
 Owner decision: the visual upgrades already used in the owner's own launch line are defaults on macOS and

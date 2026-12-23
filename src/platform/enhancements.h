@@ -307,7 +307,8 @@ struct EnhancementOptions {
     void Apply(){
         if(!textures.empty())overrides["video.texture_uprez"]=textures=="uprez";
         // round needs no prepared pack: the game rounds each stage's own render model at load.
-        if(roads=="round")overrides["video.road_round"]=1;
+        // Any other named road set turns it off, also where it is a default (tuned_defaults.h).
+        if(!roads.empty())overrides["video.road_round"]=roads=="round";
         ApplyTestPreset();
         if(!trees.empty()&&!overrides.count("video.tree_wind"))overrides["video.tree_wind"]=trees!="original";
         if(!carNames.empty())overrides["video.skin_car_names"]=carNames=="skin";
@@ -339,7 +340,8 @@ inline const char *EnhancementHelp(){return
 "                              uprez: Finland1/France1 ground + forest/hedge/fence cutout2x; no new detail\n"
 "                              Other stages stay original; native unverified\n"
 "  --roads original|curved|finland1|round  round: every stage, road corners rounded at load (visual only,\n"
-"                              original contact/physics/route); finland1: Finland1 only, prepared pack\n"
+"                              original contact/physics/route; default on macOS and Windows, original = off);\n"
+"                              finland1: Finland1 only, prepared pack\n"
 "                              Exact original source only; others stay original\n"
 "                              curved: legacy Ballon paired research; FIN unchanged; native unverified\n"
 "  --road-crest-rounding 0|1   Visual only: rounded road crests and dips, at most 10 cm off the original\n"

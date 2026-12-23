@@ -25,6 +25,7 @@ static const TunedDefault kTunedDefaults[] = {
 static const TunedDefault kDesktopDefaults[] = {
     {"video.road_crest_rounding", 1}, {"video.cockpit_cabin_hull", 1}, {"video.cockpit_full_interior", 1},
     {"video.generic_strips", 1}, {"video.spectator_react", 1}, {"video.particle_light", 1},
+    {"video.road_round", 1},   // --roads round; every other --roads turns it off
 };
 #if defined(_WIN32) || (defined(__APPLE__) && !(defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE))
 constexpr bool kDesktopLook = true;
