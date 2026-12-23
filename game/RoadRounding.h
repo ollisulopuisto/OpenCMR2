@@ -43,6 +43,8 @@ struct Stats{
  // Corridor boundaries beyond the road outline (shoulder/verge/grass texture
  // edges near the road), and how many of all rounded edges carry wobble.
  int corridorEdges=0,corridorRounded=0,wobbleEdges=0,mergedPairs=0;double maxWobble=0;
+ // Longitudinal rows inside one road texture (lane/rut lines of the road surface).
+ int interiorEdges=0,interiorRounded=0;
 };
 struct Options{
  double degreesPerPoint=3.0; // one extra point per this much turn at the edge's ends
@@ -54,6 +56,7 @@ struct Options{
  int variation=0;
  int corridorRings=3;        // also round texture boundaries this many triangle rings from the road (0 = outline only)
  bool mergePairs=true;       // retriangulate split face pairs as strips (fewer slivers) when the surface stays put
+ bool interiorRows=true;     // also bend the road surface's own longitudinal rows (same texture on both sides)
 };
 
 // Game-wide road texture name patterns, keyed by the stage id's country
@@ -175,10 +178,11 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
  // Boundary edges: exactly two triangles with different textures, inside the
  // corridor, both proper in plan with the same winding. `near` is the side
  // nearer the road (the road side of the outline).
- struct Edge{int a,z,near,far;int kind;}; // kind 0 road outline, 1 corridor (no road side), 2 between two road textures
+ struct Edge{int a,z,near,far;int kind;}; // kind 0 road outline, 1 corridor (no road side), 2 between two road textures, 3 inside one road texture
  std::vector<Edge> edges;
  for(auto&e:edgeFaces){if(e.second.size()!=2)continue;int f0=e.second[0],f1=e.second[1];
-  if(faces[f0].slot==faces[f1].slot)continue;
+  const bool same=faces[f0].slot==faces[f1].slot;
+  if(same&&!(faces[f0].road&&faces[f1].road&&opt.interiorRows))continue;
   if(faces[f0].road!=faces[f1].road){}else if(ring[f0]>opt.corridorRings||ring[f1]>opt.corridorRings)continue;
   if(std::fabs(area(faces[f0]))<1e-6||std::fabs(area(faces[f1]))<1e-6)continue;
   if((area(faces[f0])>0)!=(area(faces[f1])>0))continue; // folded over each other
@@ -186,7 +190,7 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
    int a=int(e.first>>32),z=int(uint32_t(e.first));auto dir=[&](const Face&f){for(int k=0;k<3;k++)if(f.weld[k]==a&&f.weld[(k+1)%3]==z)return 1;return -1;};
    if(dir(faces[f0])==dir(faces[f1]))continue;}
   if(ring[f1]<ring[f0]||(ring[f1]==ring[f0]&&f1<f0))std::swap(f0,f1);
-  int kind=faces[f0].road!=faces[f1].road?0:faces[f0].road?2:1;
+  int kind=faces[f0].road!=faces[f1].road?0:faces[f0].road?(same?3:2):1;
   if(kind==1&&opt.corridorRings<=0)continue;
   if(kind==2&&opt.corridorRings<=0)continue;
   int a=int(e.first>>32),z=int(uint32_t(e.first));edges.push_back({a,z,f0,f1,kind});}
@@ -197,7 +201,7 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
  auto ckey=[](int v,int kind){return (uint64_t(uint32_t(v))<<2)|uint64_t(kind);};
  std::unordered_map<uint64_t,std::vector<int>> chainK;
  for(size_t i=0;i<edges.size();i++){edgeOf[ekey(edges[i].a,edges[i].z)]=(int)i;chainK[ckey(edges[i].a,edges[i].kind)].push_back(edges[i].z);chainK[ckey(edges[i].z,edges[i].kind)].push_back(edges[i].a);
-  if(edges[i].kind==0)st.outlineEdges++;else st.corridorEdges++;}
+  if(edges[i].kind==0)st.outlineEdges++;else if(edges[i].kind==3)st.interiorEdges++;else st.corridorEdges++;}
  if(!st.outlineEdges)return false;
  // Geometry helpers.
  auto inside=[&](const Face&f,V2 p){double s0=Cross(wxz[f.weld[0]],wxz[f.weld[1]],p),s1=Cross(wxz[f.weld[1]],wxz[f.weld[2]],p),s2=Cross(wxz[f.weld[2]],wxz[f.weld[0]],p);
@@ -209,25 +213,40 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
   double cx=ay*bz-az*by,cy=az*bx-ax*bz,cz=ax*by-ay*bx,full=std::sqrt(cx*cx+cy*cy+cz*cz);return full>0&&std::fabs(cy)>=0.3*full;};
  // Continuation of the chain at `at` coming from `from`: the same-kind
  // neighbour with the smallest turn (under 60 degrees), else none.
- auto other=[&](int at,int from,int kind){auto it=chainK.find(ckey(at,kind));if(it==chainK.end())return -1;int best=-1;double bt=60;
+ auto other=[&](int at,int from,int kind){auto it=chainK.find(ckey(at,kind));if(it==chainK.end())return -1;int best=-1;double bt=kind==3?25:60;
   V2 p=wxz[from],q=wxz[at];for(int w:it->second){if(w==from)continue;V2 r=wxz[w];double ax=q.x-p.x,az=q.z-p.z,bx=r.x-q.x,bz=r.z-q.z,la=std::hypot(ax,az),lb=std::hypot(bx,bz);if(la<1e-9||lb<1e-9)continue;
    double t=std::acos(std::max(-1.0,std::min(1.0,(ax*bx+az*bz)/(la*lb))))*57.29577951308232;if(t<bt-1e-9||(std::fabs(t-bt)<=1e-9&&w<best)){bt=t;best=w;}}
   return best;};
  auto turn=[&](V2 p,V2 q,V2 r){double ax=q.x-p.x,az=q.z-p.z,bx=r.x-q.x,bz=r.z-q.z;double la=std::hypot(ax,az),lb=std::hypot(bx,bz);if(la<1e-9||lb<1e-9)return 0.0;
   double c=(ax*bx+az*bz)/(la*lb);return std::acos(std::max(-1.0,std::min(1.0,c)))*57.29577951308232;};
  auto edgeCorner=[&](const Face&f,int a,int z,bool&forward){for(int k=0;k<3;k++){if(f.weld[k]==a&&f.weld[(k+1)%3]==z){forward=true;return k;}if(f.weld[k]==z&&f.weld[(k+1)%3]==a){forward=false;return k;}}return -1;};
+ // Longitudinal: runs within 35 degrees of the nearest road outline edge (within
+ // 40 m). Only those wobble, and only those inside one road texture bend;
+ // tile seams across the verge or the road stay as they are.
+ std::vector<char> longit(edges.size(),0);
+ {std::unordered_map<uint64_t,std::vector<int>> grid;auto cell=[](double v){return (long long)std::floor(v/20);};
+  auto gk=[](long long x,long long z){return (uint64_t(x)<<32)^uint64_t(uint32_t(z));};
+  for(size_t i=0;i<edges.size();i++)if(edges[i].kind==0){V2 m{(wxz[edges[i].a].x+wxz[edges[i].z].x)/2,(wxz[edges[i].a].z+wxz[edges[i].z].z)/2};grid[gk(cell(m.x),cell(m.z))].push_back((int)i);}
+  for(size_t i=0;i<edges.size();i++){if(edges[i].kind==0){longit[i]=1;continue;}V2 A=wxz[edges[i].a],Z=wxz[edges[i].z];V2 m{(A.x+Z.x)/2,(A.z+Z.z)/2};
+   double best=40*40;int bi=-1;for(long long gx=cell(m.x)-2;gx<=cell(m.x)+2;gx++)for(long long gz=cell(m.z)-2;gz<=cell(m.z)+2;gz++){auto it=grid.find(gk(gx,gz));if(it==grid.end())continue;
+    for(int o:it->second){V2 B=wxz[edges[o].a],C=wxz[edges[o].z];double d=((B.x+C.x)/2-m.x)*((B.x+C.x)/2-m.x)+((B.z+C.z)/2-m.z)*((B.z+C.z)/2-m.z);if(d<best||(d==best&&o<bi)){best=d;bi=o;}}}
+   if(bi<0)continue;V2 B=wxz[edges[bi].a],C=wxz[edges[bi].z];double ux=Z.x-A.x,uz=Z.z-A.z,vx=C.x-B.x,vz=C.z-B.z,l=std::hypot(ux,uz)*std::hypot(vx,vz);
+   if(l>1e-12&&std::fabs(ux*vx+uz*vz)/l>=std::cos(35*3.14159265358979/180))longit[i]=1;}}
  // Desired shape per edge: point count and target offsets (curve + variation).
  struct Want{int count=0,curveCount=0;bool wobble=false;std::vector<V2> lin,off;std::vector<double> s;};
  std::vector<Want> want(edges.size());std::vector<int> cap(edges.size(),opt.maxPoints);std::vector<char> noWobble(edges.size(),0);
  auto makeWant=[&](size_t ei){const Edge&e=edges[ei];Want&w=want[ei];w=Want{};
   V2 A=wxz[e.a],Z=wxz[e.z];double len=std::hypot(Z.x-A.x,Z.z-A.z);if(len<opt.minEdge||cap[ei]<=0)return;
   int pa=other(e.a,e.z,e.kind),pz=other(e.z,e.a,e.kind);
+  // Inside one road texture only rows that run on smoothly at both ends (the
+  // cross-section rows' longitudinal edges) bend; diagonals and cross edges stay.
+  if(e.kind==3&&(!longit[ei]||pa<0||pz<0||len<3.0))return;
   V2 P0=pa>=0?wxz[pa]:V2{2*A.x-Z.x,2*A.z-Z.z},P3=pz>=0?wxz[pz]:V2{2*Z.x-A.x,2*Z.z-A.z};
   double ang=std::max(turn(P0,A,Z),turn(A,Z,P3));
   // Shoulder/verge edges get a point per 1.5x the outline's turn step (they are seen from further away).
   w.curveCount=std::min(cap[ei],(int)std::ceil(ang/(opt.degreesPerPoint*(e.kind==0?1:1.5))-1e-9));
   // Wobble: low amplitude on the road's own edge, larger on shoulder/grass edges, none between road textures.
-  const double amp=noWobble[ei]?0:var*(e.kind==0?0.08:e.kind==1?0.3:0.0);const double wave=14.0;
+  const double amp=noWobble[ei]||!longit[ei]?0:var*(e.kind==0?0.08:e.kind==1?0.3:0.0);const double wave=14.0;
   int wobbleCount=amp>0&&len>=3.0?std::min(std::min(cap[ei],3),(int)std::ceil(len/5.0)):0;
   w.count=std::max(w.curveCount,wobbleCount);if(w.count<=0){w=Want{};return;}w.wobble=amp>0;
   auto knot=[](V2 p,V2 q,double t){return t+std::max(1e-6,std::sqrt(std::hypot(q.x-p.x,q.z-p.z)));};
@@ -269,9 +288,10 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
   if(pool.empty())break;
   std::sort(pool.begin(),pool.end());pool.erase(std::unique(pool.begin(),pool.end()),pool.end());
   // Tiers, dropped first to last: wobble beyond the verge, curves beyond the
-  // verge, wobble next to the road, verge curves, road outline curves.
-  auto rank=[&](int ei){const Edge&e=edges[ei];bool nearRoad=e.kind==0||ring[e.near]<=1;return want[ei].wobble?(nearRoad?2:0):(e.kind==0?4:nearRoad?3:1);};
-  int low=5;for(int ei:pool)low=std::min(low,rank(ei));
+  // verge, wobble next to the road, interior road rows, verge curves, road
+  // outline curves.
+  auto rank=[&](int ei){const Edge&e=edges[ei];bool nearRoad=e.kind==0||ring[e.near]<=1;return want[ei].wobble?(nearRoad?2:0):(e.kind==0?5:e.kind==3?3:nearRoad?4:1);};
+  int low=6;for(int ei:pool)low=std::min(low,rank(ei));
   for(int ei:pool){if(rank(ei)!=low)continue;Want&w=want[ei];
    if(low==0||low==2)noWobble[ei]=1;else cap[ei]=std::max(0,w.count-(pass<32?1:2));makeWant(ei);}}
  // Concrete points: shrink toward the straight edge until each lies on a flat
@@ -398,7 +418,7 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
   if(bestG>=0){mate[fi]=bestG;mate[bestG]=fi;mergedPoly[fi]=bestPoly;mergedTris[fi]=bestTri;st.mergedPairs++;}}
  // Count what is rounded.
  for(size_t ei=0;ei<edges.size();ei++){if(plan[ei].empty()){if(edges[ei].kind==0)st.straightEdges++;continue;}
-  if(edges[ei].kind==0)st.roundedEdges++;else st.corridorRounded++;if(want[ei].wobble)st.wobbleEdges++;
+  if(edges[ei].kind==0)st.roundedEdges++;else if(edges[ei].kind==3)st.interiorRounded++;else st.corridorRounded++;if(want[ei].wobble)st.wobbleEdges++;
   const Edge&e=edges[ei];V2 A=wxz[e.a],Z=wxz[e.z];for(auto&q:plan[ei])st.maxOffset=std::max(st.maxOffset,std::hypot(q.x-(A.x+(Z.x-A.x)*q.s),q.z-(A.z+(Z.z-A.z)*q.s)));}
  if(!st.roundedEdges)return false;
  // Re-emit every mesh: original vertex/light prefix untouched, new vertices appended.

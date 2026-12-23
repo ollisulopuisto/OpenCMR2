@@ -1,3 +1,25 @@
+# Round roads: interior road rows (23 December 2026)
+
+Follow-up to the shoulder/verge entry below (branch stacked on it). Edges
+between two road triangles of the same texture (kind 3) now bend when they
+are longitudinal: within 35 degrees of the nearest road outline edge (40 m
+search, 20 m grid) and continuing smoothly (< 25 degrees) into another such
+edge at both ends, length >= 3 m. Diagonals and cross edges never qualify,
+so the road texture only bends along its rows. The same "longitudinal" test
+now gates the wobble: tile seams across the verge or the road (Finland's
+checkerboard verges) no longer wobble, which frees budget. Budget tier order:
+far wobble, far curves, near wobble, interior rows, verge curves, outline.
+`Options::interiorRows` (default on); Stats::interiorEdges/interiorRounded;
+probe prints interior=, --no-interior. tests/road_rounding.cpp was red
+(no Stats::interiorEdges/Options::interiorRows); new two-lane bend: centre
+row gains points off the old straight rows, cover exact, on ground, none
+with interiorRows off. Offline 188/188 OK at variation 0 and 60. Hi totals
+at 60: outline 93338/93536, corridor 170081/233816 (some far verge edges
+give way to rows within the 2.5x budget), interior 18975 rows rounded of
+202016 same-texture road edges (most are diagonals and cross edges and stay),
+mean outline turn 10.4 -> 3.0, worst surface deviation 0.045 m, triangles
+x2.49. Stages whose roads are one triangle column per texture (fin01, ken02)
+have no interior rows; Greece and the UK do. UNVERIFIED native look.
 # Round roads: shoulder/verge edges, natural variation, polygon cuts (23 December 2026)
 
 Owner (Finland replay, chase view): "corners still appear kinda sharp ... make

@@ -26,21 +26,25 @@ struct Mesh{std::vector<float> v;std::vector<int> t;std::vector<int> tex;};
 // Road centreline: 7 points on a quarter circle of radius 40 (15-degree turns).
 // shoulder > 0: a shoulder strip ("Gr_G1a", texture 2) of that width between
 // road and grass on both sides, so the corridor has two boundaries per side.
-static std::vector<u8> Build(const char*roadName,int meshes=2,double shoulder=0){
+// lanes: the road is two columns of the same texture with a centre row.
+static std::vector<u8> Build(const char*roadName,int meshes=2,double shoulder=0,bool lanes=false){
  const int N=7;const double R=40,half=4,verge=8;std::vector<double> cx,cz;
  for(int i=0;i<N;i++){double a=i*(M_PI_/2)/(N-1);cx.push_back(R*std::cos(a));cz.push_back(R*std::sin(a));}
  // Cross-section rows: ground-left, road-left, road-right, ground-right.
  std::vector<std::vector<std::pair<double,double>>> rows;
  for(int i=0;i<N;i++){double a=i*(M_PI_/2)/(N-1),nx=std::cos(a),nz=std::sin(a);std::vector<std::pair<double,double>> r;
   std::vector<double> offs=shoulder>0?std::vector<double>{-half-shoulder-verge,-half-shoulder,-half,half,half+shoulder,half+shoulder+verge}:std::vector<double>{-half-verge,-half,half,half+verge};
+  if(lanes)offs.insert(offs.begin()+offs.size()/2,0.0);
   for(double off:offs)r.push_back({cx[i]+nx*off,cz[i]+nz*off});rows.push_back(r);}
- const int cols=shoulder>0?5:3,roadCol=cols/2;
+ const int cols=(shoulder>0?5:3)+(lanes?1:0),roadCol=lanes?-1:cols/2;
+ auto isRoad=[&](int c){return lanes?(c==cols/2-1||c==cols/2):c==roadCol;};
+ auto isShoulder=[&](int c){return shoulder>0&&!isRoad(c)&&c>0&&c<cols-1;};
  Mesh m[2];
  auto vid=[&](Mesh&me,int i,int c){double x=rows[i][c].first,z=rows[i][c].second;
   for(size_t k=0;k<me.v.size()/3;k++)if(me.v[k*3]==(float)x&&me.v[k*3+2]==(float)z)return (int)k;
   me.v.push_back((float)x);me.v.push_back((float)ground(x,z));me.v.push_back((float)z);return (int)me.v.size()/3-1;};
  for(int i=0;i+1<N;i++)for(int c=0;c<cols;c++){
-  Mesh&me=m[(meshes==2&&c!=roadCol)?1:0];int tex=c==roadCol?0:(shoulder>0&&(c==1||c==3))?2:1;
+  Mesh&me=m[(meshes==2&&!isRoad(c))?1:0];int tex=isRoad(c)?0:isShoulder(c)?2:1;
   int a=vid(me,i,c),b=vid(me,i,c+1),d=vid(me,i+1,c),e=vid(me,i+1,c+1);
   // consistent winding for every quad
   me.t.insert(me.t.end(),{a,d,b});me.tex.push_back(tex);me.t.insert(me.t.end(),{b,d,e});me.tex.push_back(tex);}
@@ -161,6 +165,19 @@ int main(){
   auto thinnest=[](const Parsed&p){double lo=180;for(size_t t=0;t<p.tri.size();t++)for(int c=0;c<3;c++){auto&q=p.pos[p.tri[t][c]];auto&r=p.pos[p.tri[t][(c+1)%3]];auto&w=p.pos[p.tri[t][(c+2)%3]];
    double ax=r[0]-q[0],az=r[2]-q[2],bx=w[0]-q[0],bz=w[2]-q[2];lo=std::min(lo,std::acos(std::max(-1.0,std::min(1.0,(ax*bx+az*bz)/(std::hypot(ax,az)*std::hypot(bx,bz)))))*180/M_PI_);}return lo;};
   CHECK(sm.mergedPairs>0&&thinnest(Parse(merged))>thinnest(Parse(single)));}
+ // Interior rows: a two-lane road (one texture) bends its centre row with
+ // the outline; no wobble there, cover stays exact; off = centre row straight.
+ {std::vector<u8> in=Build("T_1a",2,0,true),out,flat;RoadRounding::Stats st,sf;RoadRounding::Options o;o.variation=60;
+  CHECK(RoadRounding::Apply(in.data(),in.size(),"fra03",out,&st,o));Parsed a=Parse(in),b=Parse(out);CHECK(a.ok&&b.ok);
+  CHECK(st.interiorEdges>=6&&st.interiorRounded>=4&&st.roundedEdges==12);
+  const double sign=Area(a,0)>0?1:-1;double absA=0,absB=0;for(size_t t=0;t<a.tri.size();t++)absA+=std::fabs(Area(a,(int)t));
+  for(size_t t=0;t<b.tri.size();t++){CHECK(Area(b,(int)t)*sign>1e-6);absB+=std::fabs(Area(b,(int)t));}
+  CHECK(std::fabs(absA-absB)<0.05&&OpenEdges(b)==OpenEdges(a));for(auto&v:b.pos)CHECK(std::fabs(v[1]-ground(v[0],v[2]))<2e-3);
+  // The centre row: vertices strictly inside the road (not on the outline) that are new lie off the original straight rows.
+  int centreNew=0;for(size_t v=a.pos.size();v<b.pos.size();v++){double r=std::hypot(b.pos[v][0],b.pos[v][2]);if(std::fabs(r-40)<1.0)centreNew++;}
+  CHECK(centreNew>0);
+  o.interiorRows=false;CHECK(RoadRounding::Apply(in.data(),in.size(),"fra03",flat,&sf,o)&&sf.interiorEdges==0&&sf.interiorRounded==0);
+  Parsed c=Parse(flat);int centreFlat=0;for(auto&v:c.pos){double r=std::hypot(v[0],v[2]);if(std::fabs(r-40)<1.0)centreFlat++;}CHECK(centreFlat<=7*2);}
  // Refusals leave the output untouched.
  std::vector<u8> in=Build("T_1a"),out={1,2,3};
  CHECK(!RoadRounding::Apply(in.data(),in.size(),"xyz01",out)&&out.size()==3);          // no road pattern

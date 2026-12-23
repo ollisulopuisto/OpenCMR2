@@ -66,9 +66,11 @@ Keep spectators 2D as specified below.
   (`--road-round-variation`, default 60). Split faces are re-cut as
   polygons or face-pair strips; the cut surface stays within 4.5 cm of the
   original. Native look unverified.
-- Next: interior road rows between two triangles of the same road texture
-  stay straight, crests keep their original vertical facets, and corners at
-  a mesh's open edge cannot move.
+- Longitudinal rows inside one road texture (centre and rut lines) bend
+  with the outline too; tile seams across the road and verge stay put, and
+  only longitudinal edges wobble.
+- Next: crests keep their original vertical facets, and corners at a
+  mesh's open edge cannot move.
 
 ## Spectators
 

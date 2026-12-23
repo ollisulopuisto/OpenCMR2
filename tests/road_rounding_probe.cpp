@@ -2,7 +2,7 @@
 // (game/RoadRounding.h) over owned original render models that the caller
 // extracted, checks the result and optionally writes the rounded model for a
 // preview. No proprietary bytes in this file; never commit its inputs/outputs.
-//   road_rounding_probe [--out DIR] [--variation 0..100] [--outline-only] [--no-merge] STAGE=FILE.c3d ...
+//   road_rounding_probe [--out DIR] [--variation 0..100] [--outline-only] [--no-merge] [--no-interior] STAGE=FILE.c3d ...
 // Checks per model: layout re-parses, plan area is conserved exactly (no flip
 // or overlap: sum of |area| unchanged), no new open edges (no cracks), every
 // added vertex lies on an original triangle's plane, outline turn reduced,
@@ -55,6 +55,7 @@ int main(int argc,char**argv){
   if(!strcmp(argv[i],"--variation")&&i+1<argc){opt.variation=atoi(argv[++i]);continue;}
   if(!strcmp(argv[i],"--outline-only")){opt.corridorRings=0;continue;}
   if(!strcmp(argv[i],"--no-merge")){opt.mergePairs=false;continue;}
+  if(!strcmp(argv[i],"--no-interior")){opt.interiorRows=false;continue;}
   std::string arg=argv[i];auto eq=arg.find('=');if(eq==std::string::npos){fprintf(stderr,"expected STAGE=FILE\n");return 2;}
   std::string stage=arg.substr(0,eq),file=arg.substr(eq+1);
   std::ifstream f(file,std::ios::binary);std::vector<u8> in((std::istreambuf_iterator<char>(f)),{}),out;
@@ -101,8 +102,8 @@ int main(int argc,char**argv){
   std::vector<std::string> names=RoadRounding::TextureNames(in.data(),in.size());std::regex rx(RoadRounding::RoadPattern(stage.c_str()),std::regex::icase);
   auto roadOf=[&](const Model&m){std::vector<char> r(m.tri.size());for(size_t t=0;t<m.tri.size();t++)r[t]=m.tex[t]>=0&&size_t(m.tex[t])<names.size()&&std::regex_search(names[m.tex[t]],rx);return r;};
   auto ta=Turn(a,roadOf(a)),tb=Turn(b,roadOf(b));
-  printf("%-28s %-7s %s road=%d outline=%d rounded=%d straight=%d skipped=%d +v=%d tris %d->%d maxOffset=%.2fm turn max %.1f->%.1f mean %.1f->%.1f heightErr=%.4f corridor=%d/%d wobble=%d merged=%d sink=%.3f lift=%.3f slivers %d->%d\n",
-   base,stage.c_str(),why.empty()?"OK  ":"FAIL",st.roadTriangles,st.outlineEdges,st.roundedEdges,st.straightEdges,st.skippedEdges,st.addedVertices,st.trianglesBefore,st.trianglesAfter,st.maxOffset,ta.first,tb.first,ta.second,tb.second,worstY,st.corridorRounded,st.corridorEdges,st.wobbleEdges,st.mergedPairs,sink,lift,slivA,slivB);
+  printf("%-28s %-7s %s road=%d outline=%d rounded=%d straight=%d skipped=%d +v=%d tris %d->%d maxOffset=%.2fm turn max %.1f->%.1f mean %.1f->%.1f heightErr=%.4f corridor=%d/%d interior=%d/%d wobble=%d merged=%d sink=%.3f lift=%.3f slivers %d->%d\n",
+   base,stage.c_str(),why.empty()?"OK  ":"FAIL",st.roadTriangles,st.outlineEdges,st.roundedEdges,st.straightEdges,st.skippedEdges,st.addedVertices,st.trianglesBefore,st.trianglesAfter,st.maxOffset,ta.first,tb.first,ta.second,tb.second,worstY,st.corridorRounded,st.corridorEdges,st.interiorRounded,st.interiorEdges,st.wobbleEdges,st.mergedPairs,sink,lift,slivA,slivB);
   if(!why.empty()){printf("    failed:%s\n",why.c_str());failures++;}
   if(!outDir.empty()){std::ofstream o(outDir+"/"+base,std::ios::binary);o.write((const char*)out.data(),out.size());}
  }
