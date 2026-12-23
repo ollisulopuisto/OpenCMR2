@@ -405,6 +405,131 @@ def volume_tree(a,rel,*,source=None):
  for stale in ('crown.tga','cap.tga','core.tga','trunk.tga'):(p/stale).unlink(missing_ok=True)
  return str(rel/'tree.obj')
 
+# --- Multi-tree atlases (--all-trees) ---------------------------------------------------------------------
+# Some cards hold two to four trees or bushes side by side, and each stage billboard shows one of them through a
+# sub-rectangle of UVs. The atlas is split into its trees, each converted on its own canvas like a single card.
+# The manifest records where that canvas and the tree's alpha box sit in the atlas (placement string), so the
+# runtime can match a billboard's UV rectangle to one tree (game/SceneryAtlas.h) and fit the tree to the quad.
+ATLAS_INDEX='atlas-index.json'
+ATLAS_RUN_SHARE=.1 # a run of columns or rows with less than this share of the region's alpha joins its neighbour
+ATLAS_PAD=2        # transparent texels kept around a tree's alpha box, clipped to the atlas and to its cell
+# Billboard to tree matching. Mirrors SceneryAtlas::Select: a billboard selects the one tree whose alpha box lies
+# at least ATLAS_SELECT inside its UV rectangle, while no other tree has more than ATLAS_REJECT of its box inside.
+ATLAS_SELECT,ATLAS_REJECT=.8,.2
+
+def _alpha_groups(counts,share=ATLAS_RUN_SHARE):
+ # Runs of occupied columns (or rows), separated by fully empty ones. A light run (a stray branch tip or speck)
+ # merges into its nearer neighbour, so only gaps between substantial groups split the atlas.
+ runs=[];start=None
+ for i,c in enumerate(counts):
+  if c and start is None:start=i
+  if not c and start is not None:runs.append([start,i]);start=None
+ if start is not None:runs.append([start,len(counts)])
+ mass=[int(counts[a:b].sum()) for a,b in runs];total=sum(mass)
+ while len(runs)>1:
+  k=min(range(len(runs)),key=lambda i:mass[i])
+  if mass[k]>=share*total:break
+  j=1 if k==0 else k-1 if k==len(runs)-1 else (k-1 if runs[k][0]-runs[k-1][1]<=runs[k+1][0]-runs[k][1] else k+1)
+  a,b=min(k,j),max(k,j);runs[a]=[runs[a][0],runs[b][1]];mass[a]+=mass[b];del runs[b];del mass[b]
+ return runs
+
+def _alpha_box(m,x0,y0,x1,y1):
+ sub=m[y0:y1,x0:x1]
+ if not sub.any():return None
+ ys=np.where(sub.any(1))[0];xs=np.where(sub.any(0))[0]
+ return (int(x0+xs.min()),int(y0+ys.min()),int(x0+xs.max()+1),int(y0+ys.max()+1))
+
+def split_atlas(alpha,cells=None):
+ """Split an atlas card into its trees. Returns [(cell, box)] in source pixels (x0,y0,x1,y1, end exclusive), in
+ reading order: the cell is the part of the atlas that belongs to the tree (up to the middle of the empty gaps
+ around it), the box its alpha bounding box.
+ Without cells, recursive cuts along empty column/row gaps (_alpha_groups). Reviewed cells (atlas-index.json,
+ normalized) are for atlases whose trees overlap in both directions so no empty gap separates them."""
+ m=np.asarray(alpha)>=128;h,w=m.shape
+ if cells:
+  out=[]
+  for c in cells:
+   cell=(round(c[0]*w),round(c[1]*h),round(c[2]*w),round(c[3]*h));box=_alpha_box(m,*cell)
+   if box is None:raise ValueError('Atlas cell holds no opaque texels: '+str(c))
+   out.append((cell,box))
+  return out
+ def cut(rx0,ry0,rx1,ry1,depth):
+  # Region rx0..ry1; a split hands each group the region up to the middle of the empty gaps beside it.
+  box=_alpha_box(m,rx0,ry0,rx1,ry1)
+  if box is None:return []
+  x0,y0,x1,y1=box;sub=m[y0:y1,x0:x1]
+  if depth<4:
+   for axis in (0,1):
+    groups=_alpha_groups(sub.sum(axis))
+    if len(groups)>1:
+     start,(lo,hi)=(x0,(rx0,rx1)) if axis==0 else (y0,(ry0,ry1))
+     edges=[lo]+[start+(groups[i][1]+groups[i+1][0])//2 for i in range(len(groups)-1)]+[hi]
+     return [t for i in range(len(groups)) for t in (cut(edges[i],ry0,edges[i+1],ry1,depth+1) if axis==0 else cut(rx0,edges[i],rx1,edges[i+1],depth+1))]
+  return [((rx0,ry0,rx1,ry1),box)]
+ return cut(0,0,w,h,0)
+
+def atlas_inside(box,card):
+ # Share of a tree's box area that lies inside a billboard's UV rectangle (both normalized u0,v0,u1,v1).
+ area=max(0.,box[2]-box[0])*max(0.,box[3]-box[1])
+ if area<=0:return 0.
+ iw=max(0.,min(box[2],card[2])-max(box[0],card[0]));ih=max(0.,min(box[3],card[3])-max(box[1],card[1]))
+ return iw*ih/area
+
+def atlas_select(card,boxes):
+ """Index of the tree a billboard UV rectangle selects, or -1 (no tree, or more than one): see SceneryAtlas::Select."""
+ inside=[atlas_inside(b,card) for b in boxes];picked=[i for i,s in enumerate(inside) if s>=ATLAS_SELECT]
+ if len(picked)!=1 or any(s>ATLAS_REJECT for i,s in enumerate(inside) if i!=picked[0]):return -1
+ return picked[0]
+
+def placement(width,height,canvas,box):
+ # Manifest placement for tree/tree-atlas rows: atlas size, the tree's canvas, its alpha box (pixels).
+ return ','.join(str(int(v)) for v in (width,height,*canvas,*box))
+
+def atlas_crops(decoded,cells=None):
+ """Per tree: (canvas, box, RGBA crop). The crop keeps ATLAS_PAD transparent texels around the box and clears
+ every texel outside the tree's own cell, so no neighbour shows on its canvas."""
+ ar=np.array(decoded);h,w=ar.shape[:2];out=[]
+ trees=split_atlas(ar[:,:,3],cells)
+ # A reviewed atlas that no longer splits would silently become one wide tree no billboard selects.
+ if len(trees)<2:raise ValueError('Atlas card does not split into trees; add reviewed cells to '+ATLAS_INDEX)
+ for cell,box in trees:
+  canvas=(max(0,cell[0],box[0]-ATLAS_PAD),max(0,cell[1],box[1]-ATLAS_PAD),min(w,cell[2],box[2]+ATLAS_PAD),min(h,cell[3],box[3]+ATLAS_PAD))
+  crop=ar[canvas[1]:canvas[3],canvas[0]:canvas[2]].copy()
+  yy,xx=np.mgrid[canvas[1]:canvas[3],canvas[0]:canvas[2]]
+  crop[:,:,3]=np.where((xx>=cell[0])&(xx<cell[2])&(yy>=cell[1])&(yy<cell[3]),crop[:,:,3],0)
+  out.append((canvas,box,Image.fromarray(crop)))
+ return out
+
+def merge_atlas_index(index,path):
+ """Add the pinned atlas cards (atlas-index.json) to the source index. An atlas entry replaces a source-index entry
+ for the same card (Greece tre_40/tre_sp2 were once pinned as single trees) only when the bytes agree."""
+ if not path.is_file():return index
+ doc=json.loads(path.read_text(encoding='utf-8'))
+ if doc.get('schema')!='opencmr2-atlas-index-1':raise ValueError('Unsupported '+path.name)
+ merged=dict(index)
+ for key,rec in doc['atlases'].items():
+  if rec.get('category') not in ('multi-tree-atlas','multi-bush-atlas'):raise ValueError('Atlas entry has no atlas category: '+key)
+  if key in merged and merged[key]['sha256']!=rec['sha256']:raise ValueError('Atlas entry disagrees with source-index.json: '+key)
+  merged[key]={**rec,'kind':'tree'}
+ return merged
+
+def convert_card(a,rel,decoded,*,bush,archive,stem,crossed=False):
+ """One tree or bush card (or one tree cut from an atlas) under --all-trees. Returns (asset, coverage status)."""
+ alpha=np.array(decoded.getchannel('A'))
+ # Bushes: the source decides. A canopy that reaches the bottom rows has no stem, so none is built. The Finland bsh_01/02 textures are
+ # horizontal leaf strips on a palm-like trunk: a closed shell turned them into a perforated cage in the contact sheet, so they use the crossed planes that keep the strips whole.
+ # Private all-source preview rejected closed glossy blobs for the narrow birches tre_wb1/tre_gr1.
+ source_cutout=stem in ('tre_wb1','tre_gr1')
+ sparse=crossed or bush or source_cutout or is_sparse(alpha)
+ no_stem=bush and crown_profile(alpha)[0]>=.9
+ # Dense crowns: silhouette-classed volume (card planes plus card clumps). It draws the card's own stem and never invents one.
+ def build(no_stem):return crossed_tree(a,rel,with_stem=not no_stem,source=decoded) if sparse else volume_tree(a,rel,source=decoded)
+ try:asset=build(no_stem)
+ except NoStemData: # the source has no opaque stem texels (e.g. Greece tre_40), so build the crown without inventing a stem instead of aborting the whole pack
+  no_stem=True;asset=build(True)
+ status=('adaptive-crossed'+('-no-stem-data' if no_stem and not bush else '')) if sparse else 'adaptive-volume-'+shape_class(silhouette_metrics(alpha))
+ return asset,status
+
 def articulated_spectator(src):
  # Exact manually authored demo recipe, only for hash-verified spc_mn9a.
  # This is four forearm poses on a 2D atlas, not a general skeleton.
@@ -715,6 +840,7 @@ def main():
  if root==inp or inp in root.parents:ap.error('Choose output outside original game input directory.')
  if root.exists() and (not root.is_dir() or any(root.iterdir())):ap.error('Output must be new or empty; will not replace existing files.')
  index=json.loads(Path(__file__).with_name('source-index.json').read_text(encoding='utf-8'))
+ index=merge_atlas_index(index,Path(__file__).with_name(ATLAS_INDEX))
  archives=sorted({key.split('/')[0] for key in index});paths={}
  # Do not traverse symlink directories or read linked files outside the owned input.
  for directory,dirs,files in os.walk(inp,followlinks=False):
@@ -746,23 +872,19 @@ def main():
     if rec.get('category')=='individual-tree' and ((archive,Path(leaf).stem) in TREE_CANDIDATES or (args.tree_geometry=='crossed' and (archive,Path(leaf).stem) in CROSSED_CANDIDATES)):
      asset=(crossed_tree if args.tree_geometry=='crossed' else tree)(a,Path('trees')/rel);rows.append('\t'.join(['tree',archive,leaf,asset,'','1']));status='source-fitted-interpolated'
     elif rec.get('category') in ('individual-tree','individual-bush') and args.all_trees:
-     # Every other individual tree: crown/stem split from its own alpha. Sparse crowns use crossed planes, dense ones the smoothed shell.
+     # Every other individual tree: crown/stem split from its own alpha. Sparse crowns use crossed planes, dense ones a silhouette volume.
      with Image.open(a['path']) as image:decoded=image.convert('RGBA')
-     alpha=np.array(decoded.getchannel('A'));bush=rec.get('category')=='individual-bush'
-     # Bushes: the source decides. A canopy that reaches the bottom rows has no stem, so none is built. The Finland bsh_01/02 textures are
-     # horizontal leaf strips on a palm-like trunk: a closed shell turned them into a perforated cage in the contact sheet, so they use the crossed planes that keep the strips whole.
-     leaf_strips=bush and archive in ('finhit.bfl','finlot.bfl') and Path(leaf).stem in ('bsh_01','bsh_02')
-     # Private all-source preview rejected closed glossy blobs for these narrow birches.
-     source_cutout=Path(leaf).stem in ('tre_wb1','tre_gr1')
-     sparse=args.tree_geometry=='crossed' or bush or source_cutout or is_sparse(alpha)
-     no_stem=bush and crown_profile(alpha)[0]>=.9
-     # Dense crowns: silhouette-classed volume (card planes plus card clumps). It draws the card's own stem and never invents one.
-     def build(no_stem):return crossed_tree(a,Path('trees')/rel,with_stem=not no_stem,source=decoded) if sparse else volume_tree(a,Path('trees')/rel,source=decoded)
-     try:asset=build(no_stem)
-     except NoStemData: # --all-trees only: the source has no opaque stem texels (e.g. Greece tre_40), so build the crown without inventing a stem instead of aborting the whole pack
-      no_stem=True;asset=build(True)
-     rows.append('\t'.join(['tree',archive,leaf,asset,'','1']))
-     status=('adaptive-crossed'+('-no-stem-data' if no_stem and not bush else '')) if sparse else 'adaptive-volume-'+shape_class(silhouette_metrics(alpha))
+     asset,status=convert_card(a,Path('trees')/rel,decoded,bush=rec.get('category')=='individual-bush',archive=archive,stem=Path(leaf).stem,crossed=args.tree_geometry=='crossed')
+     # Placement (full canvas, alpha box) lets the runtime accept a billboard that crops only empty texels off the card.
+     w,h=decoded.size;box=_alpha_box(np.array(decoded.getchannel('A'))>=128,0,0,w,h)
+     rows.append('\t'.join(['tree',archive,leaf,asset,placement(w,h,(0,0,w,h),box),'1']))
+    elif rec.get('category') in ('multi-tree-atlas','multi-bush-atlas') and args.all_trees:
+     with Image.open(a['path']) as image:decoded=image.convert('RGBA')
+     statuses=[]
+     for k,(canvas,box,crop) in enumerate(atlas_crops(decoded,rec.get('cells'))):
+      asset,sub=convert_card(a,Path('trees')/rel/f'tree{k}',crop,bush=rec['category']=='multi-bush-atlas',archive=archive,stem=Path(leaf).stem,crossed=args.tree_geometry=='crossed')
+      rows.append('\t'.join(['tree-atlas',archive,leaf,asset,placement(decoded.width,decoded.height,canvas,box),'1']));statuses.append(sub)
+     status='atlas-'+str(len(statuses))+':'+','.join(statuses)
     elif rec.get('category')=='spectator':
      frames=spectator(a,Path('spectators')/rel);rows.append('\t'.join(['spectator',archive,leaf,frames[0],','.join(frames),'6' if len(frames)==4 else '5']));status='articulated-forearm' if len(frames)==4 else 'upper-body-sway'
     else:status='retained-original'

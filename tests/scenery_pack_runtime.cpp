@@ -141,9 +141,74 @@ static int RowIntegration(const char*fixture){
  Gfx_Shutdown();std::filesystem::remove_all(temp);puts("row runtime: identities, geometry gate, route/world/off fallback, live colours, stage reload and immutable sources pass");return 0;
 }
 
+// Multi-tree atlas cards (SceneryAtlas.h): a billboard whose UVs select one tree of the card draws that tree's
+// converted geometry fitted to the quad; near misses still match; a rectangle showing two trees, too little of
+// one, or a modified card keeps the original. Identical cards share one fitted copy; stage unload clears routes.
+static int AtlasIntegration(const char*fixture){
+ CHECK(Gfx_SetVideoMode(640,480,FALSE));
+ auto temp=std::filesystem::temp_directory_path()/("cmr-atlas-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+ std::filesystem::copy(fixture,temp,std::filesystem::copy_options::recursive);base=temp.string();
+ // Left tree: one triangle; right tree: two. Canvas 128x256 each, x in canvas heights about the canvas centre.
+ {std::ofstream o(temp/"left.obj");o<<"# opencmr2-source-canvas-1 128 256\nmtllib tree.mtl\nv .05 0 0\nv .1 0 0\nv .05 1 0\nvt 0 0\nvt 1 0\nvt .5 1\nvn 0 0 1\nusemtl crown\nf 1/1/1 2/2/1 3/3/1\n";}
+ {std::ofstream o(temp/"right.obj");o<<"# opencmr2-source-canvas-1 128 256\nmtllib tree.mtl\nv .05 0 0\nv .1 0 .1\nv .05 1 0\nvt 0 0\nvt 1 0\nvt .5 1\nvn 0 0 1\nusemtl crown\nf 1/1/1 2/2/1 3/3/1\nf 1/1/1 3/3/1 2/2/1\n";}
+ {std::ofstream o(temp/"manifest.tsv");
+  o<<"tree-atlas\titahit.bfl\ttre_3ab.dds\tleft.obj\t256,256,0,0,128,256,8,4,120,256\t1\n";
+  o<<"tree-atlas\titahit.bfl\ttre_3ab.dds\tright.obj\t256,256,128,0,256,256,136,0,250,256\t1\n";
+  o<<"tree\tfrahit.bfl\ttre_md1.dds\ttree.obj\t256,256,0,0,256,256,30,0,226,256\t1\n";}
+ {std::ofstream o(temp/"source-identities.tsv");o<<"itahit.bfl/tre_3ab.dds\t3\t"<<SceneryIdentity::SHA256("abc",3)<<"\nfrahit.bfl/tre_md1.dds\t3\t"<<SceneryIdentity::SHA256("def",3)<<"\n";}
+ D3DTextureManager manager={};SceneryPackTestAccess::Set(&manager,1);
+ Texture source={};source.width=source.height=256;strcpy(source.name,"tre_3ab.dds");manager.textureBuffer[0]=&source;
+ MeshTriangle tris[2]={};tris[0].vertexIndex[0]=0;tris[0].vertexIndex[1]=1;tris[0].vertexIndex[2]=2;tris[1].vertexIndex[0]=0;tris[1].vertexIndex[1]=2;tris[1].vertexIndex[2]=3;
+ // Billboard quad 6 wide, 10 tall, in mesh units; UVs set per case. v=1 is the bottom row of the card.
+ MeshVertexF verts[4]={};float xy[4][2]={{-3,0},{3,0},{3,10},{-3,10}};
+ auto quad=[&](MeshVertexF *q,float u0,float u1){float uv[4][2]={{u0,1},{u1,1},{u1,0},{u0,0}};
+  for(int i=0;i<4;i++){q[i]=MeshVertexF();q[i].x=xy[i][0];q[i].y=xy[i][1];q[i].textureCoordinates[0][0]=uv[i][0];q[i].textureCoordinates[0][1]=uv[i][1];}};
+ Mesh mesh={};mesh.flags=2;mesh.pTriangles=tris;mesh.triangleCount=2;mesh.pVertexData=(DWORD*)verts;mesh.field_0x10=4;
+ StageObject object={};object.pMesh=&mesh;object.matrix.right.x=object.matrix.up.y=object.matrix.forward.z=65536;
+ GfxMatrix billboard={};billboard._11=billboard._22=billboard._33=billboard._44=1;
+ auto draw=[&](Mesh &m){object.pMesh=&m;captured.clear();bool ok=SceneryPack_Draw(&object,(float*)&billboard);Gfx_Present(FALSE);return ok;};
+ auto near=[](float a,float b){return a>b-1e-4f&&a<b+1e-4f;};
+ SceneryPack_RegisterSource(&source,"abc",3);
+ // Left half: tree 0. Its base vertex (.05 canvas heights right of the canvas centre) is at canvas u .6, card u .3, x .6.
+ quad(verts,0,.5f);CHECK(draw(mesh));CHECK(captured.size()==3);CHECK(near(captured[0].x,.6f)&&near(captured[0].y,0));
+ // Right half: tree 1, two triangles. Card u .8 is x .6 on this quad too.
+ Mesh right=mesh;MeshVertexF rightVerts[4];quad(rightVerts,.5f,1);right.pVertexData=(DWORD*)rightVerts;
+ CHECK(draw(right));CHECK(captured.size()==6);CHECK(near(captured[0].x,.6f));
+ // Near miss: shifted by 2% of the card, still tree 0, placed by card UV (card u .3 at x (.3-.02)/.5*6-3 = .36).
+ Mesh shifted=mesh;MeshVertexF shiftedVerts[4];quad(shiftedVerts,.02f,.52f);shifted.pVertexData=(DWORD*)shiftedVerts;
+ CHECK(draw(shifted));CHECK(captured.size()==3);CHECK(near(captured[0].x,.36f));
+ // Full card (both trees) and the middle (half of each): original card, logged once.
+ Mesh full=mesh;MeshVertexF fullVerts[4];quad(fullVerts,0,1);full.pVertexData=(DWORD*)fullVerts;
+ Mesh middle=mesh;MeshVertexF middleVerts[4];quad(middleVerts,.25f,.75f);middle.pVertexData=(DWORD*)middleVerts;
+ CHECK(!draw(full));CHECK(!draw(middle));CHECK(!draw(full));
+ CHECK(logs.find("tree atlas tre_3ab")!=std::string::npos);
+ {unsigned routed=0,declined=0;SceneryPack_GetAtlasStatus(&routed,&declined);CHECK(routed==3&&declined==2);} // per mesh, not per draw
+ // Another stage mesh with the same card bytes reuses the route and the fitted copy.
+ Mesh twin=mesh;MeshVertexF twinVerts[4];memcpy(twinVerts,verts,sizeof verts);twin.pVertexData=(DWORD*)twinVerts;
+ CHECK(draw(twin));CHECK(captured.size()==3&&near(captured[0].x,.6f));
+ {unsigned routed=0;SceneryPack_GetAtlasStatus(&routed,nullptr);CHECK(routed==4);}
+ // Card dimensions must match the placement; modified bytes keep the original.
+ source.width=128;CHECK(!draw(mesh));source.width=256;CHECK(draw(mesh));
+ SceneryPack_RegisterSource(&source,"bad",3);CHECK(!draw(mesh));CHECK(!draw(right));
+ SceneryPack_RegisterSource(&source,"abc",3);CHECK(draw(right));CHECK(captured.size()==6);
+ // A single tree with a placement: a crop that trims only empty texels draws the tree, a deeper crop does not.
+ strcpy(source.name,"tre_md1.dds");SceneryPack_RegisterSource(&source,"def",3);
+ Mesh trimmed=mesh;MeshVertexF trimmedVerts[4];quad(trimmedVerts,.067f,.933f);trimmed.pVertexData=(DWORD*)trimmedVerts;
+ Mesh deep=mesh;MeshVertexF deepVerts[4];quad(deepVerts,.3f,.7f);deep.pVertexData=(DWORD*)deepVerts;
+ CHECK(draw(trimmed));CHECK(!captured.empty());CHECK(!draw(deep));CHECK(draw(full));CHECK(!captured.empty());
+ // Stage unload drops every route even when the next stage reuses the mesh addresses.
+ SceneryPack_Clear();strcpy(source.name,"tre_3ab.dds");SceneryPack_RegisterSource(&source,"abc",3);
+ quad(verts,.5f,1);CHECK(draw(mesh));CHECK(captured.size()==6); // same address, now the right half
+ {unsigned routed=0,declined=1;SceneryPack_GetAtlasStatus(&routed,&declined);CHECK(routed==1&&declined==0);}
+ CHECK(mesh.flags==2&&verts[0].textureCoordinates[0][0]==.5f); // sources untouched
+ SceneryPack_Clear();Gfx_Shutdown();std::filesystem::remove_all(temp);
+ puts("atlas runtime: per-tree UV-rect routing, near miss, ambiguous/too-little fallback, shared cards, dimensions, identity, cropped single tree, stage reload: pass");return 0;
+}
+
 int main(int argc,char **argv){
  if(argc>2&&!strcmp(argv[2],"fixed"))return FixedIntegration();
  if(argc>2&&!strcmp(argv[2],"rows"))return RowIntegration(argv[1]);
+ if(argc>2&&!strcmp(argv[2],"atlas"))return AtlasIntegration(argv[1]);
  unsigned selected=0;for(int x=-1000;x<1000;x++){
   auto a=CrowdSelection::Articulate(x*65536,1234567);
   CHECK(a==CrowdSelection::Articulate(x*65536,1234567));selected+=a;
@@ -214,7 +279,11 @@ if(argc<2)return 0;base=argv[1];legacy=argc>2&&!strcmp(argv[2],"legacy");separat
    // DDS width/height are original dimensions used by source-fit routing.
    source.width=(unsigned char)bytes[16]|((unsigned char)bytes[17]<<8);source.height=(unsigned char)bytes[12]|((unsigned char)bytes[13]<<8);
    snprintf(source.name,sizeof source.name,"%s.dds",entry.source.c_str());SceneryPack_RegisterSource(&source,bytes.data(),bytes.size());
-   CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);CHECK(!captured.empty());routed++;
+   // Placed rows (multi-tree atlases): the billboard shows that tree's alpha box, as the stage billboards do.
+   MeshVertexF saved[3];memcpy(saved,verts,sizeof verts);
+   if(entry.placed)for(auto &q:verts){auto &b=entry.placement.box;q.textureCoordinates[0][0]=b.u0+q.textureCoordinates[0][0]*(b.u1-b.u0);q.textureCoordinates[0][1]=b.v0+q.textureCoordinates[0][1]*(b.v1-b.v0);}
+   bool drawn=SceneryPack_Draw(&object,(float*)&billboard);Gfx_Present(FALSE);memcpy(verts,saved,sizeof verts);
+   CHECK(drawn);CHECK(!captured.empty());routed++;
   }
   CHECK(routed>100);SceneryPack_Clear();Gfx_Shutdown();printf("owned actual manifest source-fit runtime draws=%u; GPU execution stubbed\n",routed);return 0;
  }

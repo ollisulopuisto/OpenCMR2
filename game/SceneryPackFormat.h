@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstdint>
+#include "SceneryAtlas.h"
 namespace SceneryFormat {
 inline std::vector<std::string> Split(const std::string &s, char c) {
     std::vector<std::string> out; std::istringstream in(s); std::string p;
@@ -27,16 +28,19 @@ inline int Step(float rate) { return std::isfinite(rate)&&rate>0&&rate<10000 ? i
 inline unsigned Frame(uint64_t time,unsigned ticks,unsigned count,unsigned phase) {
     return ticks&&count ? unsigned((time/(65536ull*ticks)+phase)%count):0;
 }
-struct Entry { std::string kind,archive,source,asset; std::vector<std::string> frames; unsigned ticks=5; };
+// placement: tree and tree-atlas rows, where the converted tree sits on the source card (SceneryAtlas::Placement).
+// A tree-atlas row is one tree cut from a multi-tree card; a card has one row per tree.
+struct Entry { std::string kind,archive,source,asset; std::vector<std::string> frames; unsigned ticks=5; bool placed=false; SceneryAtlas::Placement placement; };
 inline bool ParseEntry(std::string line, Entry &out) {
     if(!line.empty()&&line.back()=='\r') line.pop_back();
-    auto p=Split(line,'\t'); if(p.size()!=6 || (p[0]!="tree"&&p[0]!="spectator"&&p[0]!="tree-row")) return false;
+    auto p=Split(line,'\t'); if(p.size()!=6 || (p[0]!="tree"&&p[0]!="tree-atlas"&&p[0]!="spectator"&&p[0]!="tree-row")) return false;
     if(!SafePath(p[3])||p[1]!=Leaf(p[1])||p[1].empty()||p[2].empty()) return false;
     Entry e; e.kind=p[0];e.archive=p[1];e.source=Stem(p[2]);e.asset=p[3];
     char *end=nullptr; unsigned long t=std::strtoul(p[5].c_str(),&end,10);
     if(!end||*end||p[5].empty()||t<1||t>600) return false; e.ticks=(unsigned)t;
     if(e.kind=="spectator") { e.frames=Split(p[4],','); if(e.frames.empty()||e.frames.size()>64) return false;
         for(auto &f:e.frames) if(!SafePath(f)) return false; }
+    if(e.kind=="tree-atlas"||(e.kind=="tree"&&!p[4].empty())) { if(!SceneryAtlas::Parse(p[4],e.placement)) return false; e.placed=true; }
     out=e; return true;
 }
 struct Vertex { float x,y,z,nx,ny,nz,u,v; };

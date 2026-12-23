@@ -1,0 +1,461 @@
+{
+  "schema": "opencmr2-atlas-index-1",
+  "atlases": {
+    "swehit.bfl/tre_sd10a.dds": {
+      "sha256": "163342cc284aec677345ca97b4fe5827639acc6d4d02422ef59689717559d233",
+      "width": 256,
+      "height": 256,
+      "category": "multi-tree-atlas"
+    },
+    "swehit.bfl/tre_sd12a.dds": {
+      "sha256": "51c39b2e9a19c1fa999d81fdfa2ba6f0d7978e580a382e07ab74bb21696d840d",
+      "width": 256,
+      "height": 256,
+      "category": "multi-tree-atlas"
+    },
+    "swehit.bfl/tre_sd16a.dds": {
+      "sha256": "a1d3edfeb18d45116150a829d287b02ae3fb95c3b145653131e0e7f0a311a6a9",
+      "width": 256,
+      "height": 256,
+      "category": "multi-bush-atlas"
+    },
+    "swehit.bfl/tre_sd18a.dds": {
+      "sha256": "05a18781472359f054e56273c12e11b641091e71ac975ec2120ad7a9f639fea0",
+      "width": 256,
+      "height": 256,
+      "category": "multi-tree-atlas",
+      "cells": [
+        [
+          0,
+          0,
+          0.387,
+          1
+        ],
+        [
+          0.387,
+          0,
+          0.707,
+          1
+        ],
+        [
+          0.707,
+          0,
+          1,
+          1
+        ]
+      ]
+    },
+    "swehit.bfl/tre_sd1a.dds": {
+      "sha256": "6bdc63831c4147a782b072c99014b0e2341e5ac1f33da1749f8d68549c435ffb",
+      "width": 256,
+      "height": 256,
+      "category": "multi-tree-atlas"
+    },
+    "swehit.bfl/tre_sd4a.dds": {
+      "sha256": "6748fc56e7b488ccf81a4c4b87850ab4b8155af6c9606dfcbda9cbf7e1805546",
+      "width": 256,
+      "height": 256,
+      "category": "multi-tree-atlas"
+    },
+    "swehit.bfl/tre_sd7a.dds": {
+      "sha256": "0938319547919782dc330cc873e15f4e221962172104dbf52fe27a1ac43b3bb2",
+      "width": 256,
+      "height": 256,
+      "category": "multi-tree-atlas",
+      "cells": [
+        [
+          0,
+          0,
+          0.7,
+          1
+        ],
+        [
+          0.7,
+          0,
+          1,
+          1
+        ]
+      ]
+    },
+    "swelot.bfl/tre_sd10a.dds": {
+      "sha256": "6c4347450d7b6d385fe8df9eb53710b71f9be6a8639bf9f1a2b3a07556945fb7",
+      "width": 128,
+      "height": 128,
+      "category": "multi-tree-atlas"
+    },
+    "swelot.bfl/tre_sd12a.dds": {
+      "sha256": "e20d06890ece940e8fc18b84eb2c098988f3ef037f55590b62fbe4c6e02d3e43",
+      "width": 128,
+      "height": 128,
+      "category": "multi-tree-atlas"
+    },
+    "swelot.bfl/tre_sd16a.dds": {
+      "sha256": "019f4c9a8c6fee08f3e8aa02b3144e2b9892e6fffb6b2bd50fdadc91fed51cfa",
+      "width": 128,
+      "height": 128,
+      "category": "multi-bush-atlas"
+    },
+    "swelot.bfl/tre_sd18a.dds": {
+      "sha256": "d35eb73dc882d6f7eaee3bd2cdba372648c592898208ca79953f52c6e858f144",
+      "width": 128,
+      "height": 128,
+      "category": "multi-tree-atlas",
+      "cells": [
+        [
+          0,
+          0,
+          0.387,
+          1
+        ],
+        [
+          0.387,
+          0,
+          0.707,
+          1
+        ],
+        [
+          0.707,
+          0,
+          1,
+          1
+        ]
+      ]
+    },
+    "swelot.bfl/tre_sd1a.dds": {
+      "sha256": "e97b24a2facb9640df5aca4c91cf9a41f5bba2fd1970c54204914f69159f0ea6",
+      "width": 128,
+      "height": 128,
+      "category": "multi-tree-atlas"
+    },
+    "swelot.bfl/tre_sd4a.dds": {
+      "sha256": "43ec35ff52a7a1c59688578ce34914b0c7eab1e030ca6f3ebd51fff1411a78a3",
+      "width": 128,
+      "height": 128,
+      "category": "multi-tree-atlas"
+    },
+    "swelot.bfl/tre_sd7a.dds": {
+      "sha256": "f21aca171af699b989b36c32abcae3821822e3a146915c2bd391b24d999c5f2b",
+      "width": 128,
+      "height": 128,
+      "category": "multi-tree-atlas",
+      "cells": [
+        [
+          0,
+          0,
+          0.7,
+          1
+        ],
+        [
+          0.7,
+          0,
+          1,
+          1
+        ]
+      ]
+    },
+    "itahit.bfl/tre_06cd.dds": {
+      "sha256": "6c00e4dac163470c0fdb2ef3ffb0960a7e30bc06a00a418823b4c79bcc4d6001",
+      "width": 256,
+      "height": 256,
+      "category": "multi-tree-atlas"
+    },
+    "itahit.bfl/tre_3ab.dds": {
+      "sha256": "4f3ddf3d745331972c085c3e0c4b97b015883b7d40e20db26c7e03a0f218766d",
+      "width": 256,
+      "height": 256,
+      "category": "multi-tree-atlas"
+    },
+    "itahit.bfl/tre_3cd.dds": {
+      "sha256": "0800fb64aa27ae27b3967b47aaa13989ab6298b24f887379ad3df3746dbbd1ec",
+      "width": 256,
+      "height": 256,
+      "category": "multi-tree-atlas"
+    },
+    "italot.bfl/tre_06cd.dds": {
+      "sha256": "9923eaaa48719a3d46a922d062812f4ba7debc487b02e6458c5a107ea701673f",
+      "width": 128,
+      "height": 128,
+      "category": "multi-tree-atlas"
+    },
+    "italot.bfl/tre_3ab.dds": {
+      "sha256": "54d0f0eb9920d9d8971f41f16095d6bb1659262daee9d904b58f830d93b81cdd",
+      "width": 128,
+      "height": 128,
+      "category": "multi-tree-atlas"
+    },
+    "italot.bfl/tre_3cd.dds": {
+      "sha256": "b02870a778fd500e6e7d3c2775e2e266e9b5277f057c9bd91fc9edc55f127313",
+      "width": 128,
+      "height": 128,
+      "category": "multi-tree-atlas"
+    },
+    "grehit.bfl/bsh_02.dds": {
+      "sha256": "863e6c226dd0790092677568b67165f7233c3a69ced4d1839af86d4df5f1fb6d",
+      "width": 256,
+      "height": 256,
+      "category": "multi-bush-atlas",
+      "cells": [
+        [
+          0,
+          0,
+          1,
+          0.5
+        ],
+        [
+          0,
+          0.5,
+          1,
+          1
+        ]
+      ]
+    },
+    "grehit.bfl/bsh_gr2.dds": {
+      "sha256": "961d4854bbdfe9dc101fe8a687a3ec1f7f59ddb76c7419109121ae217cf08ab2",
+      "width": 256,
+      "height": 256,
+      "category": "multi-bush-atlas"
+    },
+    "grehit.bfl/tre_40.dds": {
+      "sha256": "6c00e4dac163470c0fdb2ef3ffb0960a7e30bc06a00a418823b4c79bcc4d6001",
+      "width": 256,
+      "height": 256,
+      "category": "multi-tree-atlas"
+    },
+    "grehit.bfl/tre_bs1.dds": {
+      "sha256": "1547e31f81cca0001742b61a5528919d88f270cfbfa76ddedeb176b03eae2f9d",
+      "width": 256,
+      "height": 256,
+      "category": "multi-tree-atlas",
+      "cells": [
+        [
+          0,
+          0,
+          0.5,
+          1
+        ],
+        [
+          0.5,
+          0,
+          1,
+          1
+        ]
+      ]
+    },
+    "grehit.bfl/tre_gr2.dds": {
+      "sha256": "f1542e803e548518848f3a4f74c631ef02a9567e116796055298bf13d8cec950",
+      "width": 256,
+      "height": 256,
+      "category": "multi-tree-atlas",
+      "cells": [
+        [
+          0,
+          0,
+          0.5,
+          1
+        ],
+        [
+          0.5,
+          0,
+          1,
+          1
+        ]
+      ]
+    },
+    "grehit.bfl/tre_sp2.dds": {
+      "sha256": "9ff6f2771259e232f6bec97ec98f981e504f1376e23fe21e17a15bee6e78bb3b",
+      "width": 256,
+      "height": 256,
+      "category": "multi-tree-atlas"
+    },
+    "grelot.bfl/bsh_02.dds": {
+      "sha256": "adacda93698f9f6c06dc9d72e8d97d3501d7fe0c695c402cfea1eed9708fa5d5",
+      "width": 128,
+      "height": 128,
+      "category": "multi-bush-atlas",
+      "cells": [
+        [
+          0,
+          0,
+          1,
+          0.5
+        ],
+        [
+          0,
+          0.5,
+          1,
+          1
+        ]
+      ]
+    },
+    "grelot.bfl/bsh_gr2.dds": {
+      "sha256": "7b054826b905f1953a18ab7de41d8f975a9ecc6b53e75e9cce12e3a793a27dbf",
+      "width": 128,
+      "height": 128,
+      "category": "multi-bush-atlas"
+    },
+    "grelot.bfl/tre_40.dds": {
+      "sha256": "713902bfcc94beaa6c32236e3ebd23710bb2b68681e1b94254fa8146622a3772",
+      "width": 128,
+      "height": 128,
+      "category": "multi-tree-atlas"
+    },
+    "grelot.bfl/tre_bs1.dds": {
+      "sha256": "bb4ad8e80722ff8ec6ea5bb7e34f303be48389e5c8d348002026764b40125355",
+      "width": 128,
+      "height": 128,
+      "category": "multi-tree-atlas",
+      "cells": [
+        [
+          0,
+          0,
+          0.5,
+          1
+        ],
+        [
+          0.5,
+          0,
+          1,
+          1
+        ]
+      ]
+    },
+    "grelot.bfl/tre_gr2.dds": {
+      "sha256": "7a689c907e6b4709c503b8c34834b4d52f96161e4d3e698d9ddc15f8460c1d23",
+      "width": 128,
+      "height": 128,
+      "category": "multi-tree-atlas",
+      "cells": [
+        [
+          0,
+          0,
+          0.5,
+          1
+        ],
+        [
+          0.5,
+          0,
+          1,
+          1
+        ]
+      ]
+    },
+    "grelot.bfl/tre_sp2.dds": {
+      "sha256": "6edd4121e8300e9892685ef0a5c5a9ac3d51b917a3e02be555eb586f8fffc93e",
+      "width": 128,
+      "height": 128,
+      "category": "multi-tree-atlas"
+    },
+    "kenhit.bfl/bsh_405.dds": {
+      "sha256": "c6d20d9171317debb14aa99c29a23ee4273166c69db740e37158c976e6ea4846",
+      "width": 256,
+      "height": 256,
+      "category": "multi-bush-atlas",
+      "cells": [
+        [
+          0,
+          0,
+          0.527,
+          0.5
+        ],
+        [
+          0.527,
+          0,
+          1,
+          0.5
+        ],
+        [
+          0,
+          0.5,
+          0.5,
+          1
+        ],
+        [
+          0.5,
+          0.5,
+          1,
+          1
+        ]
+      ]
+    },
+    "kenhit.bfl/bsh_406.dds": {
+      "sha256": "dc330ed31b34dd66ddd3a9a17ca4b391e240957869a3cfb9485cd97a38413e99",
+      "width": 256,
+      "height": 256,
+      "category": "multi-bush-atlas"
+    },
+    "kenlot.bfl/bsh_405.dds": {
+      "sha256": "2cdc5bb93f66161c3bbfa83f9173526a700ae9f9377dd90a3d80b5cccdbb3034",
+      "width": 128,
+      "height": 128,
+      "category": "multi-bush-atlas",
+      "cells": [
+        [
+          0,
+          0,
+          0.527,
+          0.5
+        ],
+        [
+          0.527,
+          0,
+          1,
+          0.5
+        ],
+        [
+          0,
+          0.5,
+          0.5,
+          1
+        ],
+        [
+          0.5,
+          0.5,
+          1,
+          1
+        ]
+      ]
+    },
+    "kenlot.bfl/bsh_406.dds": {
+      "sha256": "660ae704367f9dd70b6639535eeea0f704de3a4d5d7980f34b8a41c39bbffaae",
+      "width": 128,
+      "height": 128,
+      "category": "multi-bush-atlas"
+    },
+    "aushit.bfl/shr_lf4a.dds": {
+      "sha256": "370fc27fcc94bc2aee08753807cdc7c48d409a7a6fead503278bd5dcbe38c5e8",
+      "width": 256,
+      "height": 256,
+      "category": "multi-bush-atlas"
+    },
+    "auslot.bfl/shr_lf4a.dds": {
+      "sha256": "40047ee39c2bae5017d85be62eddc46cc8cffa61cba5af7d2e3f4f8794e246f1",
+      "width": 64,
+      "height": 64,
+      "category": "multi-bush-atlas"
+    },
+    "ukhit.bfl/tre_bt1.dds": {
+      "sha256": "7b1f42c8e02a50cf616aa3b39999d6fb0985af0b8a3d02ca37eff1f3118466e2",
+      "width": 256,
+      "height": 256,
+      "category": "multi-tree-atlas"
+    },
+    "ukhit.bfl/tre_fr9a.dds": {
+      "sha256": "c27b9df4a4195d14e5ea6b6dc8d77c84e0b82b6234a93991b5ce4da8eabdb026",
+      "width": 256,
+      "height": 256,
+      "category": "multi-tree-atlas"
+    },
+    "uklot.bfl/tre_bt1.dds": {
+      "sha256": "42f49574c12c744d8a9e6d3d7d679d82bf2b822c2c0a22d4e3deb4dfec0ac4f0",
+      "width": 128,
+      "height": 128,
+      "category": "multi-tree-atlas"
+    },
+    "uklot.bfl/tre_fr9a.dds": {
+      "sha256": "8edf5337954f0f087b35fb9c55754ea9edfc9236f8d13e57abf760705ea2c69b",
+      "width": 128,
+      "height": 128,
+      "category": "multi-tree-atlas"
+    }
+  }
+}
