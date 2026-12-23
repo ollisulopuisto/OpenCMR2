@@ -1037,6 +1037,13 @@ extern "C" GfxVertex *Gfx_LockVertexBuffer(GfxVertexBuffer *buffer)
     return buffer->vertices.data();
 }
 
+extern "C" const GfxVertex *Gfx_PeekVertexBuffer(GfxVertexBuffer *buffer, DWORD first, DWORD count)
+{
+    if (buffer == NULL || count == 0 || (size_t)first + count > buffer->vertices.size())
+        return NULL;
+    return buffer->vertices.data() + first;
+}
+
 extern "C" void Gfx_UnlockVertexBuffer(GfxVertexBuffer *)
 {
 }

@@ -25,6 +25,7 @@ static int hedgeMode=-1;static unsigned alphaReads=0;static unsigned char fixedA
 static int rowMode=-1;static bool fixedMode=false,verifiedFixed=true;
 static int genericMode=-1;static unsigned stageMask=~StageGates::kGenericStrips;static bool stripCutout=false;
 static unsigned lodOptionReads=0;
+static int matchLighting=-1;static bool capturedLit=false;static DWORD capturedFactor=0;static int capturedStage1=0;
 static bool separate=false,legacy=false,windEnabled=true;static std::string base; static unsigned draws; static GfxMatrix world;static GfxTexture *bound;static std::vector<GfxVertex> captured;
 #include "RallyRoute.h"
 // SceneryPack.cpp reads the stage route (brush extrusion); this test has no route, so define empty globals.
@@ -44,7 +45,7 @@ extern "C" SysFile *Sys_OpenSceneryFile(const char*p){return Sys_OpenFile((base+
 extern "C" void Sys_CloseFile(SysFile *f){fclose(f->file);delete f;}
 extern "C" DWORD Sys_GetFileSize(SysFile *f){fseek(f->file,0,SEEK_END);long n=ftell(f->file);rewind(f->file);return n;}
 extern "C" DWORD Sys_ReadFile(SysFile *f,void *b,DWORD n){return fread(b,1,n,f->file);}
-extern "C" int Sys_GetOption(const char *key,int f){if(fixedMode){if(!strcmp(key,"video.texture_uprez"))return 1;if(!strcmp(key,"video.strip_hedge"))return hedgeMode<0?f:hedgeMode;if(!strcmp(key,"video.tree_rows"))return rowMode<0?f:rowMode;if(!strcmp(key,"video.generic_strips"))return genericMode<0?f:genericMode;}if(!strcmp(key,"video.tree_3d_radius"))++lodOptionReads;return !strcmp(key,"video.tree_wind")?int(windEnabled):f;}
+extern "C" int Sys_GetOption(const char *key,int f){if(fixedMode){if(!strcmp(key,"video.texture_uprez"))return 1;if(!strcmp(key,"video.strip_hedge"))return hedgeMode<0?f:hedgeMode;if(!strcmp(key,"video.tree_rows"))return rowMode<0?f:rowMode;if(!strcmp(key,"video.generic_strips"))return genericMode<0?f:genericMode;}if(!strcmp(key,"video.tree_3d_radius"))++lodOptionReads;if(!strcmp(key,"video.tree_match_lighting")&&matchLighting>=0)return matchLighting;return !strcmp(key,"video.tree_wind")?int(windEnabled):f;}
 extern "C" double Sys_GetTicksPrecise(void){return 0;}
 extern "C" const char *Sys_GetOptionText(const char*,const char*){return base.c_str();}
 static std::string logs;
@@ -57,7 +58,7 @@ static bool samplingValid=true;
 struct Capture: GfxExecutor {
  bool SetVideoMode(int,int,bool)override{return true;} void SetFullscreen(bool)override{}
  void Execute(GfxFrame &frame,std::vector<GfxTexture*>&,GfxReadback&,bool,bool,bool)override{
- for(auto &c:frame.commands)if(c.type==GFX_CMD_DRAW){draws++;auto &s=frame.states[c.state];world=s.world;bound=s.stages[0].texture;
+ for(auto &c:frame.commands)if(c.type==GFX_CMD_DRAW){draws++;auto &s=frame.states[c.state];world=s.world;bound=s.stages[0].texture;capturedLit=s.lighting;capturedFactor=s.textureFactor;capturedStage1=s.stages[1].colorOp;
  if(bound&&bound->mipLevels>1){++treeSamples;
   samplingValid &= s.stages[0].minFilter==GFX_FILTER_LINEAR&&s.stages[0].magFilter==GFX_FILTER_LINEAR&&s.stages[0].mipFilter==GFX_MIPFILTER_LINEAR;
   unsigned opaque=0;for(size_t i=3;i<bound->levels[0][0].size();i+=4)opaque+=bound->levels[0][0][i]>=128;
@@ -243,11 +244,63 @@ static int AtlasIntegration(const char*fixture){
  puts("atlas runtime: per-tree UV-rect routing, near miss, ambiguous/too-little fallback, shared cards, dimensions, identity, cropped single tree, stage reload: pass");return 0;
 }
 
+// video.tree_match_lighting: the converted tree takes the card's colour (the lighting the original game baked
+// in and relights per sector) per draw as the texture factor, over a grey crown shade baked per vertex, plus the
+// card's specular (fog factor) and normal sampled over the card; and the card's lighting state when its mesh
+// keeps the pass's state (flag 0x20). Option 0: the old unlit white tree.
+static int ShadeIntegration(const char*fixture){
+ base=fixture;CHECK(Gfx_SetVideoMode(640,480,FALSE));windEnabled=false;
+ D3DTextureManager manager={};SceneryPackTestAccess::Set(&manager,1);
+ Texture source={};source.width=source.height=256;strcpy(source.name,"tre_md1.dds");GenericFile archive={};source.pArchive=&archive;manager.textureBuffer[0]=&source;
+ SceneryPack_RegisterArchive(&archive,"DATA/FRAHIT.BFL");
+ // Quad card 1x2, u right, v down. Bottom row dark, top row light; specular: bottom alpha 0x40, top 0xc0.
+ const DWORD dark=0xff204060,light=0xffa0c0e0;
+ MeshVertexF verts[4]={};float p[4][3]={{0,0,0},{1,0,0},{1,2,0},{0,2,0}},uv[4][2]={{0,1},{1,1},{1,0},{0,0}};
+ for(int i=0;i<4;i++){verts[i].x=p[i][0];verts[i].y=p[i][1];verts[i].z=p[i][2];verts[i].nz=-1;verts[i].textureCoordinates[0][0]=uv[i][0];verts[i].textureCoordinates[0][1]=uv[i][1];
+  verts[i].diffuseColour=i<2?dark:light;verts[i].specularColour=i<2?0x40000000:0xc0000000;}
+ MeshTriangle tris[2]={};const int idx[6]={0,1,2,0,2,3};for(int i=0;i<6;i++){tris[i/3].vertexIndex[i%3]=(unsigned short)idx[i];}
+ Mesh mesh={};mesh.flags=2|0x20;mesh.pTriangles=tris;mesh.triangleCount=2;mesh.pVertexData=(DWORD*)verts;mesh.field_0x10=4;
+ StageObject object={};object.pMesh=&mesh;object.matrix.right.x=object.matrix.up.y=object.matrix.forward.z=65536;
+ GfxMatrix billboard={};billboard._11=billboard._22=billboard._33=billboard._44=1;
+ // Fixture tree: canvas triangle (0,0) (1,0) (0,1). Its two base vertices sit on the card's bottom row (one
+ // past the right edge: clamped to the corner), the apex on the top row. Crown shade: base 0.8, apex 1,
+ // mean 0.8667: the card colour is divided by it (the tree is as bright as the card on average).
+ auto expectLit=[&](bool lit,DWORD factor)->int{
+  CHECK(captured.size()==3);CHECK(capturedLit==lit); // last part drawn (fixture: crown, trunk)
+  CHECK(capturedFactor==factor&&capturedStage1==GFX_TOP_MODULATE);
+  for(auto &q:captured){
+   CHECK(q.nx==0&&q.ny==0&&q.nz==-1);
+   if(q.y>1)CHECK(q.diffuse==0xffffffff&&q.specular==0xc0000000);else CHECK(q.diffuse==0xffcccccc&&q.specular==0x40000000);
+  }
+  return 0;};
+ Gfx_SetLighting(TRUE);
+ CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);if(expectLit(true,0xff6f94b9))return 1; // card average 0xff6080a0 / 0.8667
+ // Wind path (per-frame copies of the shared parts) carries the same colours and state.
+ windEnabled=true;CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);if(expectLit(true,0xff6f94b9))return 1;windEnabled=false;
+ // The stage relights the card (Scene_RelightSector): the next draw follows, the fitted vertices stay.
+ for(auto &q:verts)q.diffuseColour=0xff102030;
+ CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);if(expectLit(true,0xff122537))return 1;
+ // Stage objects with the same card share pVertexData but draw from their own vertex buffer slot, whose colour
+ // the relight wrote for that object: the slot's colour wins over pVertexData's.
+ GfxVertexBuffer *slot=Gfx_CreateVertexBuffer(8);{GfxVertex *w=Gfx_LockVertexBuffer(slot);for(int i=0;i<8;i++)w[i].diffuse=i<2?0xff000000:0xff405060;Gfx_UnlockVertexBuffer(slot);}
+ manager.pVertexBuffers[3]=slot;mesh.vertexBufferIndex=3;mesh.vertexOffset=2;
+ CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);if(expectLit(true,0xff4a5c6f))return 1;
+ mesh.vertexOffset=6;CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);if(expectLit(true,0xff122537))return 1; // past the buffer: pVertexData
+ manager.pVertexBuffers[3]=nullptr;Gfx_DestroyVertexBuffer(slot);mesh.vertexBufferIndex=0;mesh.vertexOffset=0;
+ // A mesh that would switch lighting mode: the tree is drawn unlit, still in the card's colour.
+ mesh.flags=2;CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);if(expectLit(false,0xff122537))return 1;
+ // Option off: the previous white unlit tree.
+ SceneryPack_Clear();matchLighting=0;mesh.flags=2|0x20;SceneryPack_RegisterArchive(&archive,"DATA/FRAHIT.BFL");
+ CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);
+ CHECK(captured.size()==3&&!capturedLit&&capturedStage1==GFX_TOP_DISABLE);for(auto &q:captured)CHECK(q.diffuse==0xffffffff&&q.specular==0);
+ SceneryPack_Clear();Gfx_Shutdown();puts("converted trees take the card's colour, crown shading and lighting state: pass");return 0;
+}
 int main(int argc,char **argv){
  if(argc>2&&!strcmp(argv[2],"fixed"))return FixedIntegration();
  if(argc>2&&!strcmp(argv[2],"generic"))return GenericIntegration();
  if(argc>2&&!strcmp(argv[2],"rows"))return RowIntegration(argv[1]);
  if(argc>2&&!strcmp(argv[2],"atlas"))return AtlasIntegration(argv[1]);
+ if(argc>2&&!strcmp(argv[2],"shade"))return ShadeIntegration(argv[1]);
  unsigned selected=0;for(int x=-1000;x<1000;x++){
   auto a=CrowdSelection::Articulate(x*65536,1234567);
   CHECK(a==CrowdSelection::Articulate(x*65536,1234567));selected+=a;
