@@ -80,3 +80,5 @@ collision and gameplay are untouched.
 
 Tests: `tests/cockpit_full_interior.cpp` (made-up cabin: left/right-hand drive, open windows, an existing
 door is not doubled, bad input) and `tests/cockpit_full_interior_wiring.py`.
+
+Side window glass (node 0x19) is mirrored and continued rearward too, blended and without depth writes.

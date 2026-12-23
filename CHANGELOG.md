@@ -4,6 +4,9 @@ All notable changes to OpenCMR2 are documented here.
 
 ## [Unreleased]
 
+- **Look change:** cockpit windscreen dirt is now small splashes over a thin film, left where the car's own wipers do not reach (`--windshield-dirt-fine 0` = old blobs).
+- Windscreen dirt and cracks are drawn on the cockpit's own windscreen: nothing above the upper rim, no diagonal edge.
+- `--cockpit-full-interior`: side window glass continues rearward and is mirrored to the passenger side.
 - Fixed holes and stray ground on 19 stages with `--road-crest-rounding 1`: the shared vertex buffers now grow when a stage needs more than the original 100.
 - Stage tour capture: `--capture-tour N` with `--attract-capture DIR --capture-stage C:S` saves N pictures spread along the route of any stage, from just above the road, and quits. No replay needed; diagnostics only, off by default. See docs/ATTRACT-CAPTURE.md.
 - Complete cockpit interior: `--cockpit-full-interior 1` (`video.cockpit_full_interior`, default 0) adds the passenger door, windscreen pillar and roof edge that every cockpit model lacks, and continues doors, roof and floor rearward, from the interior's own parts. Every car. See docs/cockpit-cabin-hull.md.
