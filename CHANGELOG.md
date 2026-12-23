@@ -4,6 +4,7 @@ All notable changes to OpenCMR2 are documented here.
 
 ## [Unreleased]
 
+- Fog: a car far to the side of the view no longer throws its headlight glow into the middle of the picture (its position overflowed).
 - **Look change on macOS and Windows:** rounded road crests, the complete cockpit, 3D hedges and strips in every country (with prepared textures), reacting spectators and particles lit by car lights are on by default. Each option with `0` turns one off. Other platforms are unchanged.
 - Cockpit view renders faster with the same picture (Kenya, M2: about 13 -> 9 ms per frame before scaling and present). Other views gain a little too. No new options; see HANDOFF.md.
 - **Look change:** cockpit windscreen dirt is now small splashes over a thin film, left where the car's own wipers do not reach (`--windshield-dirt-fine 0` = old blobs).
