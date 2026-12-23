@@ -15,6 +15,13 @@ int main(int argc,char **argv){
     Entry e;if(!ParseEntry("tree-row\tfinhit.bfl\ttresh1ba.dds\trows/a/row.obj\t\t1",e))return 2;assert(ParseEntry("tree\tfrahit.bfl\ttre_md1.dds\ttrees/a/tree.obj\t\t1",e));
     assert(e.source=="tre_md1");assert(!ParseEntry("tree\tfrahit.bfl\ttre.dds\t../x\t\t1",e));
     assert(!ParseEntry("spectator\tfrahit.bfl\ts.dds\tx.tga\tx.tga\t0",e));
+    // Placed trees: tree-atlas rows need a valid placement; a tree row may carry one. Not assert() (NDEBUG in CI).
+    if(!ParseEntry("tree-atlas\titahit.bfl\ttre_3ab.dds\ttrees/i/t0/tree.obj\t256,256,0,0,128,256,8,4,120,256\t1",e)||!e.placed||e.kind!="tree-atlas"||e.placement.canvas.u1!=.5f)return 3;
+    if(ParseEntry("tree-atlas\titahit.bfl\ttre_3ab.dds\ttrees/i/t0/tree.obj\t\t1",e))return 4;
+    if(ParseEntry("tree-atlas\titahit.bfl\ttre_3ab.dds\ttrees/i/t0/tree.obj\t256,256,0,0,128,256\t1",e))return 5;
+    if(!ParseEntry("tree\tfrahit.bfl\ttre_md1.dds\ttrees/a/tree.obj\t256,256,0,0,256,256,30,0,226,256\t1",e)||!e.placed)return 6;
+    if(!ParseEntry("tree\tfrahit.bfl\ttre_md1.dds\ttrees/a/tree.obj\t\t1",e)||e.placed)return 7;
+    if(ParseEntry("tree\tfrahit.bfl\ttre_md1.dds\ttrees/a/tree.obj\tbogus\t1",e))return 8;
     std::vector<Group> groups;
     std::string obj="v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\nvn 0 0 1\nusemtl crown\nf 1/1/1 2/2/1 3/3/1\n";
     assert(ParseOBJ(obj,groups));assert(groups[0].vertices.size()==3);assert(groups[0].vertices[0].v==1);

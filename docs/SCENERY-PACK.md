@@ -20,7 +20,7 @@ single-source deferred cutout meshes qualify.
 
 UTF-8 `manifest.tsv` has six columns:
 `kind source_archive source_texture asset frames ticks`, separated by tabs.
-`kind` is `tree` or `spectator`; archive is the exact lower-case archive leaf
+`kind` is `tree`, `tree-atlas` or `spectator`; archive is the exact lower-case archive leaf
 including `.bfl`; source texture is its original leaf (DDS/TGA extension is
 ignored to match the native loader's renamed paths). Archive identity comes
 from the real archive load, not from the texture's guessed region.
@@ -42,6 +42,26 @@ alpha>=128 match the asset recipe; no alpha closing or extra aspect scaling.
 Spectators keep original billboard geometry/UVs and whole atlases. `frames` is
 an explicit comma-separated sequence of relative TGAs, not inferred adjacent
 texture IDs. All frame sizes must agree; 64 frames maximum.
+
+### Multi-tree atlas cards (`tree-atlas`)
+
+Some cards hold two to four trees or bushes, and each stage billboard shows one
+of them through a sub-rectangle of UVs. Such a card has one `tree-atlas` row
+per tree; this is the only kind where one card may have several rows. For
+`tree-atlas` rows, and optionally for `tree` rows, the `frames` column holds a
+placement: `W,H,cx0,cy0,cx1,cy1,bx0,by0,bx1,by1` in card pixels (end
+exclusive). `W,H` is the card size, `c*` the tree's canvas (the crop its OBJ
+was built on; the OBJ header size must equal it) and `b*` the tree's alpha box.
+A `tree` row's canvas is the whole card.
+
+At draw time the loader takes the billboard's UV rectangle and picks the one
+placed row of that card whose alpha box lies at least 80% inside it, provided
+no other tree has more than 20% of its box inside (game/SceneryAtlas.h). The
+tree is then fitted through the card's own UV-to-position mapping, so it stands
+where the card drew it, also when the billboard's rectangle is a little off.
+A rectangle that shows two trees, too little of one, or none keeps the
+original card. The choice is cached per stage mesh and cleared at stage unload;
+fitted copies are shared between byte-identical cards as for `tree` rows.
 
 ## Time and lifetime
 

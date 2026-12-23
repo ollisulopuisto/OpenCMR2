@@ -44,9 +44,10 @@ Next, in order:
    (conifer, columnar, umbrella, open, round, radial) comes from the card's
    alpha. The volume is never wider than the card from the front, and the
    texture is upscaled with the integer filter. Software contact sheets
-   only. Still open: native look and FPS, multi-tree atlases that are
-   still pinned as single trees (Greece `tre_40`, `tre_sp2`), and sparse
-   cards, which stay crossed planes.
+   only. Multi-tree atlas cards are split into their trees, and each
+   billboard gets the tree its UV rectangle shows (README, "Multi-tree atlas
+   cards"). Still open: native look and FPS, Sweden `tre_sd2a/2c` (two-card
+   billboards), and sparse cards, which stay crossed planes.
 
 ## Conversion first, rendering optimization later
 

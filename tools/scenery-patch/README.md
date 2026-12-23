@@ -651,6 +651,50 @@ texture memory with mips falls from 1,271 MB to 1,062 MB for those cards.
 This was checked on software contact sheets only. Native look and FPS are
 unverified.
 
+### Multi-tree atlas cards (`--all-trees`)
+
+Some cards hold two to four trees or bushes, and every stage billboard shows
+one of them through a sub-rectangle of UVs (stage objects in `temp.obj`).
+These cards are pinned in `atlas-index.json` (written by
+`atlas_index.py --input-dir <owned data>`; `--check-only` compares) and convert
+with `--all-trees`:
+
+- `split_atlas` cuts the card along empty column/row gaps; a light run (a
+  stray branch tip) joins its neighbour. Where trees overlap so no gap
+  separates them (`bsh_02`, `bsh_405`, `tre_sd7a`, `tre_sd18a`, `tre_bs1`,
+  `tre_gr2`), reviewed cells taken from the stage billboard rectangles decide
+  the split. An atlas that does not split fails the pack.
+- Each tree is cropped (2 transparent texels around its alpha box, the
+  neighbours cleared) and converted like a single card: silhouette volume for
+  dense crowns, crossed planes for sparse crowns and bushes.
+- The manifest gets one `tree-atlas` row per tree with its placement
+  (`docs/SCENERY-PACK.md`). Single trees also get a placement, so a billboard
+  that crops only empty texels off the card (Sweden `tre_sd3a`/`tre_sd6a`)
+  now gets its tree.
+
+At draw time the billboard's UV rectangle selects the tree whose alpha box is
+at least 80% inside it while no other tree is more than 20% inside
+(`game/SceneryAtlas.h`, mirrored by `convert.atlas_select`). Anything else
+keeps the original card.
+
+| Country | Atlas cards | Atlas billboards resolved | Cropped single-tree billboards resolved |
+| --- | --- | --- | --- |
+| Sweden | `tre_sd1a/4a/7a/10a/12a/16a/18a` | 30,286 of 30,286 | 1,344 of 1,344 |
+| Italy | `tre_3ab`, `tre_3cd`, `tre_06cd` | 11,064 of 11,064 | - |
+| Greece | `bsh_02`, `bsh_gr2`, `tre_40`, `tre_sp2`, `tre_bs1`, `tre_gr2` | 16,502 of 16,502 | 0 of 175 (`shr_fr1`) |
+| Kenya | `bsh_405`, `bsh_406` | 16,068 of 16,068 | - |
+| Australia | `shr_lf4a` | 6,460 of 6,460 | 2,448 of 2,448 |
+| UK | `tre_bt1`, `tre_fr9a` | 5,014 of 5,014 | - |
+| Challenge | (borrowed cards) | 2,880 of 2,882 | 46 of 46 |
+
+Counts are stage-object billboards over every hi and lo stage archive,
+from `atlas_coverage.py --input-dir <owned data> --pack <prepared pack>`.
+Still original: the two Challenge billboards that show the whole `bsh_02`
+card (both bushes), Greece `shr_fr1` (one tree, but its billboards show only
+the left half of the card), and Sweden `tre_sd2a`/`tre_sd2c` (2,192
+billboards that stack a crown card on a trunk card in one mesh; the runtime
+replaces single-texture meshes only). Japan uses none of these cards.
+
 ## Reconstructed Finland forest rows
 
 The separate opt-in [individual-tree row recipe](../../docs/FINLAND1-TREE-ROWS.md)

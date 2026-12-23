@@ -10,6 +10,7 @@
 #include "ScenerySHA256.h"
 #include "SceneryPackFormat.h"
 #include "ScenerySourceFit.h"
+#include "SceneryAtlas.h"
 #include "SceneryCull.h"
 #include "FixedStrip.h"
 #include "StripHedge.h"
@@ -88,8 +89,12 @@ static OrderedBatch<PendingTree,std::vector<std::vector<GfxVertex>>> pendingTree
 // ~150 MB of copies after 75 s of France1, growing with every new sector driven into.
 // A fitted tree: its parts in mesh units plus their bounding sphere (for the view cull).
 struct Fitted { std::vector<Part> parts; float centre[3]={0,0,0}; float radius=0; };
-struct Asset { std::map<const Mesh*,std::shared_ptr<Fitted>> fitted; std::map<std::string,std::shared_ptr<Fitted>> fittedByCard; int sourceWidth=0,sourceHeight=0; SceneryFormat::Entry entry; std::string failure; std::set<std::string> loggedFailures; bool attempted=false,ready=false; std::vector<Part> parts; std::vector<PackTexture*> frames; };
+struct Asset { std::map<const Mesh*,std::shared_ptr<Fitted>> fitted; std::map<std::string,std::shared_ptr<Fitted>> fittedByCard; int sourceWidth=0,sourceHeight=0; SceneryFormat::Entry entry; std::string failure; std::set<std::string> loggedFailures; bool attempted=false,ready=false; std::vector<Part> parts; std::vector<PackTexture*> frames;
+ // Placed trees (SceneryAtlas.h), kept on the card's first placed row: the row each stage mesh's billboard selects,
+ // nullptr when it selects none (the original card draws). Dropped with the assets at stage unload.
+ std::unordered_map<const Mesh*,Asset*> routes; bool routeLogged=false; };
 std::vector<Asset> assets;
+unsigned atlasRouted=0,atlasDeclined=0; // placed-tree routes since the pack was loaded (SceneryPack_GetAtlasStatus)
 struct RowDraw {PackTexture*texture=nullptr;unsigned short ids[4]={};std::vector<GfxVertex>vertices;std::vector<std::array<float,2>>weights;};
 struct RowPart {bool ready=false;Asset*asset=nullptr;const RallyRouteNode*route=nullptr;int routeCount=0;std::string hash;size_t count=0;std::vector<RowDraw>draws;};
 std::map<const MeshPart*,RowPart>rowParts;size_t rowVertexCount=0;bool rowLogged=false;
@@ -150,12 +155,13 @@ PackTexture *Load(const std::string &relative,bool tree=false){
     auto &t=textures[cacheKey];t={surface,(int)w,(int)h};return &t;
 }
 void Init(){
-    if(loaded)return;loaded=true;
+    if(loaded)return;loaded=true;atlasRouted=atlasDeclined=0;
     root=Sys_GetOptionText("video.scenery_pack","scenery-pack");if(!root.empty()&&root.back()!='/')root+='/';
     std::string text;if(!Read(root+"manifest.tsv",text))return;
     std::istringstream in(text);std::string line;
     while(std::getline(in,line)) { SceneryFormat::Entry e;if(ParseEntry(line,e)){
-        bool duplicate=false;for(auto &a:assets)if(a.entry.archive==e.archive&&a.entry.source==e.source)duplicate=true;
+        // A multi-tree card has one tree-atlas row per tree; any other repeat of a card is a duplicate.
+        bool duplicate=false;for(auto &a:assets)if(a.entry.archive==e.archive&&a.entry.source==e.source&&(a.entry.kind!="tree-atlas"||e.kind!="tree-atlas"))duplicate=true;
         if(duplicate){Sys_Log("scenery pack: duplicate mapping rejected %s/%s",e.archive.c_str(),e.source.c_str());assets.clear();return;}
         if(assets.size()>=2048)return;Asset a;a.entry=e;assets.push_back(std::move(a));
     }}
@@ -177,6 +183,19 @@ void Init(){
     Sys_Log("scenery pack: %u mappings, %u verified-byte identity routes",(unsigned)assets.size(),(unsigned)identities.size());
 }
 bool Reject(Asset &a,const char *reason){a.failure=reason;return false;}
+// The placed tree this mesh's billboard shows: every placed row of the same card competes on its alpha box.
+Asset *RouteAtlas(Asset &first,const Mesh *mesh){
+    ScenerySourceFit::Fit fit;
+    if(!ScenerySourceFit::Build((const MeshVertexF*)mesh->pVertexData,mesh->field_0x10,fit,false))return nullptr;
+    Asset *candidates[16];SceneryAtlas::Rect boxes[16];int count=0;
+    for(auto &a:assets)if(a.entry.placed&&a.entry.archive==first.entry.archive&&a.entry.source==first.entry.source&&count<16){candidates[count]=&a;boxes[count++]=a.entry.placement.box;}
+    SceneryAtlas::Rect card{fit.u0,fit.v0,fit.u1,fit.v1};
+    int pick=SceneryAtlas::Select(card,boxes,count);
+    if(pick<0){++atlasDeclined;
+        if(!first.routeLogged){first.routeLogged=true;Sys_Log("options: tree atlas %s: billboard UV %.3f,%.3f-%.3f,%.3f shows no single converted tree; keeping original card",first.entry.source.c_str(),card.u0,card.v0,card.u1,card.v1);}
+        return nullptr;}
+    ++atlasRouted;return candidates[pick];
+}
 void LogRejection(Asset &a){
     if(!a.loggedFailures.insert(a.failure).second)return;
     Sys_Log("options: scenery rejected %s/%s asset=%s: %s; keeping original",a.entry.archive.c_str(),
@@ -299,8 +318,16 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
         return false;
     }
     if(asset->entry.kind=="tree-row")return false;
-    if(asset->entry.kind=="tree"&&Sys_GetOption("video.tree_overrides",1)==0)return false;
+    if((asset->entry.kind=="tree"||asset->entry.kind=="tree-atlas")&&Sys_GetOption("video.tree_overrides",1)==0)return false;
     if(asset->entry.kind=="spectator"&&Sys_GetOption("video.spectator_overrides",1)==0)return false;
+    // Placed trees: pick, once per stage mesh, the tree whose alpha box this billboard's UV rectangle shows
+    // (one of several on a multi-tree card, or a single tree on a cropped card). Nothing matches: original card.
+    if(asset->entry.placed){
+        auto route=asset->routes.find(mesh);
+        if(route==asset->routes.end())route=asset->routes.emplace(mesh,RouteAtlas(*asset,mesh)).first;
+        if(!route->second)return false;
+        asset=route->second;
+    }
     if(!Prepare(*asset)){
         LogRejection(*asset);
         return false;
@@ -404,7 +431,11 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
             }
         }
     }
-    if(source->width!=asset->sourceWidth||source->height!=asset->sourceHeight){
+    const bool placed=asset->entry.placed;const SceneryAtlas::Placement &place=asset->entry.placement;
+    // A placed tree's OBJ canvas is its crop of the card: the card has the placement size, the crop the OBJ size.
+    if(placed?(source->width!=place.width||source->height!=place.height||
+               std::lround((place.canvas.u1-place.canvas.u0)*place.width)!=asset->sourceWidth||std::lround((place.canvas.v1-place.canvas.v0)*place.height)!=asset->sourceHeight)
+             :(source->width!=asset->sourceWidth||source->height!=asset->sourceHeight)){
         Reject(*asset,"source texture dimensions differ from tree header");LogRejection(*asset);return false;
     }
     auto fitted=asset->fitted.find(mesh);
@@ -415,14 +446,16 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
         else{
             auto empty=std::make_shared<Fitted>();
             ScenerySourceFit::Fit fit;
-            if(!ScenerySourceFit::Build(v,mesh->field_0x10,fit)){
+            if(!ScenerySourceFit::Build(v,mesh->field_0x10,fit,!placed)){
                 asset->fitted.emplace(mesh,empty);asset->fittedByCard.emplace(card,empty);Reject(*asset,"source card is cropped, nonplanar or invalid for full-canvas fit");LogRejection(*asset);return false;
             }
             auto parts=std::make_shared<Fitted>();parts->parts=asset->parts;
             for(auto &part:parts->parts)for(auto &q:part.vertices){float xyz[3];
                 float u=.5f+q.x*asset->sourceHeight/asset->sourceWidth;
-                float sv=1.f-q.y;
-                fit.Map(u,sv,q.z,xyz);
+                float sv=1.f-q.y,depth=q.z;
+                // Placed: canvas to card UVs; depth is in canvas heights, the fit's in card heights.
+                if(placed){SceneryAtlas::Canvas(place,u,sv,u,sv);depth*=place.canvas.v1-place.canvas.v0;}
+                fit.Map(u,sv,depth,xyz);
                 if(!std::isfinite(xyz[0])||!std::isfinite(xyz[1])||!std::isfinite(xyz[2])){
                     asset->fitted.emplace(mesh,empty);asset->fittedByCard.emplace(card,empty);Reject(*asset,"source-fit produced nonfinite geometry");LogRejection(*asset);return false;
                 }
@@ -626,6 +659,7 @@ void SceneryPack_GetTreeStatus(unsigned *replacements,unsigned *wind,unsigned *o
  if(farCards)*farCards=treeLodCardDraws;
 }
 unsigned SceneryPack_GetTreeViewCulled(){return treeViewCulled;}
+void SceneryPack_GetAtlasStatus(unsigned *routed,unsigned *declined){if(routed)*routed=atlasRouted;if(declined)*declined=atlasDeclined;}
 
 // Called AFTER the original material/state binding. No world transform, material,
 // culling, lighting, alpha mode, collision pointer or source vertex is changed.

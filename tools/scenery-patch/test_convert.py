@@ -455,6 +455,155 @@ class Tests(unittest.TestCase):
 
 
 
+def atlas_card(trees, size=(64, 64), touching=False):
+    """Synthetic multi-tree card: an ellipse crown on a stem per (x0, y0, x1, y1) cell, optional stray speck."""
+    image = Image.new('RGBA', size); draw = ImageDraw.Draw(image)
+    for x0, y0, x1, y1 in trees:
+        mid = (x0 + x1) // 2
+        draw.ellipse((x0, y0, x1 - 1, y0 + (y1 - y0) * 3 // 4), fill=(40, 160, 60, 255))
+        draw.rectangle((mid - 1, y0 + (y1 - y0) // 2, mid + 1, y1 - 1), fill=(100, 70, 40, 255))
+    return image
+
+
+class AtlasSplitTests(unittest.TestCase):
+    """Multi-tree atlas cards (tre_3ab, bsh_405, ...): split into trees, one converted tree per tree, matched to the
+    stage billboard by its UV rectangle (game/SceneryAtlas.h mirrors atlas_select)."""
+
+    def boxes(self, image, cells=None):
+        alpha = __import__('numpy').array(image)[:, :, 3]
+        return [box for _, box in patcher.split_atlas(alpha, cells)]
+
+    def test_side_by_side_trees_split_on_the_empty_column_gap(self):
+        self.assertEqual(self.boxes(atlas_card([(2, 0, 30, 64), (34, 4, 62, 64)])), [(2, 0, 30, 64), (34, 4, 62, 64)])
+
+    def test_top_bottom_and_quadrant_cards(self):
+        self.assertEqual(self.boxes(atlas_card([(0, 0, 64, 30), (0, 34, 64, 64)])), [(0, 0, 64, 30), (0, 34, 64, 64)])
+        quad = atlas_card([(0, 0, 30, 30), (34, 0, 64, 30), (0, 34, 30, 64), (34, 34, 64, 64)])
+        self.assertEqual(len(self.boxes(quad)), 4)
+
+    def test_stray_speck_joins_its_neighbour_instead_of_becoming_a_tree(self):
+        image = atlas_card([(2, 0, 30, 64), (40, 4, 62, 64)]); image.putpixel((35, 10), (40, 160, 60, 255))
+        boxes = self.boxes(image)
+        self.assertEqual(len(boxes), 2)
+        self.assertEqual(boxes[1][0], 35, 'the speck widens the nearer tree box')
+
+    def test_overlapping_trees_need_reviewed_cells(self):
+        image = atlas_card([(0, 0, 36, 64), (28, 0, 64, 64)])
+        self.assertEqual(len(self.boxes(image)), 1, 'no empty gap: no automatic split')
+        boxes = self.boxes(image, [[0, 0, .5, 1], [.5, 0, 1, 1]])
+        self.assertEqual(len(boxes), 2)
+        self.assertTrue(boxes[0][2] <= 32 and boxes[1][0] >= 32, 'each box stays inside its cell')
+        with self.assertRaises(ValueError):
+            self.boxes(atlas_card([(0, 0, 30, 64)]), [[0, 0, .5, 1], [.5, 0, 1, 1]])
+        with self.assertRaises(ValueError):
+            patcher.atlas_crops(image)  # an atlas that does not split fails the pack instead of one wide tree
+
+    def test_crops_clear_the_neighbour_and_keep_a_transparent_margin(self):
+        import numpy as np
+        image = atlas_card([(0, 0, 36, 64), (28, 0, 64, 64)])
+        crops = patcher.atlas_crops(image, [[0, 0, .5, 1], [.5, 0, 1, 1]])
+        for (canvas, box, crop), cell in zip(crops, [(0, 32), (32, 64)]):
+            self.assertEqual(crop.size, (canvas[2] - canvas[0], canvas[3] - canvas[1]))
+            self.assertTrue(cell[0] <= canvas[0] and canvas[2] <= cell[1], 'the canvas never reaches into the neighbour cell')
+            self.assertTrue(canvas[0] <= box[0] and box[2] <= canvas[2])
+        sides = patcher.atlas_crops(atlas_card([(4, 0, 28, 64), (36, 4, 60, 64)]))
+        (canvas, box, crop) = sides[0]
+        self.assertEqual((canvas[0], canvas[2]), (box[0] - patcher.ATLAS_PAD, box[2] + patcher.ATLAS_PAD))
+        a = np.array(crop)[:, :, 3]
+        self.assertFalse(a[:, :patcher.ATLAS_PAD].any() or a[:, -patcher.ATLAS_PAD:].any())
+
+    def test_billboard_rectangle_selects_one_tree_with_tolerance(self):
+        two = [(8 / 256, 4 / 256, 120 / 256, 1), (136 / 256, 0, 250 / 256, 1)]
+        self.assertEqual(patcher.atlas_select((0, 0, .5, 1), two), 0)
+        self.assertEqual(patcher.atlas_select((.5, .001, 1, 1), two), 1)
+        self.assertEqual(patcher.atlas_select((.02, 0, .52, 1), two), 0, 'near miss')
+        self.assertEqual(patcher.atlas_select((0, 0, 1, 1), two), -1, 'both trees: original card')
+        self.assertEqual(patcher.atlas_select((.25, 0, .75, 1), two), -1, 'half of each')
+        self.assertEqual(patcher.atlas_select((0, 0, .3, 1), two), -1, 'too little of the tree')
+        self.assertEqual(patcher.atlas_select((.4, 0, .75, 1), two), -1, 'a third of the neighbour')
+
+    def test_placement_string_matches_the_runtime_format(self):
+        self.assertEqual(patcher.placement(256, 256, (0, 0, 128, 256), (8, 4, 120, 256)), '256,256,0,0,128,256,8,4,120,256')
+
+
+class AtlasConvertTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); base = Path(self.tmp.name)
+        self.input = base / 'game'; self.input.mkdir(); self.output = base / 'private' / 'pack'
+        self.script = base / 'convert.py'; shutil.copy(HERE / 'convert.py', self.script)
+        shutil.copy(HERE / 'integer_filter.py', base / 'integer_filter.py')
+        card = atlas_card([(2, 0, 30, 64), (34, 4, 62, 64)]); data = io.BytesIO(); card.save(data, format='DDS'); self.raw = data.getvalue()
+        single = io.BytesIO(); atlas_card([(8, 0, 56, 64)]).save(single, format='DDS'); self.single = single.getvalue()
+        (self.input / 'itahit.bfl').write_bytes(bfl([('tre_3ab.dds', self.raw), ('tre_05a.dds', self.single)]))
+        rec = lambda raw, category: {'sha256': hashlib.sha256(raw).hexdigest(), 'width': 64, 'height': 64, 'kind': 'tree', 'category': category}
+        (base / 'source-index.json').write_text(json.dumps({'itahit.bfl/tre_05a.dds': rec(self.single, 'individual-tree')}))
+        atlases = {'itahit.bfl/tre_3ab.dds': {k: v for k, v in rec(self.raw, 'multi-tree-atlas').items() if k != 'kind'}}
+        (base / 'atlas-index.json').write_text(json.dumps({'schema': 'opencmr2-atlas-index-1', 'atlases': atlases}))
+        self.base = base
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_patch(self, *args):
+        return subprocess.run([sys.executable, str(self.script), '--input-dir', str(self.input), '--output-dir', str(self.output), *args], capture_output=True, text=True)
+
+    def test_atlas_converts_one_tree_per_tree_with_placements(self):
+        r = self.run_patch('--all-trees'); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        rows = [l.split('\t') for l in (self.output / 'manifest.tsv').read_text().splitlines()[1:]]
+        atlas = [r for r in rows if r[0] == 'tree-atlas']
+        self.assertEqual([r[2] for r in atlas], ['tre_3ab.dds', 'tre_3ab.dds'])
+        boxes = []
+        for row in atlas:
+            numbers = [int(v) for v in row[4].split(',')]
+            self.assertEqual(numbers[:2], [64, 64])
+            canvas, box = numbers[2:6], numbers[6:10]; boxes.append([box[0] / 64, box[1] / 64, box[2] / 64, box[3] / 64])
+            header = (self.output / row[3]).read_text().splitlines()[0].split()
+            self.assertEqual(header[:2], ['#', 'opencmr2-source-canvas-1'])
+            self.assertEqual([int(header[2]), int(header[3])], [canvas[2] - canvas[0], canvas[3] - canvas[1]], 'OBJ canvas is the crop')
+        self.assertNotEqual(atlas[0][3], atlas[1][3])
+        self.assertEqual(patcher.atlas_select((0, 0, .5, 1), boxes), 0)
+        self.assertEqual(patcher.atlas_select((.5, 0, 1, 1), boxes), 1)
+        single = [r for r in rows if r[0] == 'tree']
+        self.assertEqual(len(single), 1); self.assertEqual(single[0][4].split(',')[:6], ['64', '64', '0', '0', '64', '64'])
+        identities = (self.output / 'source-identities.tsv').read_text()
+        self.assertIn('itahit.bfl/tre_3ab.dds\t%d\t%s' % (len(self.raw), hashlib.sha256(self.raw).hexdigest()), identities)
+        coverage = {c['texture']: c['status'] for c in json.loads((self.output / 'coverage.json').read_text())}
+        self.assertTrue(coverage['tre_3ab.dds'].startswith('atlas-2:'))
+
+    def test_atlas_stays_original_without_all_trees(self):
+        r = self.run_patch(); self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn('tree-atlas', (self.output / 'manifest.tsv').read_text())
+
+    def test_atlas_index_must_agree_with_source_index(self):
+        index = json.loads((self.base / 'source-index.json').read_text())
+        index['itahit.bfl/tre_3ab.dds'] = {'sha256': '0' * 64, 'width': 64, 'height': 64, 'kind': 'tree', 'category': 'individual-tree'}
+        (self.base / 'source-index.json').write_text(json.dumps(index))
+        r = self.run_patch('--all-trees'); self.assertNotEqual(r.returncode, 0)
+        self.assertIn('disagrees', r.stderr)
+
+
+class AtlasIndexTests(unittest.TestCase):
+    def test_pinned_atlases(self):
+        doc = json.loads((HERE / 'atlas-index.json').read_text()); atlases = doc['atlases']
+        self.assertEqual(doc['schema'], 'opencmr2-atlas-index-1')
+        source = json.loads((HERE / 'source-index.json').read_text())
+        stems = {k.split('/')[1][:-4] for k in atlases}
+        self.assertEqual(stems, {'tre_sd1a', 'tre_sd4a', 'tre_sd7a', 'tre_sd10a', 'tre_sd12a', 'tre_sd16a', 'tre_sd18a', 'tre_3ab', 'tre_3cd',
+                                 'tre_06cd', 'bsh_02', 'bsh_gr2', 'tre_40', 'tre_sp2', 'tre_bs1', 'tre_gr2', 'bsh_405', 'bsh_406', 'shr_lf4a', 'tre_bt1', 'tre_fr9a'})
+        self.assertEqual(len(atlases), 2 * len(stems), 'hi and lo card for each')
+        for key, rec in atlases.items():
+            archive = key.split('/')[0]
+            self.assertTrue(archive.endswith(('hit.bfl', 'lot.bfl')))
+            self.assertRegex(rec['sha256'], '^[0-9a-f]{64}$')
+            self.assertIn(rec['category'], ('multi-tree-atlas', 'multi-bush-atlas'))
+            for cell in rec.get('cells', []):
+                self.assertTrue(0 <= cell[0] < cell[2] <= 1 and 0 <= cell[1] < cell[3] <= 1)
+            if key in source: self.assertEqual(source[key]['sha256'], rec['sha256'])
+        self.assertEqual({k for k in atlases if k in source}, {'gre%s.bfl/%s.dds' % (d, s) for d in ('hit', 'lot') for s in ('tre_40', 'tre_sp2', 'tre_bs1', 'tre_gr2')})
+        merged = patcher.merge_atlas_index(source, HERE / 'atlas-index.json')
+        self.assertEqual(merged['grehit.bfl/tre_40.dds']['category'], 'multi-tree-atlas')
+
+
 class CountryIndexTests(unittest.TestCase):
     # Hash-pinned cards added per country: (archive, category) -> count. A card whose
     # bytes already match an indexed card (e.g. Greece spe_05 == France spe_05) is NOT

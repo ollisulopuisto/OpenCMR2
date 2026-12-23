@@ -34,4 +34,7 @@ void SceneryPack_GetTimeTotals(unsigned long long *replacementNs,unsigned long l
 void SceneryPack_GetTreeStatus(unsigned *replacements,unsigned *wind,unsigned *originalSources,unsigned *farCards);
 // 3D tree shells skipped because their bounding sphere was outside the view (video.tree_view_cull), since stage load.
 unsigned SceneryPack_GetTreeViewCulled();
+// Placed-tree routing since stage load (SceneryAtlas.h): stage meshes matched to a converted tree, and meshes
+// whose billboard UV rectangle shows no single converted tree (they keep the original card).
+void SceneryPack_GetAtlasStatus(unsigned *routed,unsigned *declined);
 #endif
