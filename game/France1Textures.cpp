@@ -68,6 +68,8 @@ bool France1Textures_Apply(Texture *texture,const void*bytes,unsigned size){
  if(uprez&&ground){for(auto&s:uprezSources)if(hash==s.hash){source=&s;break;}}
  else if(!uprez&&ground)for(auto&s:sources)if(hash==s.hash){source=&s;break;}
  if(!source&&generic)for(auto&s:stripCutoutSources)if(hash==s.hash){source=&s;strip=true;break;}
+ // gre01 has both rows: its own brush/shrub cutouts are ground-row sources and strip cutouts too.
+ if(source&&!strip&&generic)for(auto&s:stripCutoutSources)if(hash==s.hash&&!strcmp(s.file,source->file)){strip=true;break;}
  if(!source)return false;
  std::filesystem::path root(Sys_GetTextureDirectory());std::vector<char> manifest,raw;
  if(!Read(root/(uprez?"uprez-textures.tsv":"france1-textures.tsv"),manifest,131072))return false;

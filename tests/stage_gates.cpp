@@ -51,8 +51,11 @@ int main(){
   CHECK(StageGates::StageFeatures(s,true,row->c3d[0])==StageGates::kGenericStrips);
   CHECK(StageGates::StageFeatures(s,false,row->c3d[0])==0&&StageGates::StageFeatures(s,true,"f07641014a56442aae606f6148d5f9575005e1fd460c562ef751f79db42e2aed")==0);
  }
- // The three hand-reviewed stages keep their own rows and never gain the generic body here.
- for(const char*s:{"fin01","fra01","gre01"})CHECK(!(StageGates::FindTextureStage(s,true)->features&StageGates::kGenericStrips));
+ // fin01/fra01 keep only their own rows. gre01 keeps its reviewed brush walls and adds the
+ // generic body for the strips those leave (SceneryPack.cpp gives the reviewed paths priority).
+ for(const char*s:{"fin01","fra01"})CHECK(!(StageGates::FindTextureStage(s,true)->features&StageGates::kGenericStrips));
+ {const auto*g=StageGates::FindTextureStage("gre01",true);CHECK((g->features&(StageGates::kBrushWalls|StageGates::kGenericStrips))==(StageGates::kBrushWalls|StageGates::kGenericStrips));
+  CHECK(StageGates::StageFeatures("gre01",true,g->c3d[0])&StageGates::kGenericStrips);CHECK(!(StageGates::StageFeatures("gre01",false,g->c3d[0])&StageGates::kGenericStrips));}
  // The attract demo passes the stage path, not the bare code.
  CHECK(StageGates::TextureStageKnown(".\\Game\\Tracks\\SWEDEN\\SWE01",true)&&!StageGates::FindRoadStage("Game/Tracks/Finland/FIN01"));
  CHECK(!StageGates::TextureStageKnown(".\\Game\\Tracks\\SWEDEN\\",true)&&!StageGates::TextureStageKnown("SWE01\\x",true));
@@ -68,7 +71,7 @@ int main(){
  CHECK(StageFeatures("fra01",true,fraHi)==(kTextures|kFixedStrips));
  CHECK(StageFeatures("fin01",true,finHi)==(kTextures|kFixedStrips|kStripHedge|kTreeRows));
  CHECK(StageFeatures("FIN01",true,"b613c03d3c3cd7e0e6cf14c99be09e9ace96863af520e350f0cf215176a89c35")==(kTextures|kFixedStrips|kStripHedge|kTreeRows));
- CHECK(StageFeatures("gre01",true,greHi)==(kTextures|kFixedStrips|kBrushWalls));
+ CHECK(StageFeatures("gre01",true,greHi)==(kTextures|kFixedStrips|kBrushWalls|kGenericStrips));
  CHECK(StageFeatures("fin01",false,finHi)==0&&StageFeatures("gre01",false,greHi)==0);
  CHECK(StageFeatures("fin01",true,fraHi)==0&&StageFeatures("fin01",true,nullptr)==0);
  for(const char*s:{"fin10","swe01","",(const char*)nullptr})CHECK(StageFeatures(s,true,finHi)==0);

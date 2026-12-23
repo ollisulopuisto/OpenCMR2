@@ -7,6 +7,12 @@ All notable changes to OpenCMR2 are documented here.
 - Cockpit cabin hull: `--cockpit-cabin-hull 1` (`video.cockpit_cabin_hull`, default 0) fills the cockpit model's open roof, pillar, rear door and floor edges, seen when the speed FOV widens or the eye moves back, with the car's own body seen from inside. Dark tinted, windows stay open, every car. Native look unverified. See docs/cockpit-cabin-hull.md.
 - Experimental Finland forest-row replacement: opt-in private five-tree trunk/crown packs for two reviewed strip sources, with exact source/geometry gates, away-from-route fitting and behavioural tests. Hand reconstruction, not automatic segmentation; native appearance, FPS and collision fit are unverified. See docs/FINLAND1-TREE-ROWS.md.
 ### Changed
+- **All-mods look change on fin01 and gre01:** `--strip-hedge 1` (Finland1) and `--brush-volume 1`
+  (Greece1 brush walls), both in `--all-mods`, now also extrude far and side-on cards with the
+  every-card side test (never nearer any road point). fin01: 2,431 of 2,432 strip quads get the
+  hedge body (was 2,209); gre01: 17 of the 38 hashed walls (was 13). `--generic-strips 1`
+  (default off) now also covers gre01: its 21 multi-quad brush walls and ~700 unhashed
+  `bsh_sh1`/`tre_s1` strip parts, which no path touched. Native look and FPS not checked.
 - `--generic-strips 1` (default off, not in `--all-mods`) now gives a body to almost every
   forest strip and hedge row, not about half: the UK stages uk01-uk11 (missed before), Finland
   fin02-10 `tresbg/tresfg` forest strips and `bsht1` brush rows, trapezoid cards whose bottom

@@ -19,16 +19,22 @@ Done so far:
 
 Next, in order:
 
-1. **Finland1 remaining 2D vegetation.** Hedge rows, brush and forest strips
-   still render as flat cards next to the converted trees. Goal: no flat
-   cards left in Finland1. Owner selected hedge extrusion for the forest
-   strips on 2026-11-20. First pass adds a route-safe body; ambiguous or
-   distant strips still keep the old relief, so this item is not complete.
-   Native Metal appearance and before/after FPS remain unverified.
-2. **Greece1 roadside bushes.** Extrude the razor-thin 2D bushes away from
-   the road: the road-facing edge stays fixed so driving room and collision
-   are unchanged. The Greece data (Game/Tracks/Greece/gre01hi.bfl etc.) is in
-   the local game install, so this is not blocked.
+1. **Finland1 remaining 2D vegetation.** Every fin01 strip is a hashed
+   `tresh*` forest/brush strip (786 parts, 2,432 quads; the trees and
+   shrubs in temp.obj convert with `--tree-coverage all`). With
+   `--strip-hedge 1` (in `--all-mods`) 2,431 of the 2,432 quads now get the
+   owner-picked hedge body: far and side-on strips use the every-card side
+   test (`BrushRelief::AwayFromRoadClear`); one quad with a road close by
+   on both sides stays as relief. Native Metal appearance and before/after
+   FPS remain unverified (fin01 has no demo replay).
+2. **Greece1 roadside bushes.** gre01 has 38 hashed brush walls plus about
+   700 unhashed `bsh_sh1*`/`tre_s1_*` strip parts (1,846 quads) that no path
+   touched. `--brush-volume 1` (in `--all-mods`) extrudes 17 of the 38
+   walls (single-quad parts; 4 more with the every-card side test); the 21
+   multi-quad walls and every unhashed strip get the generic body with
+   `--generic-strips 1` (default off). Offline 1,922 of 1,933 gre01 strip
+   quads get a body with both flags. Natively the generic body is active on
+   gre01 (log), but the look is unverified: there is no demo replay.
 3. **Remaining stages.** Single trees, bushes and spectator atlases for
    Greece, Sweden, Italy, Australia, Kenya and the UK are hash-pinned (PRs
    #425, #426, #428, #429, #430 and #432). Japan and the
