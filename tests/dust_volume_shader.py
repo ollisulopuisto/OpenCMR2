@@ -24,7 +24,7 @@ prog=ctx.program(vertex_shader=vert,fragment_shader=frag);prog['DustVolumeUnifor
 pixels=np.zeros((h,w,4),dtype='u1');pixels[:]=[45,70,53,255]
 scene=ctx.texture((w,h),4,pixels.tobytes());scene.use(0)
 out=ctx.texture((w,h),4);fbo=ctx.framebuffer([out]);vao=ctx.vertex_array(prog,[])
-def render(yaw,count=3,depth=1.,density=1.,offset=0.,large=False,clouds=None,trail=False,close=False,transmittance=False,pitch=0.,gpu_times=None):
+def render(yaw,count=3,depth=1.,density=1.,offset=0.,large=False,clouds=None,trail=False,close=False,transmittance=False,pitch=0.,gpu_times=None,quality=(32.,0.)):
  eye=np.array([np.sin(yaw)*7,2,np.cos(yaw)*7]);eye[0]+=offset;target=np.array([offset,1,0]);forward=(target-eye);forward/=np.linalg.norm(forward);right=np.cross(forward,[0,1,0]);right/=np.linalg.norm(right);up=np.cross(right,forward)
  view=np.eye(4);view[:3,:3]=[right,up,forward];view[:3,3]=-view[:3,:3]@eye
  if trail:
@@ -39,7 +39,7 @@ def render(yaw,count=3,depth=1.,density=1.,offset=0.,large=False,clouds=None,tra
  colors=np.zeros((32,4),dtype='f4');colors[:3]=[.62,.47,.28,.8]
  if clouds is not None:
   count=len(clouds);cs[:count]=clouds[:,:4];colors[:count]=clouds[:,4:]
- data=inv.T.tobytes()+np.array([*eye,count,1/w,1/h,density,far],dtype='f4').tobytes()+cs.tobytes()+colors.tobytes()
+ data=inv.T.tobytes()+np.array([*eye,count,1/w,1/h,density,far],dtype='f4').tobytes()+cs.tobytes()+colors.tobytes()+np.array([*quality,0,0],dtype='f4').tobytes()
  ubo=ctx.buffer(data);ubo.bind_to_uniform_block(0)
  background=pixels.copy();depths=np.full((h,w),depth,dtype='f4')
  if trail:
@@ -69,6 +69,13 @@ def render(yaw,count=3,depth=1.,density=1.,offset=0.,large=False,clouds=None,tra
 # Reconstruct just that expression site, not an unrelated CPU approximation.
 shared='float detail=noise(p*1.7);'
 assert source.count(shared)==1
+dial_free=(source.replace('    vec4 quality; // x ray-march steps 1..32, y 1 = jitter the sample offset per pixel (video.dust_volume_quality)\n','')
+    .replace(source[source.index('    int steps=clamp('):source.index('    for(int step=0;step<32;++step){')],'    float stepSize=(finish-start)/32.;float trans=1.;vec3 light=vec3(0.);\n')
+    .replace('        if(step>=steps)break;\n','').replace('(float(step)+offset)*stepSize','(float(step)+.5)*stepSize'))
+assert 'quality' not in dial_free and 'steps' not in dial_free.split('Fixed32steps')[1]
+dial_frag=compile_volume(dial_free).replace('gl_FragCoord.xy', 'vec2(gl_FragCoord.x, '+str(h)+'.0 - gl_FragCoord.y)')
+dial_prog=ctx.program(vertex_shader=vert,fragment_shader=dial_frag);dial_prog['DustVolumeUniforms'].binding=0
+dial_vao=ctx.vertex_array(dial_prog,[])
 reference=source.replace(shared,'').replace('float d=fall*',shared+'\n            float d=fall*')
 reference_frag=compile_volume(reference).replace('gl_FragCoord.xy', 'vec2(gl_FragCoord.x, '+str(h)+'.0 - gl_FragCoord.y)')
 reference_prog=ctx.program(vertex_shader=vert,fragment_shader=reference_frag)
@@ -89,6 +96,8 @@ for yaw in [0.,.4,1.2,2.7]:
     prog,vao=optimized_prog,optimized_vao;optimized=render(yaw,**kwargs)
     prog,vao=reference_prog,reference_vao;old=render(yaw,**kwargs)
     assert np.array_equal(optimized,old), 'shared detail noise must preserve every output byte'
+    prog,vao=dial_prog,dial_vao;before_dial=render(yaw,**kwargs)
+    assert np.array_equal(optimized,before_dial), 'video.dust_volume_quality 2 (default) must keep every output byte'
     comparisons+=1
 prog,vao=optimized_prog,optimized_vao
 if args.benchmark:
@@ -107,6 +116,10 @@ if args.benchmark:
  prog,vao=optimized_prog,optimized_vao
 reference_vao.release();reference_prog.release()
 print('PASS shared-detail equivalence:',comparisons,'dense/empty/occluded GPU outputs')
+# Lower quality (16 jittered steps) stays close to the default look on the dense fixture.
+full=render(.4,clouds=clouds,depth=1.,pitch=.7).astype(float);fast=render(.4,clouds=clouds,depth=1.,pitch=.7,quality=(16.,1.)).astype(float)
+assert np.abs(full-fast)[:,:,:3].mean()<6,'16 jittered steps must stay close to 32 steps'
+assert not np.array_equal(full,fast),'the quality uniform must reach the kernel'
 assert np.array_equal(render(0,count=0),pixels)
 assert np.array_equal(render(0,density=0),pixels)
 assert np.array_equal(render(0,depth=0),pixels),'opaque foreground must occlude cloud'
