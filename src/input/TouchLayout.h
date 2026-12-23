@@ -27,6 +27,12 @@
  *  - the layout mirrors for left-handed use;
  *  - the classic pads stay available as a selectable mode.
  *
+ * Agreed 2026-12-23: steering, throttle and brake are gradual with a small
+ * dead zone; the driving circle follows a thumb that slides past its edge, so
+ * changing direction is immediate; small pause and camera buttons sit in the
+ * picture's top corners, gear buttons beside the brake thumb with a manual
+ * gearbox.
+ *
  * NOT settled (user-owned design choices): every size/threshold in
  * TouchConfig is a placeholder default pending the user's design, and so
  * is multi-pointer steering ownership (currently: the most recent driving
@@ -49,11 +55,16 @@ struct TouchConfig {
     TouchMode mode = TOUCH_MODE_FLOATING;
     TouchHand hand = TOUCH_HAND_RIGHT;
 
-    // Placeholder tunables (unsettled design): fractions of the smaller
-    // window dimension, or of the window dimension they name.
+    // Placeholder tunables (unsettled design): fractions of the window's
+    // short edge on both axes, so a millimetre counts the same either way.
     float circleRadius = 0.12f;        // drawn circle, floating mode
-    float steerFullDeflection = 0.10f; // |dx| for full steering lock
-    float driveFullDeflection = 0.10f; // |dy| for full accelerate/brake
+    float steerFullDeflection = 0.11f; // |dx| for full steering lock, inside the circle
+    float driveFullDeflection = 0.11f; // |dy| for full accelerate/brake
+    float steerDeadZone = 0.015f;      // |dx| that does not steer yet (2-3 mm on an iPad)
+    float driveDeadZone = 0.012f;      // |dy| that neither accelerates nor brakes yet
+    float buttonRadius = 0.045f;       // drawn pause/camera/gear buttons
+    float buttonReach = 0.065f;        // how near a touch must land to press one
+    bool buttons = false;              // pause and camera buttons shown
     float neutralRadius = 0.015f;      // dead zone around a fresh anchor
     float bothDeflection = 0.16f;      // brake circle: dy for brake+handbrake
     float handbrakeDeflection = 0.05f; // brake circle: -dy for handbrake
@@ -65,6 +76,7 @@ struct TouchInput {
     float accelerate = 0.0f; // 0..1
     float brake = 0.0f;      // 0..1 (see the aggregation invariant above)
     bool handbrake = false;
+    bool pause = false, camera = false, gearUp = false, gearDown = false;
 };
 
 // What a renderer draws for one active or anchored pad.
@@ -81,6 +93,12 @@ public:
 
     const TouchConfig &Config() const { return m_config; }
     void SetConfig(const TouchConfig &config); // re-anchors nothing; live pointers keep their anchors
+
+    // The window's size, and the picture's edges in normalized window
+    // coordinates: the buttons stay on the picture, not in its black bars.
+    void SetScreen(float width, float height, float x0, float y0, float x1, float y1);
+    void SetGears(bool manual) { m_gears = manual; }
+    bool HasPointers() const;
 
     void PointerDown(int id, float x, float y);
     void PointerMove(int id, float x, float y);
@@ -106,6 +124,16 @@ public:
     };
     int ClassicRegions(TouchRegion out[4]) const;
 
+    // The small round buttons shown now: centers in normalized window
+    // coordinates, radius in fractions of the short edge.
+    enum Button { BUTTON_PAUSE, BUTTON_CAMERA, BUTTON_GEAR_UP, BUTTON_GEAR_DOWN, BUTTON_COUNT };
+    struct ButtonView {
+        Button button = BUTTON_PAUSE;
+        float x = 0.0f, y = 0.0f, radius = 0.0f;
+        bool pressed = false;
+    };
+    int Buttons(ButtonView out[BUTTON_COUNT]) const;
+
 private:
     enum Role {
         ROLE_NONE,
@@ -114,6 +142,7 @@ private:
         ROLE_BUTTON_ACCEL,   // classic fixed buttons
         ROLE_BUTTON_BRAKE,
         ROLE_BUTTON_HANDBRAKE,
+        ROLE_FIRST_SMALL_BUTTON, // + Button
     };
     enum BrakeState { BRAKE_NEUTRAL, BRAKE_BRAKING, BRAKE_BOTH, BRAKE_HANDBRAKE };
 
@@ -127,12 +156,17 @@ private:
     };
 
     Role RoleFor(float x, float y) const;
+    void FollowThumb(Pointer &p) const;
     void UpdateBrakeState(Pointer &p) const;
     const Pointer *Newest(Role role) const;
 
     TouchConfig m_config;
     Pointer m_pointers[8];
     int m_nextSequence = 1;
+    bool m_gears = false;
+    // Window sides in short edges, and the picture inside the window.
+    float m_unitsX = 1.0f, m_unitsY = 1.0f;
+    float m_x0 = 0.0f, m_y0 = 0.0f, m_x1 = 1.0f, m_y1 = 1.0f;
 };
 
 #endif // OPENCMR2_TOUCH_LAYOUT_H

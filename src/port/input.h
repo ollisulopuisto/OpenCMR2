@@ -46,8 +46,13 @@ int Input_GetTouchContext(void);
 void Input_SetTouchMenuPlayer(int player);
 void Input_CancelTouchNavigation(void);
 void Input_ResetTouchNavigation(void);
+/* Shows the gear buttons: player one drives with the manual gearbox. */
+void Input_SetTouchGears(BOOL manual);
+/* The on-screen camera button is held (a replay cycles its cameras with it). */
+BOOL Input_TouchCameraDown(void);
 void Input_SetTouchPicture(int width, int height, BOOL stretch);
-void Input_SetTouchMovieRect(int x, int y, int width, int height);
+/* The movie's rectangle, and the size of the screen it is given in. */
+void Input_SetTouchMovieRect(int x, int y, int width, int height, int screenWidth, int screenHeight);
 
 /* Visible touch pads: a pixel-space view of the shared touch layer's pad
  * geometry for the on-screen overlay (src/render/touch_overlay.cpp).
@@ -59,7 +64,8 @@ typedef struct TouchPadView {
     int pressed;              /* a live pointer holds this pad */
     int kind;                 /* 0 floating drive, 1 floating brake circle,
                                  2 classic steering pad, 3 classic accelerate,
-                                 4 classic brake, 5 classic handbrake */
+                                 4 classic brake, 5 classic handbrake,
+                                 6 pause, 7 camera, 8 gear up, 9 gear down */
     float anchorX, anchorY;   /* pad anchor (where the thumb landed); the
                                  region center for the fixed classic pads */
     float currentX, currentY; /* live finger position (center when idle) */

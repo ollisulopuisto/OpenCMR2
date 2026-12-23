@@ -17,6 +17,11 @@
 void TouchOverlay_FillRingBGRA(unsigned char *out, int size);
 void TouchOverlay_FillDotBGRA(unsigned char *out, int size);
 
+// A small button: a dark see-through disc, so that it shows on snow too, with
+// a white sign. icon: 0 pause, 1 camera, 2 gear up, 3 gear down (TouchPadView
+// kinds 6 to 9).
+void TouchOverlay_FillButtonBGRA(unsigned char *out, int size, int icon);
+
 // Maps a pad from drawable window pixels into offscreen content space
 // through the same presentation rect the executor's final blit uses
 // (GetPresentationRect over the render size, window pixels, stretch flag).

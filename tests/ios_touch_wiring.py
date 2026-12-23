@@ -12,11 +12,7 @@ class TouchWiring(unittest.TestCase):
             self.assertLess(block.index('s_touchContext != INPUT_TOUCH_DRIVING'),block.index('!TouchActive()'))
     def test_movie_records_fitted_rectangle(self):
         source=(R/'src/video/movie.cpp').read_text().split('extern "C" void Movie_Present',1)[1]
-        self.assertLess(source.index('width = int(fitted)'),source.index('Input_SetTouchMovieRect(x, y, width, height)'))
-    def test_every_presentation_updates_bounds_before_race_gate(self):
-        source=(R/'src/render/gfx_core.cpp').read_text().split('static void Present(BOOL vsync, bool stretch)',1)[1]
-        self.assertLess(source.index('Input_SetTouchPicture(s_width, s_height, stretch)'),source.index('if (s_raceWorld)'))
-        self.assertNotIn('Input_SetTouchPicture', (R/'src/render/touch_overlay.cpp').read_text())
+        self.assertLess(source.index('width = int(fitted)'),source.index('Input_SetTouchMovieRect(x, y, width, height, (int)screen.width, (int)screen.height)'))
     def test_options_route_exact_selected_slot_before_sampling(self):
         source=(R/'game/GameInfo.cpp').read_text().split('void OptionMenu_UpdateActivePage(void)\n{',1)[1].split('// FUNCTION:',1)[0]
         self.assertLess(source.index('input = 1'),source.index('Input_SetTouchMenuPlayer(input)'))

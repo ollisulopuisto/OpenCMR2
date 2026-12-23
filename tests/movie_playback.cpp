@@ -24,8 +24,9 @@ static int stretchedPresents, presents;
 static int stretchMovies;
 static int savedStates;
 static GfxTLVertex drawn[4];
-static int touchRect[4];
-extern "C" void Input_SetTouchMovieRect(int x, int y, int w, int h) {
+static int touchRect[4], touchScreen[2];
+extern "C" void Input_SetTouchMovieRect(int x, int y, int w, int h, int screenW, int screenH) {
+    touchScreen[0]=screenW;touchScreen[1]=screenH;
     touchRect[0]=x;touchRect[1]=y;touchRect[2]=w;touchRect[3]=h;
 }
 
@@ -73,6 +74,7 @@ extern "C" int Sys_GetOption(const char *name, int fallback) {
     return std::string(name) == "video.stretch_movies" ? stretchMovies : fallback;
 }
 extern "C" void Gfx_PushState() { ++savedStates; }
+extern "C" void Gfx_GetViewport(GfxViewport *v) { *v = GfxViewport{0, 0, 1104, 768, 0.0f, 1.0f}; }
 extern "C" void Gfx_PopState() { --savedStates; }
 extern "C" void Gfx_SetDepthTest(BOOL) {}
 extern "C" void Gfx_SetAlphaBlend(BOOL) {}
@@ -116,6 +118,7 @@ int main() {
     Movie_Present(movie, 0, 0, 900, 1600);
     Check(drawn[0].sx == 0 && drawn[0].sy == 350 && drawn[3].sx == 900 && drawn[3].sy == 1250,
           "movie keeps its proportions in a tall rectangle");
+    Check(touchScreen[0] == 1104 && touchScreen[1] == 768, "the movie rectangle comes with the screen it is measured in");
     Check(touchRect[0] == 0 && touchRect[1] == 350 && touchRect[2] == 900 && touchRect[3] == 900,
           "portrait movie touch bounds");
     stretchMovies = 1;

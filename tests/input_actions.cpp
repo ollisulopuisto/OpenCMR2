@@ -836,10 +836,19 @@ void CheckTouchDrivingActions()
     Sys_SetOption("input.touch_controls", 1);
     Sys_SetOption("input.touch_mode", 0);
     Sys_SetOption("input.touch_handed", 0);
+    Sys_SetOption("input.touch_buttons", 1);
     Input_ReloadTouchConfig();
     memset(s_keys, 0, sizeof(s_keys));
     Input_TouchEvent(0, 123, 0.25f, 0.6f);
-    Input_TouchEvent(1, 123, 0.35f, 0.5f);
+    // Half a push is half an input, taken as a stick's.
+    Input_TouchEvent(1, 123, 0.3125f, 0.539f);
+    Input_Update();
+    Check(abs(Input_GetAction(0, INPUT_STEER_RIGHT) - INPUT_FULL / 2) < INPUT_FULL / 50 &&
+              abs(Input_GetAction(0, INPUT_THROTTLE) - INPUT_FULL / 2) < INPUT_FULL / 50,
+          "touch steering and throttle are gradual");
+    Check(Input_IsAnalogSteering(0) && Input_IsAnalogPedals(0) && Input_IsSmoothSteering(0),
+          "the game reads touch as a stick");
+    Input_TouchEvent(1, 123, 0.40f, 0.45f);
     Input_Update();
     Check(Input_GetAction(0, INPUT_THROTTLE) == INPUT_FULL, "touch drag reaches gameplay throttle");
     Check(Input_GetAction(0, INPUT_STEER_RIGHT) == INPUT_FULL, "touch drag reaches gameplay steering");
@@ -859,6 +868,24 @@ void CheckTouchDrivingActions()
     Input_Update();
     Check(Input_GetAction(0, INPUT_THROTTLE) == 0 && Input_GetAction(0, INPUT_STEER_RIGHT) == 0,
           "lifting the touch releases gameplay actions");
+    // Pause as Escape gives it, camera, and gears only when manual.
+    const float inset = 0.065f;
+    Input_TouchEvent(0, 5, inset, inset);
+    Input_Update();
+    Check(Input_GetAction(0, INPUT_PAUSE) == INPUT_FULL && Input_IsKeyDown(INPUT_KEY_ESCAPE), "touch pauses");
+    Input_TouchEvent(2, 5, inset, inset);
+    Input_TouchEvent(0, 6, 1.0f - inset, inset);
+    Input_Update();
+    Check(Input_GetAction(0, INPUT_PAUSE) == 0 && Input_GetAction(0, INPUT_CAMERA) == INPUT_FULL &&
+              Input_TouchCameraDown(), "touch changes the camera");
+    Input_TouchEvent(2, 6, 1.0f - inset, inset);
+    Input_SetTouchGears(TRUE);
+    Input_TouchEvent(0, 7, 1.0f - inset, inset * 5.0f);
+    Input_Update();
+    Check(Input_GetAction(0, INPUT_SHIFT_UP) == INPUT_FULL && Input_GetAction(0, INPUT_SHIFT_DOWN) == 0,
+          "touch changes gear");
+    Input_TouchEvent(2, 7, 1.0f - inset, inset * 5.0f);
+    Input_SetTouchGears(FALSE);
     Sys_SetOption("input.touch_controls", 0);
     Input_ReloadTouchConfig();
     Platform_SetTestUserDir("");
