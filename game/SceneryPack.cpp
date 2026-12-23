@@ -852,7 +852,7 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
         if(volumeOn&&rigid&&g_routeNodes&&g_routeNodeCount>0){
          // Wall quads are object-local: take them to world space (the route's space) first.
          BrushRelief::PointToWorld(W,qaL,qa);BrushRelief::PointToWorld(W,qbL,qb);BrushRelief::DirToWorld(W,n,nW);
-         routeOk=BrushRelief::AwayFromRoad(qa,qb,nW,routeXZ.data(),g_routeNodeCount,60.f,awayW);
+         routeOk=BrushRelief::AwayFromRoadWide(qa,qb,nW,routeXZ.data(),g_routeNodeCount,awayW);   // far / side-on walls too, never toward any road
          if(routeOk)BrushRelief::DirToLocal(W,awayW,away);   // back to local so Build() offsets are along away-from-road
         }
         static unsigned extruded=0,declined=0;
@@ -950,7 +950,8 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
      float nl=std::sqrt(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);if(nl<1e-5f)continue;
      for(int k=0;k<3;k++)n[k]/=nl;
      float qa[3]={c[0].x,c[0].y,c[0].z},qb[3]={c[1].x,c[1].y,c[1].z},awayW[3]={0,0,0};
-     if(BrushRelief::AwayFromRoad(qa,qb,n,stripRouteXZ.data(),g_routeNodeCount,60.f,awayW)&&
+     // Wide side test: far and side-on strips too (Finland1 leftovers), never toward any road.
+     if(BrushRelief::AwayFromRoadWide(qa,qb,n,stripRouteXZ.data(),g_routeNodeCount,awayW)&&
         StripHedge::Build(c,sids,awayW,alpha,aw,ah,data.vertices))appended++;
     }
     static unsigned stripLogs=0;
