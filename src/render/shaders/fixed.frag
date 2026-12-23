@@ -175,6 +175,13 @@ bool Compare(int func, float a, float b)
     }
 }
 
+// Shadow filter taps without their rotation: tap i is sqrt((i + 0.5) / 12) * (cos, sin)(i * 2.39996323) (Shadow_FilterTap).
+const vec2 SHADOW_TAPS[12] = vec2[](
+    vec2(0.204124145, 0), vec2(-0.260699267, 0.238821884), vec2(0.0399042015, -0.454687792),
+    vec2(0.32859454, 0.428593391), vec2(-0.603011395, -0.106664226), vec2(0.571225035, -0.363366609),
+    vec2(-0.191063596, 0.71074705), vec2(-0.364378996, -0.701589586), vec2(0.790556672, 0.288710031),
+    vec2(-0.822442487, 0.339492301), vec2(0.396471627, -0.847236832), vec2(0.292982443, 0.934074206));
+
 void main()
 {
     vec4 current = inDiffuse;
@@ -271,12 +278,12 @@ void main()
                 // the car silhouette; a per-pixel rotation turns them into soft noise.
                 float radius = (0.5 + max(shadowParams.z, 0.0)) / float(textureSize(shadowMap, 0).x);   // Shadow_FilterRadius
                 float rot = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+                vec2 turn = vec2(cos(rot), sin(rot)) * radius;
                 float lit = 0.0;
                 for (int i = 0; i < 12; i++) {
-                    float tapR = sqrt((float(i) + 0.5) / 12.0);
-                    float tapA = float(i) * 2.39996323 + rot;
-                    vec2 o = vec2(cos(tapA), sin(tapA)) * tapR * radius;
-                    lit += (l.z - bias) <= texture(shadowMap, l.xy + o).r ? 1.0 : 0.0;
+                    vec2 tap = SHADOW_TAPS[i];
+                    vec2 o = vec2(tap.x * turn.x - tap.y * turn.y, tap.x * turn.y + tap.y * turn.x);
+                    lit += (l.z - bias) <= textureLod(shadowMap, l.xy + o, 0.0).r ? 1.0 : 0.0;
                 }
                 vis = lit / 12.0;
             }

@@ -30,6 +30,7 @@ float hash1(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
 float speedLines(vec2 pc, float time, float soft, float thin)   // soft 0 = the normal look; > 0 widens the ray and dash edges (vague lines)
 {
     float r = length(pc);
+    if (r <= LINES_INNER) return 0.0;                   // the zone below is 0 there
     float a = atan(pc.y, pc.x) / 6.2831853 + 0.5;       // 0..1 around the centre
     float f = a * LINES_RAYS;
     float id = floor(f);
@@ -38,6 +39,7 @@ float speedLines(vec2 pc, float time, float soft, float thin)   // soft 0 = the 
     float local = abs(fract(f) - 0.5);                     // 0 on the ray's axis, 0.5 between rays
     float halfWidth = mix(0.03, 0.09, clamp(r * 1.2, 0.0, 1.0)) * thin; // thin near the centre, wider outward
     float line = 1.0 - smoothstep(halfWidth * (0.35 - 0.3 * soft), halfWidth * (1.0 + 1.2 * soft), local);
+    if (line <= 0.0) return 0.0;                        // between the rays: most pixels
     float dash = fract(r * mix(2.2, 4.0, hash1(id + 9.0)) - time * (1.6 + 2.4 * h) + hash1(id + 3.0));  // segments run outward
     float seg = smoothstep(0.0, 0.18 + 0.25 * soft, dash) * (1.0 - smoothstep(0.55 - 0.2 * soft, 0.8 + 0.1 * soft, dash));
     float zone = smoothstep(LINES_INNER, LINES_INNER + LINES_FADE, r);
@@ -119,7 +121,7 @@ void main()
         // Only once the tunnel vision is really active (eased strength, so it is 0 standing still and fades in as the clear circle closes), faint and vague,
         // and only deep in the blurred area: zoneT squared keeps the lines off the edge of the clear circle.
         float amountT = smoothstep(0.6, 1.2, clamp(tl, 0.0, 1.2));
-        float lt = speedLines(c * vec2(settings.y, 1.0), settings.z, 1.0, 0.55) * zoneT * zoneT * amountT * LINES_OPACITY * 0.12 * (1.0 + 0.3 * clamp(tl - 1.0, 0.0, 1.0));
+        float lt = zoneT * cockpitEffect * carEffect <= 0.0 ? 0.0 : speedLines(c * vec2(settings.y, 1.0), settings.z, 1.0, 0.55) * zoneT * zoneT * amountT * LINES_OPACITY * 0.12 * (1.0 + 0.3 * clamp(tl - 1.0, 0.0, 1.0));
         lines = max(lines, lt);
     }
     lines *= cockpitEffect;
@@ -142,7 +144,7 @@ void main()
             float sdist = sz < carProtect.x ? carProtect.x - sz : sz > carProtect.y ? sz - carProtect.y : 0.0;
             k *= smoothstep(0.0, carProtect.z, sdist);
         }
-        sum += texture(scene, suv).rgb * k;
+        sum += textureLod(scene, suv, 0.0).rgb * k;
         total += k;
     }
     outColor = vec4(mix(sum / total, vec3(0.93, 0.95, 1.0), lines), base.a);

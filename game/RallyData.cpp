@@ -6448,7 +6448,8 @@ void StageObject_UpdateProjectedDistanceFade(int param1);
 void StageObject_RebuildOrderedWheelVisibility(void);
 unsigned int NetPlayers_GetPlayerFlag23(int index);
 void SceneNode_SetViewMaskTree(SceneNode *pNode, BYTE mask);
-int Graphics_RenderNodeCubeMapFaces(SceneNode *pNode, int bit);
+int Graphics_RenderNodeCubeMapFaces(SceneNode *pNode, int bit, bool insideThisCar);
+int View_GetActiveCameraMode(BYTE index);
 void Graphics_SetShadowGeometryState(int value);
 float Graphics_GetFrameRate(void);
 void StageTiming_DrawProjectedCarMarker(int param1, int param2);
@@ -6640,15 +6641,16 @@ void RallyData_UpdateViewFrameAndDebugOverlay(CallbackStateMachine *param1, int 
             continue;
         }
         if ((g_pGraphics->field913_0x3bc & 0x80) != 0) {
+            const bool insideThisCar = View_GetActiveCameraMode((BYTE)maskedView) == 3 && pOrder[i] == View_GetActiveCameraFlags((BYTE)maskedView);
             pNode = pCar->pAlternateBodyNode;
             if (pNode != NULL && pNode->viewMask > 0) {
                 SceneNode_SetViewMaskTree(pCar->pSceneRoot, 0);
                 SceneNode_SetViewMaskTree(pCar->pAlternateBodyNode, 0);
-                Graphics_RenderNodeCubeMapFaces(pCar->pAlternateBodyNode, maskedView);
+                Graphics_RenderNodeCubeMapFaces(pCar->pAlternateBodyNode, maskedView, insideThisCar);
             } else {
                 SceneNode_SetViewMaskTree(pCar->pSceneRoot, 0);
                 SceneNode_SetViewMaskTree(pCar->pBodyNode, 0);
-                Graphics_RenderNodeCubeMapFaces(pCar->pBodyNode, maskedView);
+                Graphics_RenderNodeCubeMapFaces(pCar->pBodyNode, maskedView, insideThisCar);
             }
         }
         pNode = pCar->pAlternateBodyNode;

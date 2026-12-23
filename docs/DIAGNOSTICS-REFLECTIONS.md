@@ -49,6 +49,7 @@ Every frame the player's car cube map redraws six faces (encoders R3-R8 in
   five faces. With `video.gpu_pass_log = 1` one render per 600 also
   recomputes every copy and the log counts any that differ (0 seen natively).
 
+From inside a car, that car's own reflections redraw one face per frame whatever this option says.
 `video.reflection_faces_per_frame = 1..6` (default 6) is a visible trade-off:
 only that many faces are redrawn per frame, in turn; the rest show an older
 frame. With `video.gpu_pass_log = 1` the log line `cube reflection (...)`

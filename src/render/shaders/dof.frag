@@ -13,6 +13,20 @@ layout(std140, set = 3, binding = 0) uniform DoFUniforms {
     vec4 tunnelFocus; // x focus u, y focus v in gl_FragCoord space (the upload pre-flips per runtime), z 1.0 = valid (0/unset = screen centre, the old look), w reserved
 };
 float edge01(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+// The golden-angle disk: tap i is sqrt(i + 0.5) * (cos, sin)(i * 2.39996323). Constants, not computed per tap: over a
+// third of this pass was the trigonometry (Apple M2, 2214x1440, tunnel 1.48: 3.07 -> 1.93 ms). tests/shader_tap_tables.py checks them.
+const vec2 TAPS[32] = vec2[](
+    vec2(0.707106781, 0), vec2(-0.903088752, 0.827303273), vec2(0.138232209, -1.57508471),
+    vec2(1.13828488, 1.48469106), vec2(-2.08889275, -0.369495717), vec2(1.97878157, -1.25873886),
+    vec2(-0.661863712, 2.4621), vec2(-1.26224587, -2.43037762), vec2(2.73856864, 1.00012088),
+    vec2(-2.84902435, 1.17603583), vec2(1.373418, -2.93491448), vec2(1.01492095, 3.23572796),
+    vec2(-3.05898356, -1.77274351), vec2(3.58853594, -0.788929546), vec2(-2.19002763, 3.11508892),
+    vec2(-0.505947076, -3.90435879), vec2(3.10601889, 2.61775603), vec2(-4.17972782, 0.172844849),
+    vec2(3.04879061, -3.03395383), vec2(-0.203975925, 4.41116695), vec2(-2.90093402, -3.47628851),
+    vec2(4.59539981, 0.618304572), vec2(-3.89367299, 2.70911621), vec2(1.06397544, -4.72947738),
+    vec2(2.46091975, 4.29463316), vec2(-4.81086269, -1.53479645), vec2(4.67314089, -2.15910958),
+    vec2(-2.02452143, 4.83749036), vec2(-1.8068407, -5.02347755), vec2(4.80780926, 2.52684985),
+    vec2(-5.34026641, 1.40767704), vec2(3.03544432, -4.72081326));
 void main()
 {
     vec2 pixel = 1.0 / vec2(textureSize(sceneTex, 0));
@@ -67,13 +81,12 @@ void main()
     float weight = 1.0;
     // 16 taps up to tunnel strength 1 (unchanged look), growing to 32 at strength 2 so the larger overdrive radius stays dense.
     int taps = 16 + int(16.0 * clamp(tunnel - 1.0, 0.0, 1.0) + 0.5);
+    vec2 tapScale = pixel * (radius / sqrt(float(taps)));
     for (int i = 0; i < taps; ++i) {
-        float angle = float(i) * 2.39996323;
-        float r = sqrt((float(i) + 0.5) / float(taps)) * radius;
-        vec2 pos = uv + vec2(cos(angle), sin(angle)) * r * pixel;
-        float sampleDepth = texture(depthTex, pos).r;
+        vec2 pos = uv + TAPS[i] * tapScale;
+        float sampleDepth = textureLod(depthTex, pos, 0.0).r;
         float w = 1.0 - smoothstep(0.002, 0.02, depth - sampleDepth);
-        sum += texture(sceneTex, pos).rgb * w;
+        sum += textureLod(sceneTex, pos, 0.0).rgb * w;
         weight += w;
     }
     outColor = vec4(sum / weight, center.a);

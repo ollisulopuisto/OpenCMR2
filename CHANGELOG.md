@@ -4,6 +4,7 @@ All notable changes to OpenCMR2 are documented here.
 
 ## [Unreleased]
 
+- Cockpit view renders faster with the same picture (Kenya, M2: about 13 -> 9 ms per frame before scaling and present). Other views gain a little too. No new options; see HANDOFF.md.
 - **Look change:** cockpit windscreen dirt is now small splashes over a thin film, left where the car's own wipers do not reach (`--windshield-dirt-fine 0` = old blobs).
 - Windscreen dirt and cracks are drawn on the cockpit's own windscreen: nothing above the upper rim, no diagonal edge.
 - `--cockpit-full-interior`: side window glass continues rearward and is mirrored to the passenger side.
