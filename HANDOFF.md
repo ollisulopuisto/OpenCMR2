@@ -1,3 +1,15 @@
+# Every test file is run; Windows on every change (24 December 2026)
+
+33 test files were run by nobody. Now: the 11 GL pixel tests (tests/*_render.cpp) are ctest targets on Linux and with
+`-DOPENCMR2_GL_RENDER_TESTS=ON` elsewhere (they pass on Apple GL 4.1); the moderngl shader tests run in Linux CI
+(`OPENCMR2_SHADER_PIXEL_TESTS`); the forgotten wiring tests and tool suites are registered. `all_tests_registered`
+fails when a test file is not run by anything. verify-main.yml builds and tests Windows on pull requests and main.
+Found broken when first run: four pixel tests lacked Input_SetTouchPicture (all use touch_input_stub.cpp now);
+windshield_render lacked four functions and read one frame although the dirt is repainted every fourth;
+test_export_greece_trees had a stale count, rewrote the repository's uprez-textures.json while running, and took
+macOS's /private path for leaked data; test_workflow_policy described an older workflow. The game code was right each time.
+macOS runs are red on main when GitHub never provides a runner ("not acquired"): run the full ctest on a Mac before a merge.
+
 # Rounded road corners on by default on macOS and Windows (23 December 2026)
 
 `video.road_round` joined kDesktopDefaults (tuned_defaults.h); it needs no prepared pack. Any other named `--roads`
