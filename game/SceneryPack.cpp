@@ -1063,7 +1063,9 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
     !Sys_GetOption("video.texture_uprez",0)||!(mesh->flags&0x800)||mesh->flags&2||part->texture<0||unsigned(part->texture)>=CGraphics::m_textureCount)return false;
  Texture*source=CGraphics::GetTextureBuffer()[part->texture];if(!source||!source->pSurface||!mesh->pVertexData||!part->pData)return false;
  // Generic-strip stages run nothing else here: add the volume, keep the original card.
- if(France1Textures_StageAllows(StageGates::kGenericStrips)){if(France1Textures_IsStripCutout(source))DrawGenericStrip(mesh,part,source);return false;}
+ // gre01 also has its brush-wall path; there the generic body takes what that path leaves.
+ const bool genericStage=France1Textures_StageAllows(StageGates::kGenericStrips);
+ if(genericStage&&!France1Textures_StageAllows(StageGates::kBrushWalls)){if(France1Textures_IsStripCutout(source))DrawGenericStrip(mesh,part,source);return false;}
  auto name=Stem(source->name);if(name.compare(0,5,"tresh")&&name.compare(0,6,"tre_w2")&&name.compare(0,6,"tre_wl")&&name.compare(0,7,"bsh_st1")&&name.compare(0,7,"bsh_sh1")&&name.compare(0,6,"tre_s1"))return false;
  // DDS identities are added by the private texture helper, independently of the
  // individual billboard pack. A same-named modified source never enters here.
@@ -1128,7 +1130,7 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
         if(volumeOn&&rigid&&g_routeNodes&&g_routeNodeCount>0){
          // Wall quads are object-local: take them to world space (the route's space) first.
          BrushRelief::PointToWorld(W,qaL,qa);BrushRelief::PointToWorld(W,qbL,qb);BrushRelief::DirToWorld(W,n,nW);
-         routeOk=BrushRelief::AwayFromRoadWide(qa,qb,nW,routeXZ.data(),g_routeNodeCount,awayW);   // far / side-on walls too, never toward any road
+         routeOk=BrushRelief::AwayFromRoadClear(qa,qb,nW,routeXZ.data(),g_routeNodeCount,awayW);   // far / side-on walls too, never toward any road
          if(routeOk)BrushRelief::DirToLocal(W,awayW,away);   // back to local so Build() offsets are along away-from-road
         }
         static unsigned extruded=0,declined=0;
@@ -1225,8 +1227,8 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
      float nl=std::sqrt(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);if(nl<1e-5f)continue;
      for(int k=0;k<3;k++)n[k]/=nl;
      float qa[3]={c[0].x,c[0].y,c[0].z},qb[3]={c[1].x,c[1].y,c[1].z},awayW[3]={0,0,0};
-     // Wide side test: far and side-on strips too (Finland1 leftovers), never toward any road.
-     if(BrushRelief::AwayFromRoadWide(qa,qb,n,stripRouteXZ.data(),g_routeNodeCount,awayW)&&
+     // Every-card side test: far and side-on strips too (Finland1 leftovers), never nearer any road.
+     if(BrushRelief::AwayFromRoadClear(qa,qb,n,stripRouteXZ.data(),g_routeNodeCount,awayW)&&
         StripHedge::Build(c,sids,awayW,alpha,aw,ah,data.vertices))appended++;
     }
     static unsigned stripLogs=0;
@@ -1236,7 +1238,8 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
   if(data.ready&&fixedParts.empty())Sys_Log("scenery: fixed source strip relief active %s (%zu triangles in first part); visual only, not individual3Dtrees",name.c_str(),data.vertices.size()/3);
   found=fixedParts.emplace(part,std::move(data)).first;
  }
- auto&data=found->second;if(!data.ready)return false;
+ auto&data=found->second;
+ if(!data.ready){if(genericStage&&France1Textures_IsStripCutout(source))DrawGenericStrip(mesh,part,source);return false;}
  FillOnceAndDraw(data.scratch,[&](std::vector<GfxVertex> &scratch){
  scratch.resize(data.vertices.size());float wind=Sys_GetOption("video.tree_wind",0)?std::sin(float(animationTime%(65536ull*25*3600))/(65536.f*25.f)*1.2f)*.05f:0;
  for(size_t i=0;i<data.vertices.size();i++){auto&q=data.vertices[i];auto v=q.source;

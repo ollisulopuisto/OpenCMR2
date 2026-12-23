@@ -19,24 +19,37 @@ Done so far:
 
 Next, in order:
 
-1. **Finland1 remaining 2D vegetation.** Hedge rows, brush and forest strips
-   still render as flat cards next to the converted trees. Goal: no flat
-   cards left in Finland1. Owner selected hedge extrusion for the forest
-   strips on 2026-11-20. First pass adds a route-safe body; ambiguous or
-   distant strips still keep the old relief, so this item is not complete.
-   Native Metal appearance and before/after FPS remain unverified.
-2. **Greece1 roadside bushes.** Extrude the razor-thin 2D bushes away from
-   the road: the road-facing edge stays fixed so driving room and collision
-   are unchanged. The Greece data (Game/Tracks/Greece/gre01hi.bfl etc.) is in
-   the local game install, so this is not blocked.
+1. **Finland1 remaining 2D vegetation.** Every fin01 strip is a hashed
+   `tresh*` forest/brush strip (786 parts, 2,432 quads; the trees and
+   shrubs in temp.obj convert with `--tree-coverage all`). With
+   `--strip-hedge 1` (in `--all-mods`) 2,431 of the 2,432 quads now get the
+   owner-picked hedge body: far and side-on strips use the every-card side
+   test (`BrushRelief::AwayFromRoadClear`); one quad with a road close by
+   on both sides stays as relief. Native Metal appearance and before/after
+   FPS remain unverified (fin01 has no demo replay).
+2. **Greece1 roadside bushes.** gre01 has 38 hashed brush walls plus about
+   700 unhashed `bsh_sh1*`/`tre_s1_*` strip parts (1,846 quads) that no path
+   touched. `--brush-volume 1` (in `--all-mods`) extrudes 17 of the 38
+   walls (single-quad parts; 4 more with the every-card side test); the 21
+   multi-quad walls and every unhashed strip get the generic body with
+   `--generic-strips 1` (default off). Offline 1,922 of 1,933 gre01 strip
+   quads get a body with both flags. Natively the generic body is active on
+   gre01 (log), but the look is unverified: there is no demo replay.
 3. **Remaining stages.** Single trees, bushes and spectator atlases for
    Greece, Sweden, Italy, Australia, Kenya and the UK are hash-pinned (PRs
    #425, #426, #428, #429, #430 and #432). Japan and the
    Challenge stages reuse those cards byte for byte. Trees convert with
-   `--tree-coverage all`. Spectators stay 2D with the existing sway. Still
-   open: forest strips, hedge rows and multi-tree atlases in every new
-   country. Their stage-mesh UV use is unverified, and native appearance
-   and FPS are unchecked.
+   `--tree-coverage all`. Spectators stay 2D with the existing sway.
+   Multi-tree atlases are split per billboard (#460, #466). Forest strips
+   and hedge rows get a body behind the card with `--generic-strips 1`
+   (#454, default off). Offline, 92-100% of every country's strip and
+   hedge quads now get one (README, "Forest strips and hedge rows on every
+   other stage", `strip_inventory.py`), including the UK stages uk01-uk11,
+   trapezoid and low hedge cards, and far or side-on cards. Still flat:
+   cards with a road close on both sides (mostly French hairpins), folded
+   cards, UK hedge tops and the palace cards. Native look and FPS of the
+   wider coverage are unchecked; the flag stays out of `--all-mods` until
+   the FPS cost is measured on a quiet machine.
 4. **Tree look fixes.** With `--tree-coverage all`, dense crowns are now
    silhouette volumes, not smoothed shells
    (tools/scenery-patch/README.md, "Silhouette volume trees"). A front card
@@ -80,6 +93,11 @@ Keep spectators 2D as specified below.
 - Longitudinal rows inside one road texture (centre and rut lines) bend
   with the outline too; tile seams across the road and verge stay put, and
   only longitudinal edges wobble.
+- The visible road is never wider than the real (collision) road: outside
+  corners are cut inward, inside curves and the wobble only eat into the
+  road (at most 0.5 m and 8% of the road width per side, plus up to 5 cm of
+  wobble at the default variation). Zero overshoot on all 188 models.
+  Checked natively on France only.
 - Next: crests keep their original vertical facets, and corners at a
   mesh's open edge cannot move.
 

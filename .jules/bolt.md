@@ -188,3 +188,11 @@ nearest seed above and below in two contiguous sweeps, then run the original
 row transform. The synthetic mask batch fell from about 10.8 ms to 6.6 ms
 median; a rendered glyph batch went from 18.3 ms to 12.5 ms. Compared fields
 were bit-identical, and masks taller than 512 keep the original column path.
+
+## 2026-12-23 - Precompute bitmap font sampling columns
+
+The X-axis offsets and cubic weights in bitmap glyph reconstruction are
+independent of output row. Compute them once per glyph while keeping the
+original zero padding and summation order. Synthetic 64-glyph atlas builds
+at 2x, 3x and 4x dropped about 35-37% in median time, with identical BGRA
+output. This measures uncached bitmap font construction, not frame rate.

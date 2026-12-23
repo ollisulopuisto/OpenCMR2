@@ -31,6 +31,8 @@ _export = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(_expo
 HEDGE = 'hedge-strip'
 FOREST = 'multi-tree-strip'
 REVIEWED = {
+    # fin02-10: low brush hedge rows (fin01 uses its own hashed tresh strips).
+    'fin': {s: HEDGE for s in ('bsht1a', 'bsht1b', 'bsht1c', 'bsht1d', 'bsht1e')},
     'aus': {**{s: HEDGE for s in ('bsh_sh1a', 'bsh_sh1b', 'bsh_sh1c', 'bsh_sh1z')},
             **{s: FOREST for s in ('tre_sh1a', 'tre_sh1b', 'tre_sh2a', 'tre_sh2b', 'tre_sh3a', 'tre_sh3b', 'tre_sh4a',
                                    'tre_sh4b', 'tre_sh54', 'tre_sh56', 'tre_sh5a', 'tre_sh5b', 'tre_sh65', 'tre_sh6a', 'tre_sh6b')}},
@@ -53,8 +55,8 @@ REVIEWED = {
                                 'tsh_ha1b', 'tsh_ha1c', 'tsh_hb1b', 'tsh_hb1c', 'tsh_hc1b', 'tsh_hc1c')},
 }
 # Cutouts already filtered for fin01/fra01/gre01 whose other stages use the same generic path.
-EXISTING_STRIP = re.compile(r'^(tresh|tre_w2|tre_wl|bsh_st1|bsh_sh1|tre_s1_[abcz])')
-STAGE_ARCHIVE = re.compile(r'^([a-z]{3}\d\d)(hi|lo)\.bfl$')
+EXISTING_STRIP = re.compile(r'^(tresh|tresbg|tresfg|tre_w2|tre_wl|bsh_st1|bsh_sh1|tre_s1_[abcz])')
+STAGE_ARCHIVE = re.compile(r'^([a-z]{2,3}\d\d)(hi|lo)\.bfl$')   # uk01 has a two-letter country code
 
 
 def archives(data):

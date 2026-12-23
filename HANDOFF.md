@@ -64,6 +64,81 @@ native frame: attract captures differ run to run even for one binary); look of
 reflection_faces_per_frame < 6. Next: if CPU matters more, the relief's first-face fill (~300
 samples) and SceneryPack_DrawFixedPart's per-call Stem()/option reads are what is left.
 
+# Round roads: the visible road is never wider than the real one (23 December 2026)
+
+Owner rule: err towards the road looking narrower. Grip comes from the collision triangle, and the
+old curve ran through the original outline corners, so on the outside of bends it drew road over
+grass. Checked against every stage's HPC (188 hi/lo models, variation 60): 44.7% of the outline lay
+outside the original road, p95 0.241 m, max 1.255 m, 89,401 m2; 92% of those samples were on another
+collision surface than the road beside them. Now 0.000 m and 0 m2 on all 188, at variation 0, 60 and 100.
+How (game/RoadRounding.h): an outside corner's vertex moves toward the road (quadratic Bezier arc with
+the old corner as control point, in every mesh that shares it); an inside corner keeps its vertex and
+the curve bulges into the road; outline wobble only eats into the road. Offsets are never negative, so
+a point cannot leave the road. Points sit at equal shares of the curve's own turn. Curve narrowing per
+side: at most 0.5 m and 8% of the local road width, plus up to 0.08 m x variation of wobble. Measured at
+60: p95 0.238 m, max 0.544 m, mean 0.072 m, 1.08% of the road area (before: p95 0.175, max 1.071, 0.50%).
+Not moved: corners at open, folded or multiply shared mesh edges, junction tips (not exactly two
+outline edges) and turns over 60 degrees; their edges stay on or inside the old line.
+Road against road (tarmac/gravel, `kind 2`) and rows inside one road (`kind 3`) keep the curve through
+the corners: both sides are road, so neither direction is safer. Verge/grass edges are unchanged.
+Surface tolerance is still 4.5 cm on the road, now 8 cm on ground triangles: the verge reaches into the
+cut corner, and with 4.5 cm many corners on sloped verges stayed sharp. Outline corners still over 10
+degrees: 66,216 in the originals, 15,829 with the old curve, 15,299 now. Mean turn 10.4 -> 2.7. Same
+triangle count (x2.49); slivers (<3 degrees) 97,585 -> 114,599. Load cost no higher than before.
+Tests: tests/road_rounding.cpp was red (overshoot) and now checks overshoot, narrowing bound, cut
+corners, stitching and roundness for shoulders/lanes, variation 0/60/100, three stage seeds. The probe
+(`road_rounding_probe`, tests/road_plan_metrics.h) reports overshoot/narrowing, fails over 1 cm of
+overshoot, and `--hpc DIR` compares collision surfaces. ctest 247/247 on macOS arm64 (1 skipped).
+VERIFIED natively (France `2:0` attract capture, before/after): 503 corners cut, bends look round, no
+gaps seen in 10 frames. UNVERIFIED: other countries natively, the owner's view of the new look.
+# Finland1 and Greece1 leftover strips (23 December 2026)
+
+Stacked on the generic-strips coverage PR. strip_inventory.py plus a per-part hash check found:
+fin01 temp.sht holds only hashed `tresh*` strips (786 parts, all in FixedStripSources), handled
+by the strip hedge (`--strip-hedge`, all-mods): 2,209 quads extruded with the wide side test,
+222 far/side-on left as relief. gre01: Gre01BrushSources pins 38 parts, but only 17 are single
+quads (the brush path declines the 21 with 8-24 vertices), and ~700 more `bsh_sh1*`/`tre_s1_*`
+parts (1,846 quads) are unhashed and matched no path at all, so most of gre01's roadside brush
+was flat in every mode. Changes: strip hedge and brush volume use AwayFromRoadClear (fin01
+2,431/2,432 quads; gre01 walls 13 -> 17); gre01's row gains kGenericStrips; France1Textures
+marks a ground-row source as a strip cutout when its hash and output are in
+StripCutoutSources; SceneryPack_DrawFixedPart runs generic-only on stages without kBrushWalls,
+and on gre01 adds the generic body to any strip cutout part the reviewed fixed/brush paths
+did not draw. Tests red first: scenery_strip_integration (hedge 500 units from the route is
+extruded, away from it), new scenery_gre01_generic_integration (hashed strip keeps its relief
+on a stage with both rows; unhashed bsh_sh1a/tre_s1_b get the body; gates), stage_gates (gre01
+features). ctest 246/246 on macOS arm64.
+VERIFIED natively: gre01 attract capture (`1:0`, demo ends at once) logs `generic strip volume
+active bsh_sh1a`, 12/12 strip parts drawn with volume in the frames it rendered, so the strip
+marking of gre01's own sources works. UNVERIFIED: fin01/gre01 look and FPS (no demo replay),
+the all-mods look change on both stages.
+# Generic strips: nearly every strip and hedge quad gets a body (23 December 2026)
+
+`--generic-strips 1` (default off, not in all-mods; flag unchanged) covered about half the
+strip quads. New tools/scenery-patch/strip_inventory.py mirrors the runtime rules offline over
+every stage (numbers only) and found why the rest stayed flat: (1) strip_rollout.py's stage
+pattern was `[a-z]{3}\d\d`, so uk01-uk11 had no kGenericStrips rows (only cha08 used UK cards);
+(2) fin02-10 `tresbg1*/tresfg1*` forest strips and `bsht1a-e` brush rows were not strip cutouts;
+(3) ~30% of quads are trapezoids (bottom edge follows the ground; four corners on one vertical
+plane but not an affine parallelogram), which ScenerySourceFit refused; (4) Australian hedges
+are 1.0-1.5 units tall (min was 1.5); (5) the strict 60-unit facing test left far and side-on
+cards flat. Fixes: regex `[a-z]{2,3}\d\d`, tresbg/tresfg in EXISTING_STRIP, 'fin' bsht1a-e
+in REVIEWED (215 generic rows, 91 stage rows); FitQuad takes both vertical edges, min height 0.9,
+bottom corners within 0.25 x width of the top edge's vertical plane; new
+BrushRelief::AwayFromRoadClear (strict, wide, then any side whose middle and ends never come
+nearer a road point or stay >= 25 units from all of them; a road close on both sides, or the
+route in the card's own plane (equal gain both ways), declines).
+Offline, hi archives: per country 92-100% of strip quads get a body (before 22-65%, UK 0%).
+Tests red first: strip_volume (far, side-on, trapezoid, bent, 1-unit hedge accepted; folded,
+leaning, roads on both sides refused; no body vertex nearer the road than the card),
+brush_relief (AwayFromRoadClear), stage_gates (uk01/uk11/UK07 rows), test_uprez_prepare,
+new test_strip_inventory (mirror = C++ cases). ctest 245/245 on macOS arm64.
+VERIFIED natively (Metal, attract capture, scratch user dir, `--asset-upgrades --generic-strips 1`):
+swe01 254/254 strip parts with volume, 827 quads; ken03 233/233 parts, 697 quads; both equal the
+offline mirror's counts exactly. Sweden forest looks layered, no floating layers seen in 7 shots.
+UNVERIFIED: FPS (another agent was measuring on the machine), UK/Australia/Italy/Finland 02-10/
+Greece/Japan look (no demo replay), floating layer bottoms on ground falling away behind sparse cards.
+Software contact sheets (scratch only) reviewed for uk01, aus03, fin03, gre04, ken04.
 # GPU encoder names in video.gpu_pass_log and Metal labels (23 December 2026)
 
 Goal: name every encoder Metal System Trace shows (~22 per France race frame: B0, R1-R8 small,

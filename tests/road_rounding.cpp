@@ -2,6 +2,7 @@
 // render model: a 90-degree road bend of long straight segments with ground
 // on both sides, split across two meshes. No game data.
 #include "RoadRounding.h"
+#include "road_plan_metrics.h"
 #include <cstdio>
 #include <cstring>
 #include <cmath>
@@ -98,19 +99,40 @@ static double MaxOutlineTurn(const Parsed&p,int ta=0,int tb=-1){
   double ax=q[0]-p0[0],az=q[2]-p0[2],bx=p2[0]-q[0],bz=p2[2]-q[2];double c=(ax*bx+az*bz)/(std::hypot(ax,az)*std::hypot(bx,bz));
   worst=std::max(worst,std::acos(std::max(-1.0,std::min(1.0,c)))*180/M_PI_);}
  return worst;}
+// The visible road (texture 0) against the original one, in plan.
+static RoadPlan::Metrics Plan(const Parsed&a,const Parsed&b){
+ auto road=[](const Parsed&p){std::vector<RoadPlan::Tri> t;for(size_t i=0;i<p.tri.size();i++)if(p.tex[i]==0)t.push_back({{p.pos[p.tri[i][0]],p.pos[p.tri[i][1]],p.pos[p.tri[i][2]]}});return t;};
+ auto line=[](const Parsed&p){std::map<Key,std::array<double,3>> at;for(auto&v:p.pos)at[K(v)]=v;std::vector<RoadPlan::Seg> s;
+  for(auto&e:Edges(p)){int r=0,g=0;for(int t:e.second)(p.tex[t]==0?r:g)++;if(r==1&&g)s.push_back({at[e.first.first],at[e.first.second]});}return s;};
+ return RoadPlan::Compare(road(a),road(b),line(a),line(b));}
 
 int main(){
+ // Never wider than the real road: the outside of the bend is cut inside the
+ // original corners, for every variation; the narrowing stays bounded.
+ for(int meshes:{1,2})for(double shoulder:{0.0,2.0})for(bool lanes:{false,true})for(int var:{0,60,100})for(const char*stage:{"fra03","gre01","ken05"}){
+  if(shoulder>0&&lanes)continue;
+  std::vector<u8> in=Build(stage[0]=='f'?"T_1a":stage[0]=='g'?"G1_1a":"Rd_1a",meshes,shoulder,lanes),out;RoadRounding::Stats st;RoadRounding::Options o;o.variation=var;
+  CHECK(RoadRounding::Apply(in.data(),in.size(),stage,out,&st,o));Parsed a=Parse(in),b=Parse(out);CHECK(a.ok&&b.ok);
+  RoadPlan::Metrics m=Plan(a,b);
+  CHECK(RoadPlan::Quantile(m.over,1)<=0.002&&m.overArea<0.02);
+  const double cap=std::min(o.maxNarrow,o.maxNarrowShare*8.0)+0.08*var/100.0;
+  CHECK(RoadPlan::Quantile(m.under,1)<=cap+1e-3&&m.lostArea>0&&m.lostArea<0.08*m.roadArea);
+  CHECK(st.cutCorners==5&&st.maxCut>0.05&&st.maxCut<=cap+1e-3); // the five bends of the outside edge
+  CHECK(MaxOutlineTurn(b,0,shoulder>0?2:1)<MaxOutlineTurn(a,0,shoulder>0?2:1)*0.5);CHECK(OpenEdges(a)==OpenEdges(b));
+ }
  for(int meshes:{1,2}){
   std::vector<u8> in=Build("T_1a",meshes),out;RoadRounding::Stats st;
   CHECK(RoadRounding::Apply(in.data(),in.size(),"fra03",out,&st));
   Parsed a=Parse(in),b=Parse(out);CHECK(a.ok&&b.ok);
   CHECK(st.outlineEdges==12&&st.roundedEdges>0&&st.addedVertices>0&&b.tri.size()>a.tri.size());
-  // Original vertices and lights of every mesh stay byte-identical, in place.
-  int nm=in[26];uint32_t nvIn=get32(in,20),ntIn=get32(in,32),nvOut=get32(out,20),ntOut=get32(out,32);
+  // Original vertices and lights of every mesh stay in place; only a cut corner's position changes.
+  int movedCopies=0;int nm=in[26];uint32_t nvIn=get32(in,20),ntIn=get32(in,32),nvOut=get32(out,20),ntOut=get32(out,32);
   size_t vsIn=48+nm*288+136+ntIn*76,vsOut=48+nm*288+136+ntOut*76;
   for(int i=0;i<nm;i++){size_t h=48+i*288;uint32_t vc=get32(in,h+16);
-   CHECK(!memcmp(&in[vsIn+get32(in,h+12)],&out[vsOut+get32(out,h+12)],vc*48));
+   for(uint32_t k=0;k<vc;k++){const u8*p=&in[vsIn+get32(in,h+12)+k*48],*q=&out[vsOut+get32(out,h+12)+k*48];CHECK(!memcmp(p+12,q+12,36));
+    const bool same=!memcmp(p,q,12);if(!same){movedCopies++;float x=getf(in,p-&in[0]),z=getf(in,p-&in[0]+8);CHECK(std::fabs(std::hypot(x,z)-44)<1e-3);}}
    CHECK(!memcmp(&in[vsIn+nvIn*48+get32(in,h+52)],&out[vsOut+nvOut*48+get32(out,h+52)],vc*4));}
+  CHECK(movedCopies==5*meshes); // outside corners only, in every mesh that shares them
   // Texture/name tail is carried over and its offset moved with the geometry.
   CHECK(!strcmp((char*)&out[get32(out,12)],"T_1a")&&!strcmp((char*)&out[get32(out,12)+260],"Gr_1a"));
   // No triangle flips or collapses in plan; textures only from the source set.
@@ -202,6 +224,6 @@ int main(){
   for(const char*n:{"T_1a","T_3b","TL_1b","TLJ_1a","TJ_1a","T32T1b","T_M1b","G2T_M1a","g2t_m3a","tc_1c","tsr_1a","TL_slo1a","G_1a","G_1ajcn","G_GM1c","g_gr1c","G_LM1a","M_1a","M_1b","M_so1a"})CHECK(std::regex_search(std::string(n),rx));
   for(const char*n:{"Gr_G1a","Gr_M1a","Gr_1a","Gr_4a","M_Gr4a","M_GrT4c","Lk_1b","Lk_e1c","tw_gr1a","Stn_1b","Rnd_bt1a","K_1b","Wal_si2t","GL_1a"})CHECK(!std::regex_search(std::string(n),rx));}
  CHECK(!RoadRounding::RoadPattern("u")&&!RoadRounding::RoadPattern("")&&!RoadRounding::RoadPattern("k01"));
- puts("road rounding: bend rounded, stitched, on original ground, originals kept, refusals untouched");
+ puts("road rounding: bend rounded, inside the real road, stitched, on original ground, originals kept, refusals untouched");
  return 0;
 }

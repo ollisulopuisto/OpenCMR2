@@ -430,6 +430,14 @@ void Upsample(const Bitmap &bm, const Cell &c, int scaleUp, std::vector<float> &
     // out-of-bounds rows/taps still contribute exactly 0.0f as before.
     const float *base = bm.a.data();
     const int bm_w = bm.width;
+    struct TapColumn { int first; float weights[4]; };
+    std::vector<TapColumn> columns(w);
+    for (int x = 0; x < w; ++x) {
+        const float sx = (x + 0.5f) / scaleUp - 0.5f;
+        const int ix = (int)floorf(sx);
+        columns[x].first = ix - 1;
+        CubicWeights(sx - ix, columns[x].weights);
+    }
     for (int y = 0; y < h; y++) {
         float sy = (y + 0.5f) / scaleUp - 0.5f;
         int iy = (int)floorf(sy);
@@ -441,19 +449,16 @@ void Upsample(const Bitmap &bm, const Cell &c, int scaleUp, std::vector<float> &
             rows[j] = (ty >= 0 && ty < c.h) ? base + (size_t)(c.y + ty) * bm_w + c.x : nullptr;
         }
         for (int x = 0; x < w; x++) {
-            float sx = (x + 0.5f) / scaleUp - 0.5f;
-            int ix = (int)floorf(sx);
-            float wx[4];
-            CubicWeights(sx - ix, wx);
+            const auto &column = columns[x];
             float v = 0;
             for (int j = 0; j < 4; j++) {
                 const float *row = rows[j];
                 if (!row)
                     continue;
                 for (int i = 0; i < 4; i++) {
-                    int tx = ix - 1 + i;
+                    int tx = column.first + i;
                     float av = (tx >= 0 && tx < c.w) ? row[tx] : 0.0f;
-                    v += wy[j] * wx[i] * av;
+                    v += wy[j] * column.weights[i] * av;
                 }
             }
             out[(size_t)y * w + x] = v;

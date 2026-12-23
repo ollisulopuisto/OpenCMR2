@@ -20,14 +20,13 @@
 // quad only its four vertex ids, away direction and sizes. Vertices are
 // expanded into a shared scratch each frame with live lighting/fog colours.
 #include "MeshVertex.h"
-#include "ScenerySourceFit.h"
 #include "BrushRelief.h"
 #include "port/gfx.h"
 #include <cmath>
 #include <vector>
 namespace StripVolume {
 constexpr float kDepthScale = 0.18f, kDepthMin = 0.8f, kDepthMax = 4.0f;   // as StripHedge
-constexpr float kMinHeight = 1.5f;
+constexpr float kMinHeight = 0.9f;   // low hedge rows are about 1 unit tall
 constexpr float kBackShade = 0.75f, kMidShade = 0.87f, kBladeShade = 0.9f;
 constexpr float kDenseBottom = 0.55f;   // opaque fraction of the lowest quarter that makes a card "dense"
 constexpr float kTreeColumn = 0.06f;    // column coverage that counts as part of a tree
@@ -107,8 +106,15 @@ inline bool BuildTemplate(const unsigned char *alpha, int aw, int ah, Template &
     return true;
 }
 
-// c[] in UV-corner slot order (u + 2v). Planar, full-canvas, vertical, tall
-// enough, and with a route-decided away side (never from winding), or refused.
+// c[] in UV-corner slot order (u + 2v). Full-canvas, vertical, tall enough,
+// with a route-decided away side (never from winding), or refused. The four
+// corners need not be an affine parallelogram: many strips are trapezoids whose
+// bottom edge follows the ground, or are bent a little in plan. The game draws
+// those as two triangles; the body is the same four corners shifted away from
+// the road, so it follows them. Both vertical edges must point down, and the
+// bottom corners must stay within kBend of the card's width from the vertical
+// plane through the top edge.
+constexpr float kBend = 0.25f;
 inline bool FitQuad(const MeshVertexF c[4], const unsigned short ids[4], const float *routeXZ, int nodes, Quad &out) {
     if (!c || !ids || !routeXZ || nodes < 2 || nodes > 100000) return false;
     for (int k = 0; k < 4; k++) {
@@ -116,26 +122,30 @@ inline bool FitQuad(const MeshVertexF c[4], const unsigned short ids[4], const f
         for (int j = 0; j < 6; j++) if (!std::isfinite(p[j])) return false;
         if (c[k].textureCoordinates[0][0] != float(k & 1) || c[k].textureCoordinates[0][1] != float(k >> 1)) return false;
     }
-    ScenerySourceFit::Fit fit;
-    if (!ScenerySourceFit::Build(c, 4, fit)) return false;
-    float down[3] = {c[2].x - c[0].x, c[2].y - c[0].y, c[2].z - c[0].z};
-    float across[3] = {c[1].x - c[0].x, c[1].y - c[0].y, c[1].z - c[0].z};
-    float height = std::sqrt(down[0] * down[0] + down[1] * down[1] + down[2] * down[2]);
-    float width = std::sqrt(across[0] * across[0] + across[1] * across[1] + across[2] * across[2]);
-    if (!std::isfinite(height) || !std::isfinite(width) || height < kMinHeight || width < 0.5f) return false;
-    if (down[1] > -0.9f * height) return false;   // the card's vertical edge must point down
-    float n[3] = {across[1] * down[2] - across[2] * down[1], across[2] * down[0] - across[0] * down[2], across[0] * down[1] - across[1] * down[0]};
-    float nl = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-    if (!std::isfinite(nl) || nl < 1e-5f) return false;
-    for (int k = 0; k < 3; k++) n[k] /= nl;
+    auto sub = [](const MeshVertexF &a, const MeshVertexF &b, float o[3]) { o[0] = a.x - b.x; o[1] = a.y - b.y; o[2] = a.z - b.z; };
+    auto len = [](const float v[3]) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); };
+    float down[3], down2[3], across[3];
+    sub(c[2], c[0], down); sub(c[3], c[1], down2); sub(c[1], c[0], across);
+    float height = len(down), height2 = len(down2), width = len(across);
+    if (!std::isfinite(height) || !std::isfinite(height2) || !std::isfinite(width)) return false;
+    if (std::fmin(height, height2) < kMinHeight || width < 0.5f) return false;
+    if (down[1] > -0.9f * height || down2[1] > -0.9f * height2) return false;   // both vertical edges point down
+    float hl = std::sqrt(across[0] * across[0] + across[2] * across[2]);
+    if (!std::isfinite(hl) || hl < 0.5f * width) return false;   // the top edge runs along the ground
+    float n[3] = {across[2] / hl, 0, -across[0] / hl};   // horizontal, = across x down for an upright card
+    for (int k = 2; k < 4; k++) {
+        float d[3];
+        sub(c[k], c[0], d);
+        if (std::fabs(d[0] * n[0] + d[2] * n[2]) > kBend * width + 0.05f) return false;   // twisted or folded card
+    }
     float qa[3] = {c[0].x, c[0].y, c[0].z}, qb[3] = {c[1].x, c[1].y, c[1].z}, away[3] = {0, 0, 0};
-    if (!BrushRelief::AwayFromRoad(qa, qb, n, routeXZ, nodes, 60.f, away)) return false;
+    if (!BrushRelief::AwayFromRoadClear(qa, qb, n, routeXZ, nodes, away)) return false;
     float al = std::sqrt(away[0] * away[0] + away[1] * away[1] + away[2] * away[2]);
     if (!std::isfinite(al) || al < 0.5f) return false;
     Quad q;
     for (int k = 0; k < 4; k++) q.ids[k] = ids[k];
     for (int k = 0; k < 3; k++) q.away[k] = away[k] / al;
-    q.depth = std::min(kDepthMax, std::max(kDepthMin, height * kDepthScale));
+    q.depth = std::fmin(kDepthMax, std::fmax(kDepthMin, (height + height2) * 0.5f * kDepthScale));
     q.width = width;
     out = q;
     return true;
@@ -157,7 +167,7 @@ inline void Expand(const Template &tpl, const Quad &q, const MeshVertexF *live, 
     for (size_t i = 0; i < tpl.v.size(); i++) {
         const TVertex &t = tpl.v[i];
         float w[4] = {(1 - t.u) * (1 - t.v), t.u * (1 - t.v), (1 - t.u) * t.v, t.u * t.v};
-        float off = t.offMode == kOffWidth ? std::min(kDepthMax, t.off * q.width) : t.off * q.depth;
+        float off = t.offMode == kOffWidth ? std::fmin(kDepthMax, t.off * q.width) : t.off * q.depth;
         GfxVertex &o = out[i];
         o.x = a.x * w[0] + b.x * w[1] + c.x * w[2] + d.x * w[3] + q.away[0] * off;
         o.y = a.y * w[0] + b.y * w[1] + c.y * w[2] + d.y * w[3] + q.away[1] * off;

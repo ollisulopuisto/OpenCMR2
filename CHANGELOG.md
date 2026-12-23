@@ -21,6 +21,23 @@ All notable changes to OpenCMR2 are documented here.
   faces per frame in turn (reflections lag; 2 faces: reflection GPU about -75% vs before).
   `video.gpu_pass_log = 1` also logs the reflection cost per face, per-frame bind counts and
   scenery counts at each attract capture.
+- **`--roads round` look change (default in `--asset-upgrades` and `--all-mods`):** the drawn road is
+  never wider than the real one. The outside of bends is cut inside the original corners instead of
+  bulging past them (up to 1.26 m of road drawn over grass before, 0 now), and wobble only eats into
+  the road. The road can look up to about 0.55 m narrower per side (mean 7 cm). Grip and collision are
+  unchanged. Checked natively on France only.
+- **All-mods look change on fin01 and gre01:** `--strip-hedge 1` (Finland1) and `--brush-volume 1`
+  (Greece1 brush walls), both in `--all-mods`, now also extrude far and side-on cards with the
+  every-card side test (never nearer any road point). fin01: 2,431 of 2,432 strip quads get the
+  hedge body (was 2,209); gre01: 17 of the 38 hashed walls (was 13). `--generic-strips 1`
+  (default off) now also covers gre01: its 21 multi-quad brush walls and ~700 unhashed
+  `bsh_sh1`/`tre_s1` strip parts, which no path touched. Native look and FPS not checked.
+- `--generic-strips 1` (default off, not in `--all-mods`) now gives a body to almost every
+  forest strip and hedge row, not about half: the UK stages uk01-uk11 (missed before), Finland
+  fin02-10 `tresbg/tresfg` forest strips and `bsht1` brush rows, trapezoid cards whose bottom
+  follows the ground, hedges about 1 unit tall, and cards far from the road or side-on to it
+  (the body never comes nearer any road point). Offline 92-100% of the strip quads per country
+  (was 22-65%, UK 0%). Visual only; native look and FPS not checked.
 - `video.gpu_pass_log = 1` now names every Metal encoder of a frame (copy/blit passes, render
   passes, SDL blits, MetalFX) per command buffer with Metal System Trace's shared ordinals
   (B0, R1, ...), and logs after 600 and 3000 *race* frames (uncapped, the old frame count passed
