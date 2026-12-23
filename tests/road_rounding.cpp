@@ -24,34 +24,38 @@ static double ground(double x,double z){return 0.05*x+0.02*z+1;} // sloped plane
 
 struct Mesh{std::vector<float> v;std::vector<int> t;std::vector<int> tex;};
 // Road centreline: 7 points on a quarter circle of radius 40 (15-degree turns).
-static std::vector<u8> Build(const char*roadName,int meshes=2){
+// shoulder > 0: a shoulder strip ("Gr_G1a", texture 2) of that width between
+// road and grass on both sides, so the corridor has two boundaries per side.
+static std::vector<u8> Build(const char*roadName,int meshes=2,double shoulder=0){
  const int N=7;const double R=40,half=4,verge=8;std::vector<double> cx,cz;
  for(int i=0;i<N;i++){double a=i*(M_PI_/2)/(N-1);cx.push_back(R*std::cos(a));cz.push_back(R*std::sin(a));}
  // Cross-section rows: ground-left, road-left, road-right, ground-right.
  std::vector<std::vector<std::pair<double,double>>> rows;
  for(int i=0;i<N;i++){double a=i*(M_PI_/2)/(N-1),nx=std::cos(a),nz=std::sin(a);std::vector<std::pair<double,double>> r;
-  for(double off:{-half-verge,-half,half,half+verge})r.push_back({cx[i]+nx*off,cz[i]+nz*off});rows.push_back(r);}
+  std::vector<double> offs=shoulder>0?std::vector<double>{-half-shoulder-verge,-half-shoulder,-half,half,half+shoulder,half+shoulder+verge}:std::vector<double>{-half-verge,-half,half,half+verge};
+  for(double off:offs)r.push_back({cx[i]+nx*off,cz[i]+nz*off});rows.push_back(r);}
+ const int cols=shoulder>0?5:3,roadCol=cols/2;
  Mesh m[2];
  auto vid=[&](Mesh&me,int i,int c){double x=rows[i][c].first,z=rows[i][c].second;
   for(size_t k=0;k<me.v.size()/3;k++)if(me.v[k*3]==(float)x&&me.v[k*3+2]==(float)z)return (int)k;
   me.v.push_back((float)x);me.v.push_back((float)ground(x,z));me.v.push_back((float)z);return (int)me.v.size()/3-1;};
- for(int i=0;i+1<N;i++)for(int c=0;c<3;c++){
-  Mesh&me=m[(meshes==2&&c!=1)?1:0];int tex=c==1?0:1;
+ for(int i=0;i+1<N;i++)for(int c=0;c<cols;c++){
+  Mesh&me=m[(meshes==2&&c!=roadCol)?1:0];int tex=c==roadCol?0:(shoulder>0&&(c==1||c==3))?2:1;
   int a=vid(me,i,c),b=vid(me,i,c+1),d=vid(me,i+1,c),e=vid(me,i+1,c+1);
   // consistent winding for every quad
   me.t.insert(me.t.end(),{a,d,b});me.tex.push_back(tex);me.t.insert(me.t.end(),{b,d,e});me.tex.push_back(tex);}
  int nm=meshes;uint32_t nv=0,nt=0;for(int i=0;i<nm;i++){nv+=m[i].v.size()/3;nt+=m[i].t.size()/3;}
  const int ns=1;size_t ms=48,ss=ms+nm*288,ts=ss+ns*136,vs=ts+nt*76,ls=vs+nv*48,end=ls+nv*4;
- std::vector<u8> b(end+2*260+260,0);memcpy(&b[0],"PP_F",4);
+ std::vector<u8> b(end+3*260+260,0);memcpy(&b[0],"PP_F",4);
  put32(b,8,(uint32_t)end);put32(b,12,(uint32_t)(end+260));put32(b,20,nv);put32(b,32,nt);
  b[26]=(u8)nm;b[30]=(u8)ns;
- const char*names[2]={roadName,"Gr_1a"};for(int i=0;i<2;i++)strcpy((char*)&b[end+260+i*260],names[i]);
+ const char*names[3]={roadName,"Gr_1a","Gr_G1a"};for(int i=0;i<(shoulder>0?3:2);i++)strcpy((char*)&b[end+260+i*260],names[i]);
  uint32_t vo=0,to=0;
  for(int i=0;i<nm;i++){size_t h=ms+i*288;uint32_t vc=m[i].v.size()/3,tc=m[i].t.size()/3;
   put32(b,h+12,vo*48);put32(b,h+16,vc);put32(b,h+36,to*76);put32(b,h+40,tc);put32(b,h+52,vo*4);
   for(uint32_t k=0;k<vc;k++){size_t o=vs+(vo+k)*48;putf(b,o,m[i].v[k*3]);putf(b,o+4,m[i].v[k*3+1]);putf(b,o+8,m[i].v[k*3+2]);putf(b,o+16,1);
    b[o+24]=200;b[o+25]=(u8)(k*7);b[o+26]=10;b[o+27]=255;putf(b,o+32,m[i].v[k*3]*.1f);putf(b,o+36,m[i].v[k*3+2]*.1f);put32(b,ls+(vo+k)*4,100+k);}
-  for(uint32_t k=0;k<tc;k++){size_t o=ts+(to+k)*76;put32(b,o+4,m[i].tex[k]);for(int c=0;c<3;c++){b[o+52+c*4]=(u8)(50*c);b[o+53+c*4]=255;b[o+54+c*4]=(u8)(10+c);b[o+55+c*4]=255;
+  for(uint32_t k=0;k<tc;k++){size_t o=ts+(to+k)*76;put32(b,o+4,m[i].tex[k]);for(int c=0;c<3;c++){b[o+52+c*4]=(u8)(m[i].t[k*3+c]*5);b[o+53+c*4]=255;b[o+54+c*4]=(u8)(10+m[i].t[k*3+c]);b[o+55+c*4]=255;
    uint16_t id=(uint16_t)m[i].t[k*3+c];memcpy(&b[o+64+c*2],&id,2);}}
   vo+=vc;to+=tc;}
  return b;
@@ -79,10 +83,12 @@ static std::map<std::pair<Key,Key>,std::vector<int>> Edges(const Parsed&p){
  for(size_t t=0;t<p.tri.size();t++)for(int c=0;c<3;c++){Key a=K(p.pos[p.tri[t][c]]),b=K(p.pos[p.tri[t][(c+1)%3]]);if(b<a)std::swap(a,b);e[{a,b}].push_back((int)t);}
  return e;}
 static int OpenEdges(const Parsed&p){int n=0;for(auto&e:Edges(p))n+=e.second.size()==1;return n;}
-// Largest turn (degrees) along the road outline chain on one side.
-static double MaxOutlineTurn(const Parsed&p){
+// Largest turn (degrees) along the boundary between textures ta and tb
+// (default: the road outline, road texture 0 against anything else).
+static double MaxOutlineTurn(const Parsed&p,int ta=0,int tb=-1){
  std::map<Key,std::vector<Key>> adj;std::map<Key,std::array<double,3>> at;
- for(auto&e:Edges(p)){if(e.second.size()!=2)continue;if((p.tex[e.second[0]]==0)==(p.tex[e.second[1]]==0))continue;adj[e.first.first].push_back(e.first.second);adj[e.first.second].push_back(e.first.first);}
+ for(auto&e:Edges(p)){if(e.second.size()!=2)continue;int x=p.tex[e.second[0]],y=p.tex[e.second[1]];
+  if(tb<0){if((x==ta)==(y==ta))continue;}else if(!((x==ta&&y==tb)||(x==tb&&y==ta)))continue;adj[e.first.first].push_back(e.first.second);adj[e.first.second].push_back(e.first.first);}
  for(auto&v:p.pos)at[K(v)]=v;double worst=0;
  for(auto&a:adj){if(a.second.size()!=2)continue;auto&q=at[a.first];auto&p0=at[a.second[0]];auto&p2=at[a.second[1]];
   double ax=q[0]-p0[0],az=q[2]-p0[2],bx=p2[0]-q[0],bz=p2[2]-q[2];double c=(ax*bx+az*bz)/(std::hypot(ax,az)*std::hypot(bx,bz));
@@ -117,6 +123,44 @@ int main(){
   // Deterministic.
   std::vector<u8> again;CHECK(RoadRounding::Apply(in.data(),in.size(),"fra03",again)&&again==out);
  }
+ // Corridor: road, shoulder strips and grass. Every boundary (road/shoulder and
+ // shoulder/grass) is rounded with the same points on both sides, with and
+ // without natural variation; the cover of the ground stays exact.
+ for(int meshes:{1,2})for(int var:{0,60}){
+  std::vector<u8> in=Build("T_1a",meshes,2.0),out;RoadRounding::Stats st;RoadRounding::Options o;o.variation=var;
+  CHECK(RoadRounding::Apply(in.data(),in.size(),"fra03",out,&st,o));
+  Parsed a=Parse(in),b=Parse(out);CHECK(a.ok&&b.ok);
+  CHECK(st.outlineEdges==12&&st.corridorEdges==12&&st.roundedEdges==12&&st.corridorRounded==12);
+  const double sign=Area(a,0)>0?1:-1;double absA=0,absB=0;
+  for(size_t t=0;t<a.tri.size();t++)absA+=std::fabs(Area(a,(int)t));
+  for(size_t t=0;t<b.tri.size();t++){CHECK(Area(b,(int)t)*sign>1e-6);absB+=std::fabs(Area(b,(int)t));CHECK(b.tex[t]>=0&&b.tex[t]<=2);}
+  CHECK(std::fabs(absA-absB)<1e-3*absA*1e-3+0.05); // no overlap, no gap
+  CHECK(OpenEdges(b)==OpenEdges(a));
+  for(auto&v:b.pos)CHECK(std::fabs(v[1]-ground(v[0],v[2]))<2e-3);
+  // Both boundaries visibly rounder.
+  CHECK(MaxOutlineTurn(b,0,2)<MaxOutlineTurn(a,0,2)*0.5);
+  // Wobble adds small kinks of its own on the shoulder/grass edge.
+  CHECK(MaxOutlineTurn(a,1,2)>14&&MaxOutlineTurn(b,1,2)<MaxOutlineTurn(a,1,2)*(var?0.6:0.5));
+  if(var){CHECK(st.wobbleEdges>0&&st.maxWobble>0.01&&st.maxWobble<=0.3*0.6+1e-9);}
+  else CHECK(st.wobbleEdges==0&&st.maxWobble==0);
+  std::vector<u8> again;CHECK(RoadRounding::Apply(in.data(),in.size(),"fra03",again,nullptr,o)&&again==out);
+ }
+ // Variation: deterministic per stage id (case-insensitive), different per
+ // stage, and not the plain curve; the outline wobbles less than the shoulder.
+ {std::vector<u8> in=Build("T_1a",2,2.0),plain,v60,v60b,v60up,other;RoadRounding::Options o;
+  CHECK(RoadRounding::Apply(in.data(),in.size(),"fra03",plain,nullptr,o));o.variation=60;
+  CHECK(RoadRounding::Apply(in.data(),in.size(),"fra03",v60,nullptr,o)&&RoadRounding::Apply(in.data(),in.size(),"fra03",v60b,nullptr,o)&&v60==v60b);
+  CHECK(RoadRounding::Apply(in.data(),in.size(),"FRA03",v60up,nullptr,o)&&v60up==v60);
+  CHECK(RoadRounding::Apply(in.data(),in.size(),"fra04",other,nullptr,o)&&other!=v60&&v60!=plain);
+  o.variation=0;o.corridorRings=0;RoadRounding::Stats so;std::vector<u8> outline;
+  CHECK(RoadRounding::Apply(in.data(),in.size(),"fra03",outline,&so,o)&&so.corridorEdges==0&&so.corridorRounded==0&&so.roundedEdges==12);}
+ // Strips: cutting split face pairs together never leaves thinner triangles
+ // than cutting each face on its own.
+ {std::vector<u8> in=Build("T_1a",1,2.0),merged,single;RoadRounding::Options o;RoadRounding::Stats sm;
+  CHECK(RoadRounding::Apply(in.data(),in.size(),"fra03",merged,&sm,o));o.mergePairs=false;CHECK(RoadRounding::Apply(in.data(),in.size(),"fra03",single,nullptr,o));
+  auto thinnest=[](const Parsed&p){double lo=180;for(size_t t=0;t<p.tri.size();t++)for(int c=0;c<3;c++){auto&q=p.pos[p.tri[t][c]];auto&r=p.pos[p.tri[t][(c+1)%3]];auto&w=p.pos[p.tri[t][(c+2)%3]];
+   double ax=r[0]-q[0],az=r[2]-q[2],bx=w[0]-q[0],bz=w[2]-q[2];lo=std::min(lo,std::acos(std::max(-1.0,std::min(1.0,(ax*bx+az*bz)/(std::hypot(ax,az)*std::hypot(bx,bz)))))*180/M_PI_);}return lo;};
+  CHECK(sm.mergedPairs>0&&thinnest(Parse(merged))>thinnest(Parse(single)));}
  // Refusals leave the output untouched.
  std::vector<u8> in=Build("T_1a"),out={1,2,3};
  CHECK(!RoadRounding::Apply(in.data(),in.size(),"xyz01",out)&&out.size()==3);          // no road pattern

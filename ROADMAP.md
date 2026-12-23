@@ -60,9 +60,15 @@ Keep spectators 2D as specified below.
   visual only) and `--roads curved` (France1 Ballon, paired contact). PR184
   and PR188 to PR189 were Finland1/Greece1 texture work, not road geometry;
   Greece1 had no curved roads before `round`.
-- Next: road surface interior and verge outer edges are still straight
-  between the original cross-section rows (only the road/ground outline is
-  curved), and crests keep their original vertical facets.
+- Shoulder, verge and grass edges next to the road (texture boundaries up
+  to three triangle rings out) and road texture breaks inside the road are
+  rounded too, with per-corner variation and a gentle wobble
+  (`--road-round-variation`, default 60). Split faces are re-cut as
+  polygons or face-pair strips; the cut surface stays within 4.5 cm of the
+  original. Native look unverified.
+- Next: interior road rows between two triangles of the same road texture
+  stay straight, crests keep their original vertical facets, and corners at
+  a mesh's open edge cannot move.
 
 ## Spectators
 

@@ -6,6 +6,15 @@ All notable changes to OpenCMR2 are documented here.
 
 - Cockpit cabin hull: `--cockpit-cabin-hull 1` (`video.cockpit_cabin_hull`, default 0) fills the cockpit model's open roof, pillar, rear door and floor edges, seen when the speed FOV widens or the eye moves back, with the car's own body seen from inside. Dark tinted, windows stay open, every car. Native look unverified. See docs/cockpit-cabin-hull.md.
 - Experimental Finland forest-row replacement: opt-in private five-tree trunk/crown packs for two reviewed strip sources, with exact source/geometry gates, away-from-route fitting and behavioural tests. Hand reconstruction, not automatic segmentation; native appearance, FPS and collision fit are unverified. See docs/FINLAND1-TREE-ROWS.md.
+### Changed
+- `--roads round` now also rounds the shoulder, verge and grass edges next to the road and the
+  breaks between road textures, not just the road/ground edge. Each corner is a little
+  different, with a gentle wobble and a worn inside verge on tight bends. `--road-round-variation 0..100`
+  (`video.road_round_variation`, default 60; 0 = the same smooth curve everywhere). Faces are
+  re-cut as polygons or two-face strips (fewer slivers), and the new surface stays within
+  4.5 cm of the original (the previous version could lift or sink it by up to 3 m or 0.5 m
+  on steep banks). Collision, AI route and physics are untouched. Offline: 188/188 hi/lo stage
+  models pass, about 2.5x the stage triangles, 0.3 s at load. Native look and frame time not checked.
 ### Fixed
 - `--roads round` now covers the UK: the eleven UK stages (uk01-uk11) and the UK challenge
   stage cha08 had no road texture pattern and stayed angular. Offline check: 188/188 hi/lo

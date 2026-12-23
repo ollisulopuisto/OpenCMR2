@@ -1,3 +1,49 @@
+# Round roads: shoulder/verge edges, natural variation, polygon cuts (23 December 2026)
+
+Owner (Finland replay, chase view): "corners still appear kinda sharp ... make
+em appear more natural, not the same smooth shape every time". The kink in
+the shot was the dirt shoulder against the grass, which #440 never touched.
+game/RoadRounding.h now rounds every texture boundary of the road corridor:
+road/ground (outline, kind 0), boundaries between two non-road textures up to
+`Options::corridorRings` (3) triangle rings from the road (shoulder, verge,
+grass edges; kind 1) and between two road textures (kind 2, curve only).
+Chains follow one kind; at a branch the smallest turn under 60 degrees
+continues. Variation (`video.road_round_variation`, `--road-round-variation`,
+default 60, read by CurvedRoad_Begin): per-corner tension 1 +- 0.45v (hash of
+stage id and vertex position), wobble of 0.08 m (outline) / 0.3 m (corridor)
+times v from 2D value noise (14 m wavelength) windowed by sin(pi s), and apex
+wear (shoulder/grass bulge on the inside of bends cut by up to 0.9v, never
+reversed so the corner stays round). Same stage id = same shape (hi/lo too).
+Points may now sit on any flat triangle around the edge's ends; each face with
+split edges is cut as a polygon by a max-min-angle DP over valid diagonals,
+and two same-record faces in one mesh may be cut together as a strip.
+Every cut is checked: simple polygon, all triangles keep the plan
+orientation, no overlap with any triangle around it, and the surface within
+4.5 cm of the original triangles (centroid and edge midpoints). A failing
+face shrinks its edges' offsets by 0.7 per round, then straightens them.
+Same-side folded edge pairs (same winding, same side) are now skipped; #440's
+check missed them. Budgets: < 2000 vertices per mesh (each distinct end pair
+counted), triangles <= min(65000, 2.5x + 4000), trimmed far wobble first,
+then far curves, near wobble, verge curves, the outline last.
+Tests: tests/road_rounding.cpp was red (no Options::variation /
+Stats::corridorEdges). New: shoulder strips on a 90 degree bend, both
+boundaries rounded with and without variation, exact cover (abs area), no
+cracks or flips, on the ground; variation deterministic, case-insensitive,
+different per stage and from plain; corridorRings 0 = outline only; strips
+fatter than single-face cuts. tests/enhancements.cpp pins the CLI option.
+tests/road_rounding_probe gains --variation/--outline-only/--no-merge and a
+surface check (fails past 5 cm) and sliver count. Offline over all 188 local
+hi/lo models at variation 0, 60 and 100: 188/188 OK each. Hi models totals at
+60: outline 93318/93536 rounded, corridor 191305/233816, mean outline turn
+10.4 -> 3.0 degrees, worst surface deviation 0.045 m, slivers (<3 deg)
+17532 -> 50155, triangles x2.48 (max 48824). The #440 code under the same
+probe: worst sink 0.52 m and lift 3.27 m on steep banks, slivers 75530.
+Load cost mean 0.28 s, max 0.55 s (gre01) per stage on the M2. ctest
+232/232 on macOS arm64. Previews (scratch only): Finland hairpin and a
+Kenya bend, outline and verges visibly round on both sides.
+UNVERIFIED: native Metal look, frame time with ~2.5x stage triangles near
+the road, z-fighting with decals. Interior rows of one road texture stay
+straight; mesh-boundary edges cannot move.
 # Round roads: UK pattern (23 December 2026)
 
 `--roads round` skipped the whole UK: the stage ids are `uk01`..`uk11` and
