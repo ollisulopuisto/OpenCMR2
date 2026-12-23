@@ -22,4 +22,10 @@ assert 'WsGlassFrame_UV' in pane
 assert 'sx' not in pane and 'resX' not in pane   # no screen-space coordinates
 # Without a glass mesh nothing is drawn (no screen-layer fallback).
 assert 'return 0;   // no glass mesh to register to' in pane
+# The ridge is built on first cockpit dirt render. Keep the radius search
+# separable so each output texel does not probe a square of input texels.
+paint = (r / 'game/WindshieldPaint.h').read_text()
+ridge = paint.split('WindshieldPaint_Ridge(', 1)[1].split('WindshieldPaint_Draw(', 1)[0]
+assert 'rowDistance2' in ridge and 'for (int i = -R; i <= R; i++)' not in ridge, (
+    'windshield dirt ridge still probes a 15-by-15 neighbourhood per texel')
 print('PASS windshield dirt is a glass-registered, depth-tested pane in the 3D pass')
