@@ -46,15 +46,15 @@ int main() {
     CHECK(!StripVolume::BuildTemplate(empty.data(), 64, 32, te));
     CHECK(!StripVolume::BuildTemplate(nullptr, 64, 32, te) && !StripVolume::BuildTemplate(dense.data(), 4, 32, te));
     for (auto *t : {&td, &ts}) {
-        CHECK(!t->v.empty() && t->i.size() % 12 == 0 && t->v.size() < 65536);
+        CHECK(!t->v.empty() && t->i.size() % 6 == 0 && t->v.size() < 65536);
         for (auto ix : t->i) CHECK(ix < t->v.size());
-        for (auto &v : t->v) CHECK(v.off >= 0 && v.off <= 1 && v.u >= 0 && v.u <= 1 && v.v >= 0 && v.v <= 1 && v.s >= 0 && v.s <= 1 && v.t >= 0 && v.t <= 1);
+        for (auto &v : t->v) CHECK(v.off >= 0 && v.off <= (v.kind == StripVolume::kWrap ? 3 : 1) && v.u >= 0 && v.u <= 1 && v.v >= 0 && v.v <= 1 && v.s >= 0 && v.s <= 1 && v.t >= 0 && v.t <= 1);
     }
     // Sparse cards never get caps: every vertex is a card or a blade, nothing horizontal.
     for (auto &v : ts.v) CHECK(v.normal != StripVolume::kUp);
-    // Dense: textured layers only (back + two between), no single-texel caps.
-    for (auto &v : td.v) CHECK(v.normal == StripVolume::kCard && v.s == v.u && v.t == v.v);
-    CHECK(td.v.size() == 12);
+    // Dense: textured layers (back + two between) and the two wraps for free ends, no single-texel caps.
+    for (auto &v : td.v) CHECK((v.kind == StripVolume::kWrap || v.normal == StripVolume::kCard) && v.s == v.u && v.t == v.v);
+    CHECK(td.v.size() == 28 && td.back.count == 6 && td.layers.count == 12 && td.wrap[0].count == 18 && td.wrap[1].count == 18);
 
     // Vertical 8x4 card in the z=0 plane; the route runs along z=-10, so away is +z.
     const float route[] = {-50, -10, 0, -10, 50, -10};
@@ -153,6 +153,38 @@ int main() {
         CHECK((after[i].diffuse & 0xff) <= 0xc0);
     }
     CHECK(changed);
+    // Placed bodies (StripSite.h). A joined end keeps the layers at the post; a free end draws them in
+    // and closes them with foliage that starts at the card and ends at the back layer.
+    {
+        auto count = [&](const StripVolume::Template &t, const StripVolume::Quad &k, bool far, bool both) { std::vector<unsigned short> ix; StripVolume::Emit(t, k, 100, far, both, ix); for (auto i : ix) if (i < 100 || i >= 100 + t.v.size()) return size_t(0); return ix.size(); };
+        CHECK(count(td, q, false, false) == 18 && count(td, q, false, true) == 36 && count(td, q, true, false) == 6);   // unknown place: no closing, as before
+        StripVolume::Quad p = q; p.body.placed = true; p.body.open[1] = true;
+        CHECK(count(td, p, false, false) == 18 + 18 && count(td, p, true, false) == 6 + 18);   // far away only the layers between go
+        CHECK(count(ts, p, false, false) == count(ts, q, false, false));                       // separate trees: their blades already close them
+        std::vector<GfxVertex> box(td.v.size()), round(td.v.size());
+        StripVolume::Expand(td, q, c, box.data()); StripVolume::Expand(td, p, c, round.data());
+        // Layers: free end drawn in, the further back the more; joined end untouched; texture not squeezed.
+        for (int l = 0; l < 3; l++) {
+            CHECK(std::fabs(round[l * 4].x - box[l * 4].x) < 1e-4f && round[l * 4 + 1].x < box[l * 4 + 1].x);
+            CHECK(std::fabs(round[l * 4 + 1].u0 - round[l * 4 + 1].x / 8) < 1e-4f);
+        }
+        CHECK(round[1].x < round[9].x && round[9].x < round[5].x);   // back, two thirds, one third
+        // Wrap: from the card's own edge, foliage carried on from its last column, to the back layer's edge.
+        const StripVolume::Range &w = td.wrap[1];
+        const GfxVertex &from = round[td.i[w.first]], &to = round[td.i[w.first + w.count - 5]];
+        CHECK(std::fabs(from.x - 8) < 1e-4f && std::fabs(from.z) < 1e-4f && from.u0 == 1);
+        CHECK(std::fabs(to.x - round[1].x) < 1e-4f && std::fabs(to.z - round[1].z) < 1e-4f && to.u0 < 1 && to.u0 > 0.7f);
+        for (auto &o : round) CHECK(o.x <= 8 + 1e-4f && o.z >= -1e-4f && o.y >= -1e-4f && o.y <= 4 + 1e-4f);
+        // A narrow card never loses more than its share to the rounding.
+        MeshVertexF thin[4] = {corner(0, 20, 0, 0, 0), corner(1, 20, 0, 1, 0), corner(0, 0, 0, 0, 1), corner(1, 0, 0, 1, 1)};
+        StripVolume::Quad n; CHECK(StripVolume::FitQuad(thin, ids, route, 3, n)); n.body.open[0] = n.body.open[1] = true;
+        CHECK(StripVolume::DrawIn(n, 0, 2) <= StripVolume::kRoundWidth + 1e-4f && StripVolume::DrawIn(n, 0, 2) > 0.1f);
+        // Feet go down with the ground; the top follows only past a quarter of the height.
+        for (int e = 0; e < 2; e++) { const float d[4] = {0.5f, 1.f, 3.f, 3.f}; for (int r = 0; r < 4; r++) p.body.drop[e][r] = d[r]; }
+        p.body.open[1] = false; StripVolume::Expand(td, p, c, round.data());
+        CHECK(std::fabs(round[3].y + 3) < 1e-4f && std::fabs(round[0].y - (4 - 2)) < 1e-4f);      // back layer
+        CHECK(std::fabs(round[7].y + 0.5f) < 1e-4f && std::fabs(round[4].y - 4) < 1e-4f);         // first layer: stretched by an eighth only
+    }
     // Source vertices are never written.
     CHECK(c[0].x == 0 && c[3].y == 0 && c[1].diffuseColour == 0xff808080u);
     printf("strip volume: dense %zu verts, sparse %d trees %zu verts\n", td.v.size(), ts.trees, ts.v.size());

@@ -19,7 +19,7 @@
 #include <string>
 extern void Track_ResearchExactEdges(bool);
 namespace {
-void *render=nullptr,*contact=nullptr;
+void *render=nullptr,*contact=nullptr;unsigned renderSize=0;
 bool selected=false;
 void Clear(){
  selected=false;Track_ResearchExactEdges(false);RoadCrest_Clear();
@@ -69,7 +69,7 @@ void CurvedRoad_Begin(GenericFile *a,const char*stage){
   auto*rp=CFileBuffer::AllocateLockedBuffer(out.size());
   if(!rp){RoadCrest_Clear();Sys_Log("roads: round: allocation failed; original render kept");return;}
   if(CGame::RegisterCallback((void*)Clear,nullptr)<0){CFileBuffer::FreeGenericFileBuffer(rp);RoadCrest_Clear();Sys_Log("roads: round: no lifecycle callback slot; original render kept");return;}
-  memcpy(rp,out.data(),out.size());render=rp;contact=nullptr;selected=true;
+  memcpy(rp,out.data(),out.size());render=rp;renderSize=(unsigned)out.size();contact=nullptr;selected=true;
   if(rounded)Sys_Log("roads: round: %s VISUAL-ONLY rounded %d/%d road outline edges and %d/%d shoulder/verge edges (variation %d, %d wobbling, %d strip pairs; %d outside corners cut inward, max %.2fm, %d verge ledges on the road surface; visible road inside the original; +%d vertices, %d->%d triangles, max %.2fm); ORIGINAL contact/FIN/route/physics; native appearance unverified",
    stage,st.roundedEdges,st.outlineEdges,st.corridorRounded,st.corridorEdges,opt.variation,st.wobbleEdges,st.mergedPairs,st.cutCorners,st.maxCut,st.ledges,st.addedVertices,st.trianglesBefore,st.trianglesAfter,st.maxOffset);
   return;
@@ -94,11 +94,12 @@ void CurvedRoad_Begin(GenericFile *a,const char*stage){
  auto*rp=CFileBuffer::AllocateLockedBuffer(r.size());auto*hp=paired?CFileBuffer::AllocateLockedBuffer(h.size()):nullptr;
  if(!rp||(paired&&!hp)){CFileBuffer::FreeGenericFileBuffer(rp);CFileBuffer::FreeGenericFileBuffer(hp);Sys_Log("roads: pair allocation failed; BOTH originals retained");return;}
  if(CGame::RegisterCallback((void*)Clear,nullptr)<0){CFileBuffer::FreeGenericFileBuffer(rp);CFileBuffer::FreeGenericFileBuffer(hp);Sys_Log("roads: no lifecycle callback slot; BOTH originals retained");return;}
- memcpy(rp,r.data(),r.size());if(hp)memcpy(hp,h.data(),h.size());render=rp;contact=hp;selected=true;
+ memcpy(rp,r.data(),r.size());if(hp)memcpy(hp,h.data(),h.size());render=rp;renderSize=(unsigned)r.size();contact=hp;selected=true;
  // Registered before mesh/sector callbacks, released after them by LIFO unwind.
  Track_ResearchExactEdges(paired);
  if(paired)Sys_Log("roads: experimental %s paired render/contact; FIN unchanged; native handling unverified",row->stage);
  else Sys_Log("roads: %s VISUAL-ONLY render active; ORIGINAL contact/FIN/route/physics preserved; native appearance unverified",row->stage);
 }
+unsigned CurvedRoad_RenderSize(){return selected&&render?renderSize:0;}
 void *CurvedRoad_Render(){return selected?render:nullptr;}
 void *CurvedRoad_Contact(){return selected?contact:nullptr;}

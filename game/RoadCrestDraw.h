@@ -39,4 +39,5 @@ void RoadCrest_ApplyMesh(const Mesh *mesh, void *vertices);
 // World units per vertex of a moved scenery mesh, null when it did not move. 3D
 // bodies built on a strip's cards use the cards' own offsets, so both stay together.
 const float *RoadCrest_MeshOffsets(const Mesh *mesh);
+float RoadCrest_SceneryOffset(float x, float y, float z);  // the same offset for one vertex, also before its mesh is loaded
 #endif

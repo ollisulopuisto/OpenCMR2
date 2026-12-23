@@ -17,6 +17,7 @@
 #include "FixedStrip.h"
 #include "StripHedge.h"
 #include "StripVolume.h"
+#include "StripSite.h"
 #include "TreeRowFit.h"
 #include <array>
 #include "France1Textures.h"
@@ -112,13 +113,17 @@ struct FixedPart {bool ready=false;int hedgeOption=0;const RallyRouteNode*route=
 struct BrushPart {bool ready=false;float world[16]={};std::vector<BrushRelief::Vertex> vertices;std::vector<unsigned short> indices;ReliefCopy scratch;MeshVertexF corners[4]={};};
 std::map<const MeshPart*,FixedPart> fixedParts;
 std::map<const MeshPart*,BrushPart> brushParts;
-// Generic strip volume (StripVolume.h): one template per verified texture, per part
-// only the fitted quads. Vertices go through one shared scratch, never per part.
+// Generic strip volume (StripVolume.h): one template per verified texture; per part the fitted
+// quads and one static vertex buffer. Colours are compared with the live card on every draw:
+// a relit card is drawn from the shared scratch until its colours settle, then written once.
 struct StripTemplate {const unsigned char*alpha=nullptr;bool ok=false;StripVolume::Template tpl;};
-struct GenericPart {bool ready=false;const RallyRouteNode*route=nullptr;int routeCount=0;std::vector<StripVolume::Quad> quads;float center[3]={},radius=0;};
+struct GenericPart {bool ready=false;const RallyRouteNode*route=nullptr;int routeCount=0;std::vector<StripVolume::Quad> quads;std::vector<std::array<DWORD,8>> colours;unsigned settled=0;GfxVertexBuffer*vb=nullptr;float center[3]={},radius=0;};
 std::map<const MeshPart*,GenericPart> genericParts;
 std::map<const Texture*,StripTemplate> stripTemplates;
 std::vector<GfxVertex> stripScratch;std::vector<WORD> stripIndices;
+// Free ends, shared posts and the ground behind the strips of this stage (StripSite.h).
+StripSite::Site stripSite;const RallyRouteNode*stripSiteRoute=nullptr;int stripSiteCount=0;std::vector<float> stripRoute;
+unsigned stripsPlaced=0,stripsOpen=0;
 unsigned genericQuadsDrawn=0;bool genericLogged=false;
 bool loaded=false,identityContract=false;
 bool treeLogged=false,spectatorLogged=false;
@@ -304,6 +309,7 @@ void SceneryPack_RegisterSource(Texture *texture,const void *bytes,unsigned size
 void SceneryPack_RegisterArchive(GenericFile *file,const char *path){if(file&&path)archives[file]=Leaf(path);}
 struct ReactCar{float x=0,z=0,speed=0;bool valid=false;uint64_t at=0;};static ReactCar reactCars[8];
 static void DestroyPartBuffers(){
+    for(auto &g:genericParts)if(g.second.vb){Gfx_DestroyVertexBuffer(g.second.vb);g.second.vb=nullptr;}
     for(auto &a:assets){
         for(auto &p:a.parts)if(p.vb){Gfx_DestroyVertexBuffer(p.vb);p.vb=nullptr;}
         for(auto &f:a.fittedByCard)if(f.second)for(auto &p:f.second->parts)if(p.vb){Gfx_DestroyVertexBuffer(p.vb);p.vb=nullptr;}
@@ -312,13 +318,14 @@ static void DestroyPartBuffers(){
 static void LogGenericSummary(){
  if(genericParts.empty())return;size_t parts=0,quads=0;for(auto&g:genericParts)if(g.second.ready){parts++;quads+=g.second.quads.size();}
  Sys_Log("scenery: generic strip volume stage summary: %zu of %zu strip parts drawn with volume, %zu quads extruded, %u quad draws; %zu textures",parts,genericParts.size(),quads,genericQuadsDrawn,stripTemplates.size());
- genericQuadsDrawn=0;
+ Sys_Log("scenery: strip bodies placed in the stage: %u of their cards known, %u free ends closed (%zu strips, %zu ground triangles kept)",stripsPlaced,stripsOpen,stripSite.Strips().size(),stripSite.Land().Size());
+ genericQuadsDrawn=stripsPlaced=stripsOpen=0;
 }
 static void LogStackedSummary(){
     if(stackedMeshes.empty())return;unsigned n=0;for(auto &m:stackedMeshes)n+=m.second;
     Sys_Log("scenery: stacked tree billboards this stage: %u of %zu two-card meshes stand as one tree",n,stackedMeshes.size());
 }
-void SceneryPack_Clear(){LogGenericSummary();LogStackedSummary();DestroyPartBuffers();genericParts.clear();stripTemplates.clear();std::vector<GfxVertex>().swap(stripScratch);std::vector<GfxVertex>().swap(windScratch);std::vector<WORD>().swap(stripIndices);genericLogged=false;rowParts.clear();rowVertexCount=0;rowLogged=false;pendingTrees.Clear();fixedParts.clear();brushParts.clear();crowdMeshes.clear();assets.clear();windIdentities.clear();windLogged.clear();treeOriginalLogged.clear();archives.clear();sourceIdentities.clear();identities.clear();unmatched.clear();for(auto t:ownedTextures)Gfx_DestroyTexture(t);ownedTextures.clear();textures.clear();loaded=false;identityContract=false;treeLogged=false;spectatorLogged=false;root.clear();animationTime=0;for(auto &c:reactCars)c=ReactCar();diagnosticObject=nullptr;diagnosticArticulated=false;diagnosticFrame=diagnosticChanges=loggedSecond=treeReplacementDraws=treeWindDraws=0;diagnosticTime=0;treeLodNear.clear();treeLodCardDraws=0;treeLodLogged=false;treeViewCulled=0;stackedMeshes.clear();}
+void SceneryPack_Clear(){LogGenericSummary();LogStackedSummary();DestroyPartBuffers();genericParts.clear();stripTemplates.clear();stripSite.Clear();stripRoute.clear();std::vector<GfxVertex>().swap(stripScratch);std::vector<GfxVertex>().swap(windScratch);std::vector<WORD>().swap(stripIndices);genericLogged=false;rowParts.clear();rowVertexCount=0;rowLogged=false;pendingTrees.Clear();fixedParts.clear();brushParts.clear();crowdMeshes.clear();assets.clear();windIdentities.clear();windLogged.clear();treeOriginalLogged.clear();archives.clear();sourceIdentities.clear();identities.clear();unmatched.clear();for(auto t:ownedTextures)Gfx_DestroyTexture(t);ownedTextures.clear();textures.clear();loaded=false;identityContract=false;treeLogged=false;spectatorLogged=false;root.clear();animationTime=0;for(auto &c:reactCars)c=ReactCar();diagnosticObject=nullptr;diagnosticArticulated=false;diagnosticFrame=diagnosticChanges=loggedSecond=treeReplacementDraws=treeWindDraws=0;diagnosticTime=0;treeLodNear.clear();treeLodCardDraws=0;treeLodLogged=false;treeViewCulled=0;stackedMeshes.clear();}
 // Reflection faces (SceneryPack.h): 0 outside them, else the cube render's number, which a part's
 // copy carries once it holds that render's vertices.
 static unsigned reflectionEpoch=0,reflectionRenders=0;static bool reflectionCheck=false;
@@ -999,11 +1006,33 @@ static bool DrawTreeRow(Mesh *mesh,MeshPart *part,Texture *source){
 
 
 // Generic strip volume: StageGates::kGenericStrips stages, verified strip cutouts
-// (StripCutoutSources.inc) only. Draws the body BEHIND the card and leaves the
-// original card to the game, so the road-facing edge and every source vertex,
+// (StripCutoutSources.inc) only. Draws the body BEHIND the card, which the game
+// has just drawn itself, so the road-facing edge and every source vertex,
 // collision record and render state stay as they were.
-static void DrawGenericStrip(Mesh *mesh,MeshPart *part,Texture *source){
- if(!Sys_GetOption("video.generic_strips",0))return;
+// The stage's route as x, z pairs in world units; empty without one.
+static const std::vector<float> &RouteXZ(){
+ auto&xz=stripRoute;if(!g_routeNodes||g_routeNodeCount<1||g_routeNodeCount>100000){xz.clear();return xz;}
+ if(xz.empty()||stripSiteRoute!=g_routeNodes||stripSiteCount!=g_routeNodeCount){
+  stripSiteRoute=g_routeNodes;stripSiteCount=g_routeNodeCount;xz.clear();xz.reserve(size_t(g_routeNodeCount)*2);
+  for(int i=0;i<g_routeNodeCount;i++){xz.push_back(g_routeNodes[i].position.x/65536.f);xz.push_back(g_routeNodes[i].position.z/65536.f);}
+  if(xz.size()>=4&&stripSite.Ready())stripSite.Join(xz.data(),(int)xz.size()/2);
+ }
+ return xz;
+}
+void SceneryPack_SetStripStage(const void*scene,size_t sceneSize,const void*scenery,size_t scenerySize){
+ stripSite.Clear();stripRoute.clear();
+ if(!Sys_GetOption("video.generic_strips",0)&&!Sys_GetOption("video.strip_hedge",0)&&!Sys_GetOption("video.brush_volume",0))return;
+ stripSite.Load((const uint8_t*)scene,sceneSize,(const uint8_t*)scenery,scenerySize,[](float x,float y,float z){return RoadCrest_SceneryOffset(x,y,z);});
+}
+// Shape of the body behind one card (UV-corner order) in this stage; not placed when the card is unknown.
+static StripVolume::Body PlaceStrip(const MeshVertexF c[4],float depth,bool match){
+ StripVolume::Body body;const auto&route=RouteXZ();if(!stripSite.Joined()||route.size()<4)return body;
+ if(stripSite.Shape(c,depth,match,route.data(),(int)route.size()/2,body)){stripsPlaced++;stripsOpen+=body.open[0]+body.open[1];}
+ return body;
+}
+
+static void DrawGenericStrip(Mesh *mesh,MeshPart *part,Texture *source,bool bothFaces){
+ if(reflectionEpoch)return;   // car reflections (small, 80 m) show the card alone
  GfxMatrix world;Gfx_GetTransform(GFX_TRANSFORM_WORLD,&world);const float*W=&world._11;
  for(int i=0;i<16;i++)if(!std::isfinite(W[i])||std::abs(W[i]-(i%5==0?1.f:0.f))>1e-3f)return;   // temp.sht strips are world-space
  if(!g_routeNodes||g_routeNodeCount<2||g_routeNodeCount>100000)return;
@@ -1012,13 +1041,12 @@ static void DrawGenericStrip(Mesh *mesh,MeshPart *part,Texture *source){
  if(st.alpha!=alpha){st.alpha=alpha;st.ok=StripVolume::BuildTemplate(alpha,aw,ah,st.tpl);}
  if(!st.ok||st.tpl.v.empty()||st.tpl.v.size()>4096)return;
  auto found=genericParts.find(part);
- if(found!=genericParts.end()&&(found->second.route!=g_routeNodes||found->second.routeCount!=g_routeNodeCount)){genericParts.erase(found);found=genericParts.end();}
+ if(found!=genericParts.end()&&(found->second.route!=g_routeNodes||found->second.routeCount!=g_routeNodeCount)){if(found->second.vb)Gfx_DestroyVertexBuffer(found->second.vb);genericParts.erase(found);found=genericParts.end();}
  const auto*v=(const MeshVertexF*)mesh->pVertexData;
  if(found==genericParts.end()){
   GenericPart data;data.route=g_routeNodes;data.routeCount=g_routeNodeCount;
   if(part->indexCount>=6&&part->indexCount<=12000&&part->indexCount%6==0&&part->minIndex>=0&&mesh->field_0x10>=4&&mesh->field_0x10<=65536){
-   static std::vector<float> route;route.clear();route.reserve(size_t(g_routeNodeCount)*2);
-   for(int i=0;i<g_routeNodeCount;i++){route.push_back(g_routeNodes[i].position.x/65536.f);route.push_back(g_routeNodes[i].position.z/65536.f);}
+   const auto&route=RouteXZ();
    float lo[3]={1e30f,1e30f,1e30f},hi[3]={-1e30f,-1e30f,-1e30f};
    for(int at=0;at<part->indexCount;at+=6){
     unsigned short ids[4];MeshVertexF c[4];unsigned mask=0;bool ok=true;
@@ -1030,12 +1058,13 @@ static void DrawGenericStrip(Mesh *mesh,MeshPart *part,Texture *source){
     }
     StripVolume::Quad q;
     if(!ok||mask!=15||!StripVolume::FitQuad(c,ids,route.data(),g_routeNodeCount,q))continue;   // that card keeps its flat original
+    const auto body=PlaceStrip(c,q.depth,true);if(body.placed)q.body=body;
     data.quads.push_back(q);
     for(int k=0;k<4;k++){const float*p=&c[k].x;for(int a=0;a<3;a++){lo[a]=std::min(lo[a],p[a]);hi[a]=std::max(hi[a],p[a]);}}
    }
    if(!data.quads.empty()){
     float r2=0;for(int a=0;a<3;a++){data.center[a]=(lo[a]+hi[a])*.5f;r2+=(hi[a]-lo[a])*(hi[a]-lo[a])*.25f;}
-    data.radius=std::sqrt(r2)+StripVolume::kDepthMax;data.ready=true;
+    data.radius=std::sqrt(r2)+StripVolume::kDepthMax*2;data.ready=true;
    }
   }
   found=genericParts.emplace(part,std::move(data)).first;
@@ -1047,31 +1076,54 @@ static void DrawGenericStrip(Mesh *mesh,MeshPart *part,Texture *source){
  // Camera from the (rigid) view matrix; far cards stay flat like far trees (video.tree_3d_radius).
  float eye[3]={-(view._41*view._11+view._42*view._12+view._43*view._13),-(view._41*view._21+view._42*view._22+view._43*view._23),-(view._41*view._31+view._42*view._32+view._43*view._33)};
  const float radius=(float)treeLodRadius,r2=radius*radius;
- const auto&tpl=st.tpl;const size_t nv=tpl.v.size(),ni=tpl.i.size();
- auto flush=[&](){if(!stripIndices.empty())Gfx_DrawIndexedPrimitive(GFX_TRIANGLELIST,stripScratch.data(),(DWORD)stripScratch.size(),stripIndices.data(),(DWORD)stripIndices.size());stripScratch.clear();stripIndices.clear();};
- stripScratch.clear();stripIndices.clear();
- for(auto&q:gp.quads){
-  if(radius>0){const MeshVertexF&a=v[q.ids[0]],&d=v[q.ids[3]];float dx=(a.x+d.x)*.5f-eye[0],dy=(a.y+d.y)*.5f-eye[1],dz=(a.z+d.z)*.5f-eye[2];if(dx*dx+dy*dy+dz*dz>r2)continue;}
-  if(stripScratch.size()+nv>65535)flush();
-  size_t base=stripScratch.size();stripScratch.resize(base+nv);
-  if(const float*crest=RoadCrest_MeshOffsets(mesh)){   // rounded crests: the body moves with its card
-   MeshVertexF moved[4];StripVolume::Quad at=q;for(int k=0;k<4;k++){moved[k]=v[q.ids[k]];moved[k].y+=crest[q.ids[k]];at.ids[k]=(unsigned short)k;}
-   StripVolume::Expand(tpl,at,moved,stripScratch.data()+base);
-  }else StripVolume::Expand(tpl,q,v,stripScratch.data()+base);
-  for(size_t i=0;i<ni;i++)stripIndices.push_back(WORD(base+tpl.i[i]));
-  ++genericQuadsDrawn;
+ const auto&tpl=st.tpl;const size_t nv=tpl.v.size();const float*crest=RoadCrest_MeshOffsets(mesh);
+ auto expand=[&](GfxVertex*out){
+  for(auto&q:gp.quads){
+   if(crest){   // rounded crests: the body moves with its card
+    MeshVertexF moved[4];StripVolume::Quad at=q;for(int k=0;k<4;k++){moved[k]=v[q.ids[k]];moved[k].y+=crest[q.ids[k]];at.ids[k]=(unsigned short)k;}
+    StripVolume::Expand(tpl,at,moved,out);
+   }else StripVolume::Expand(tpl,q,v,out);
+   out+=nv;
+  }
+ };
+ // Relit since the buffer was written? Then this draw uses the scratch; settled colours are written again.
+ if(gp.colours.size()!=gp.quads.size()){gp.colours.assign(gp.quads.size(),{});gp.settled=0;}
+ bool relit=false;
+ for(size_t i=0;i<gp.quads.size();i++)for(int k=0;k<4;k++){const auto&c=v[gp.quads[i].ids[k]];auto*w=&gp.colours[i][k*2];if(w[0]!=c.diffuseColour||w[1]!=c.specularColour){w[0]=c.diffuseColour;w[1]=c.specularColour;relit=true;}}
+ const size_t total=gp.quads.size()*nv;if(total>65535)return;
+ if(relit)gp.settled=gp.vb?1:0;
+ if(!gp.vb||(gp.settled&&++gp.settled>8)){
+  if(!gp.vb)gp.vb=Gfx_CreateVertexBuffer((DWORD)total);
+  GfxVertex*out=gp.vb?Gfx_LockVertexBuffer(gp.vb):nullptr;if(!out)return;
+  expand(out);Gfx_UnlockVertexBuffer(gp.vb);gp.settled=0;
  }
- flush();
+ stripIndices.clear();size_t base=0;
+ for(auto&q:gp.quads){
+  const MeshVertexF&a=v[q.ids[0]],&d=v[q.ids[3]];const float dx=(a.x+d.x)*.5f-eye[0],dy=(a.y+d.y)*.5f-eye[1],dz=(a.z+d.z)*.5f-eye[2],away2=dx*dx+dy*dy+dz*dz;
+  if(!(radius>0)||away2<=r2){const float thin=std::max(StripVolume::kLayerView*q.depth,q.width);StripVolume::Emit(tpl,q,base,away2>thin*thin,bothFaces,stripIndices);++genericQuadsDrawn;}
+  base+=nv;
+ }
+ if(stripIndices.empty())return;
+ if(gp.settled){stripScratch.resize(total);expand(stripScratch.data());Gfx_DrawIndexedPrimitive(GFX_TRIANGLELIST,stripScratch.data(),(DWORD)total,stripIndices.data(),(DWORD)stripIndices.size());}
+ else Gfx_DrawIndexedPrimitiveVB(GFX_TRIANGLELIST,gp.vb,0,(DWORD)total,stripIndices.data(),(DWORD)stripIndices.size());
+}
+
+// After the card: strips are alpha tested with depth writes and no blending, so the picture is the
+// same as with the body first, and what the card hides of the body is never shaded.
+void SceneryPack_DrawBehindPart(Mesh *mesh,MeshPart *part){
+ if(!mesh||!part||!Sys_GetOption("video.generic_strips",0)||!Sys_GetOption("video.scenery_overrides",1)||!Sys_GetOption("video.tree_overrides",1)||
+    !Sys_GetOption("video.texture_uprez",0)||!(mesh->flags&0x800)||mesh->flags&2||part->texture<0||unsigned(part->texture)>=CGraphics::m_textureCount)return;
+ Texture*source=CGraphics::GetTextureBuffer()[part->texture];if(!source||!source->pSurface||!mesh->pVertexData||!part->pData)return;
+ if(France1Textures_StageAllows(StageGates::kGenericStrips)&&France1Textures_IsStripCutout(source))DrawGenericStrip(mesh,part,source,CGraphics::m_cullMode!=GFX_CULL_NONE);
 }
 
 bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
  if(!mesh||!part||!Sys_GetOption("video.scenery_overrides",1)||!Sys_GetOption("video.tree_overrides",1)||
     !Sys_GetOption("video.texture_uprez",0)||!(mesh->flags&0x800)||mesh->flags&2||part->texture<0||unsigned(part->texture)>=CGraphics::m_textureCount)return false;
  Texture*source=CGraphics::GetTextureBuffer()[part->texture];if(!source||!source->pSurface||!mesh->pVertexData||!part->pData)return false;
- // Generic-strip stages run nothing else here: add the volume, keep the original card.
+ // Generic-strip stages run nothing here: the game draws the card, SceneryPack_DrawBehindPart its body.
  // gre01 also has its brush-wall path; there the generic body takes what that path leaves.
- const bool genericStage=France1Textures_StageAllows(StageGates::kGenericStrips);
- if(genericStage&&!France1Textures_StageAllows(StageGates::kBrushWalls)){if(France1Textures_IsStripCutout(source))DrawGenericStrip(mesh,part,source);return false;}
+ if(France1Textures_StageAllows(StageGates::kGenericStrips)&&!France1Textures_StageAllows(StageGates::kBrushWalls))return false;
  auto name=Stem(source->name);if(name.compare(0,5,"tresh")&&name.compare(0,6,"tre_w2")&&name.compare(0,6,"tre_wl")&&name.compare(0,7,"bsh_st1")&&name.compare(0,7,"bsh_sh1")&&name.compare(0,6,"tre_s1"))return false;
  // DDS identities are added by the private texture helper, independently of the
  // individual billboard pack. A same-named modified source never enters here.
@@ -1144,6 +1196,7 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
         if(routeOk){
          data.ready=BrushRelief::Build(c,away,alpha,aw,ah,reliefDial,true,data.vertices,BrushRelief::kVolumeSlices);
          BrushRelief::Indices(true,data.indices,BrushRelief::kVolumeSlices);
+         if(data.ready)StripSite::FitWall(c,away,PlaceStrip(c,BrushRelief::kVolumeStep*BrushRelief::kVolumeSlices,false),BrushRelief::kVolumeSlices,data.vertices,data.indices);
          for(int k=0;k<4;k++)data.corners[k]=c[k];memcpy(data.world,W,sizeof(float)*16);
          if(++extruded==1)Sys_Log("scenery: gre01 brush volume active (road-facing edge fixed, extruded away from route; visual only)");
         }else if(!volumeOn&&Sys_GetOption("video.brush_relief_legacy",0)!=0){   // legacy relief + back card along the UNVERIFIED quad-winding normal (may point toward the road); opt-in only
@@ -1238,8 +1291,9 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
      for(int k=0;k<3;k++)n[k]/=nl;
      float qa[3]={c[0].x,c[0].y,c[0].z},qb[3]={c[1].x,c[1].y,c[1].z},awayW[3]={0,0,0};
      // Every-card side test: far and side-on strips too (Finland1 leftovers), never nearer any road.
-     if(BrushRelief::AwayFromRoadClear(qa,qb,n,stripRouteXZ.data(),g_routeNodeCount,awayW)&&
-        StripHedge::Build(c,sids,awayW,alpha,aw,ah,data.vertices))appended++;
+     if(!BrushRelief::AwayFromRoadClear(qa,qb,n,stripRouteXZ.data(),g_routeNodeCount,awayW))continue;
+     const auto body=PlaceStrip(c,StripHedge::Depth(c),true);
+     if(StripHedge::Build(c,sids,awayW,alpha,aw,ah,data.vertices,&body))appended++;
     }
     static unsigned stripLogs=0;
     if(appended&&stripLogs++<4)Sys_Log("scenery: tresh strip hedge active %s (%u quads extruded away from route; visual only)",name.c_str(),appended);
@@ -1250,7 +1304,7 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
   found=fixedParts.emplace(part,std::move(data)).first;
  }
  auto&data=found->second;
- if(!data.ready){if(genericStage&&France1Textures_IsStripCutout(source))DrawGenericStrip(mesh,part,source);return false;}
+ if(!data.ready)return false;
  FillOnceAndDraw(data.scratch,[&](std::vector<GfxVertex> &scratch){
  scratch.resize(data.vertices.size());float wind=Sys_GetOption("video.tree_wind",0)?std::sin(float(animationTime%(65536ull*25*3600))/(65536.f*25.f)*1.2f)*.05f:0;
  for(size_t i=0;i<data.vertices.size();i++){auto&q=data.vertices[i];auto v=q.source;

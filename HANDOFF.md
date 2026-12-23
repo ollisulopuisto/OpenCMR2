@@ -1,3 +1,36 @@
+# Closed ends and grounded feet for 3D hedges and forest strips (23 December 2026)
+
+Where a row of strips stopped, `--generic-strips` showed its layers as open slices and `--strip-hedge` showed
+black slabs (between every two cards, too); body layers kept the card's heights and hung in the air where the
+ground falls away. New game/StripSite.h, read-only over the stage's own temp.sht and the temp.c3d that will be
+drawn (Race_LoadStageModel -> SceneryPack_SetStripStage; rounded roads and crests included):
+- Posts: ends within 0.35 units in plan, with overlapping heights, whose cards go on in another direction and
+  whose bodies are not on opposite sides, are one row. Both bodies end on one mitred line, nothing is closed.
+- Free ends: layers draw in (quarter round) and the card's foliage, mirrored at the post, runs round to the back
+  layer. Rows whose road side flips at a post end there. Separate-tree cards are closed by their blades.
+- Feet: the ground is walked outwards from the card (bridges and lower levels are not mistaken for it), sampled
+  along the card too. Drop at most 5 units and the card's height; stretch over 25% lowers the top instead; at a
+  cliff the body gets thinner (0.7, 0.45, 0.25 of its depth). Offsets never pass 4 units nor near the road.
+- Hedge body (fin01) and brush walls (gre01) use the same places. The walls' back layers also hung at 5-22% of
+  their height by construction; fixed when placed. Without the stage files every body is as before.
+Offline, C++ code on all 94 hi stages, original roads: 134,626 bodies; 23,919 open ends on solid cards -> 0
+(17,219 on separate-tree cards unchanged by design); feet over 0.1 above the ground 22,583 -> 110, over 0.3
+11,614 -> 21. Worst left: jap12 (25.6, cards round a platform over a far lower floor), then gre07 (5.5); 8,509
+bodies have no drawn ground behind them and keep the card's height. fin01/gre01/swe01/ken03: at most 2 each over
+0.1. Reading the stage and pairing posts: at most 44 ms per stage.
+Cost: static vertex buffer per part (relit cards go through the scratch until colours settle), one winding where
+faces are not culled, middle layers left out past 45 body depths, no body in car reflections, and the body drawn
+AFTER its card (SceneryPack_DrawBehindPart): strips draw alpha tested, depth written, unblended, so the picture is
+the same and hidden body pixels are not shaded.
+FPS and memory of the final build: NOT MEASURED (other builds and games ran on the Mac). To do on a quiet machine:
+base against this build, `--generic-strips 1`, Sweden 3:0 and Kenya 5:2. By size: under 3 MB of vertices on swe01
+(CPU and GPU copy together) plus about 1-2 MB of kept ground.
+Tests: strip_site (new), strip_volume, strip_hedge, scenery_generic_strip_integration, gre01.
+VERIFIED natively (Metal, attract captures): Sweden 3:0 with crests off and on (254/254 parts, 827 of 827 cards
+placed, 38 free ends closed) and Kenya 5:2: no holes, gaps or missing cards against main at the same moments.
+UNVERIFIED natively: a closed free end seen up close (none comes near the demo cameras), fin01's hedge body and gre01's
+walls (no usable demo). Those were looked at on before/after software sheets made from the real C++ output only.
+
 # Rounded road crests and dips, drawing only (23 December 2026)
 
 `--road-crest-rounding 1` (`video.road_crest_rounding`, default 0, in no preset). Works with

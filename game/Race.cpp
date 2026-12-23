@@ -365,8 +365,15 @@ void Race_LoadStageModel(void)
     void *pBuffer;
     GenericFile *pFile;
 
-    pBuffer = CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(), g_strTempC3D, NULL, NULL, 0);
-    if (CurvedRoad_Render()) pBuffer=CurvedRoad_Render();
+    DWORD sceneSize = 0;
+    pBuffer = CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(), g_strTempC3D, NULL, &sceneSize, 0);
+    if (CurvedRoad_Render()) {pBuffer=CurvedRoad_Render();sceneSize=(DWORD)CurvedRoad_RenderSize();}
+    if (pBuffer != NULL) {
+        // OpenCMR2: 3D hedges and forest strips read where they stand (visual only, StripSite.h).
+        DWORD scenerySize = 0;
+        void *pScenery = CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(), const_cast<char *>("temp.sht"), NULL, &scenerySize, 0);
+        SceneryPack_SetStripStage(pBuffer, sceneSize, pScenery, scenerySize);
+    }
     if (pBuffer != NULL) {
         SceneNode *root;
         pFile = Race_GetLoadedStageFile();
