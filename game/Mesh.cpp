@@ -1,3 +1,4 @@
+#include "port/sys.h"
 #include <string.h>
 #include "FloatToInt.h"
 #include <stddef.h>
@@ -236,8 +237,13 @@ void Mesh_UploadVertices(Mesh *pMesh)
     int i;
     void *pVertices;
 
-    for (i = 0; i < 100; i++) {
+    for (i = 0; i < SHARED_VERTEX_BUFFERS; i++) {
         if ((unsigned int)(CGraphics::m_pTextureManager->vertexBufferFill[i] + pMesh->field_0x10) < 2000) {
+            if (CGraphics::m_pTextureManager->pVertexBuffers[i] == NULL) {   // past the original 100: created on demand
+                CGraphics::m_pTextureManager->pVertexBuffers[i] = Gfx_CreateVertexBuffer(2000);
+                CGraphics::m_pTextureManager->vertexBufferFill[i] = 0;
+                Sys_Log("vertex buffers: stage needs more than the original %d, now %d", SHARED_VERTEX_BUFFERS_ORIGINAL, i + 1);
+            }
             pVertices = Gfx_LockVertexBuffer(CGraphics::m_pTextureManager->pVertexBuffers[i]);
             memcpy((BYTE *)pVertices + CGraphics::m_pTextureManager->vertexBufferFill[i] * 0x30, pMesh->pVertexData,
                    pMesh->field_0x10 * 0x30);
@@ -250,8 +256,10 @@ void Mesh_UploadVertices(Mesh *pMesh)
             return;
         }
     }
-    sprintf(CFrontend::m_stringDest, g_strVertexBufferFull,
-            CGraphics::m_pTextureManager->vertexBufferFill[i] + pMesh->field_0x10, 2000);
+    // OpenCMR2: the original only formatted its message here (reading one past the array) and went on to draw
+    // the mesh from buffer 0. Still possible for a single mesh of 2000 vertices or more; at least say so.
+    sprintf(CFrontend::m_stringDest, g_strVertexBufferFull, pMesh->field_0x10, 2000);
+    Sys_Log("vertex buffers: a mesh of %d vertices does not fit, it will draw wrong", pMesh->field_0x10);
 }
 
 // Copies the (changed) vertices of a mesh back into its slot of the vertex buffer.
@@ -421,7 +429,7 @@ void StageObject_FreeAll(void)
             *pSlot = NULL;
             g_unk0x0067f228--;
         }
-        for (i = 0; i < 100; i++)
+        for (i = 0; i < SHARED_VERTEX_BUFFERS; i++)
             CGraphics::m_pTextureManager->vertexBufferFill[i] = 0;
         pSlot++;
         CGraphics::m_pTextureManager->field_0x348 = 0;
