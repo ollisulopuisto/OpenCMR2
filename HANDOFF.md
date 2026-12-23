@@ -2,6 +2,14 @@
 
 `video.road_round` joined kDesktopDefaults (tuned_defaults.h); it needs no prepared pack. Any other named `--roads`
 value now sets it to 0, so `--roads original` still gives the original corners and the prepared road sets stay alone.
+# Fog light of a car far to the side (23 December 2026)
+
+A stage tour of Italy 4 showed a white wedge in the sky: the fog light of the parked car, 784 units away and 89 degrees
+off the view. FixMatrix_ProjectToScreen wraps past |x/z| ~ 20. FogBeam_ProjectLights now drops such lamps, or starts
+their beam where it first comes near the view. Race cars beside the player could flash the same way. Test:
+tests/fog_beam_scene_matrix.cpp (red before). Known and unchanged: a beam starting beyond |x/z| ~ 5 beside the
+camera is still dropped by the older run clamp.
+Tours of Kenya 1, Sweden 3, Greece 4, France 2, UK 4, Italy 4 (12 pictures each): no holes in road or ground.
 
 # Desktop look on by default on macOS and Windows (23 December 2026)
 
