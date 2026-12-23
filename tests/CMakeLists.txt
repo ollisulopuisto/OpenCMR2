@@ -183,6 +183,9 @@ add_test(NAME country_flags COMMAND country_flags_test ${CMAKE_CURRENT_SOURCE_DI
 add_executable(vector_sprites_test vector_sprites.cpp)
 target_link_libraries(vector_sprites_test PRIVATE opencmr2_platform)
 add_test(NAME vector_sprites COMMAND vector_sprites_test)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME outline_font_upsample COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/outline_font_upsample.py)
+endif()
 
 add_executable(saved_game_test saved_game.cpp)
 target_link_libraries(saved_game_test PRIVATE opencmr2_platform)
