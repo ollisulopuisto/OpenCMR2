@@ -8,6 +8,32 @@ iPhone/iPad and Android: off for now, wanted on once working builds exist and th
 which now asks for crests off explicitly, as does stage_lighting.py. --roads round is NOT part of this: it stays
 in the --all-mods and --asset-upgrades sets, so a plain Windows start has rounded crests but original corners, and
 no 3D strips without prepared textures. Not run on Windows.
+# Cockpit view costs about a third less GPU time (23 December 2026)
+
+Same picture, no new options. What changed and what one frame of it costs (M2, 2214x1440, real cockpit frames, offline Metal timing):
+- Interior first (src/render/frame_plan.h): in cockpit view the interior's opaque parts write depth before the scenery, then
+  everything is drawn in the recorded order, so hidden scenery is not shaded. Parts recorded after the car's first blended,
+  depth-writing part (windscreen) are left out: the bonnet scoop would otherwise show wrongly through the glass.
+- dof.frag (tunnel vision) and the shadow filter in fixed.frag: tap offsets are constant tables. Tunnel 3.07 -> 1.93 ms.
+- fog.frag: pixels too near for visible fog leave at once. 1.12 -> 0.30 ms.
+- Sun rays: the 32 steps run at half size, new godRaysComposite.frag blends at full size. 4.66 -> 0.7-1.1 ms. OpenGL: one pass as before.
+- Sun glare: no pass while all its depth taps are off screen (0.3-0.5 ms); it changed nothing there. speedstreak.frag 0.80 -> 0.45 ms,
+  or 2.04 -> 1.97 ms where the streak shows. The last pass writes the back buffer itself, no copy (0.1 ms).
+- The clear before the reflection faces joins the next back buffer pass. The own car's reflections redraw one face per frame from
+  inside it (all six in other views and for other cars): its exterior glass reached at most a few pixels there.
+Frame times, owner settings, 3000 frames per run, base and new alternating, in a local test build WITHOUT the final MetalFX scaling and
+present (about 2.1 ms on both sides), median/p95 ms. The Mac was NOT quiet for all of them (other processes 10-300% CPU):
+- Kenya 5:2 cockpit: base 11.6/16.5, 12.2/18.4, 14.3/24.1, 13.9/20.5; new 9.0/10.3, 9.1/10.6, 9.4/11.6, 10.0/12.3, 9.0/10.3.
+- Kenya 5:2 demo cameras: base 6.5/10.5, 6.5/10.6, 6.5/10.6; new 5.9/8.2, 5.9/7.9, 5.9/8.2. France 2:0 cockpit, one run each: 11.9/16.1, 9.4/11.6.
+With the normal present macOS held most runs at 60 Hz, base and new alike: frames over 20 ms fell from 7-8% to about 1% (Kenya cockpit).
+Pixels, both ways drawn in the same frame: scene and depth equal in 60 frames (4 cars, 3 stages, cockpit and demo cameras) but for
+single pixels at 1/255. Post passes, old and new shader on dumped frames: fog and streak at most 1/255, glare 0, tunnel 8/255 on
+isolated pixels (at most 0.04% differ at all), sun rays 1/255 (3/255 on a made-up brighter sky).
+Not checked: split screen, headlights at night, replay cockpit, a broken windscreen, Vulkan, OpenGL on screen.
+Seen, not changed: the Subaru's windscreen glass writes depth (also before the entry below), so fog, sun rays and the tunnel
+blur's edge test see the glass, not the scenery behind it.
+The Mac was reset by its watchdog at 19:56 while a base/new batch ran and the Mac kept falling asleep. Cause not proven. Still one submit
+and one drawable wait per frame, no new fences. About 40 guarded runs after it: no reset, no GPU error logged.
 
 # Windscreen dirt and cracks on the cockpit's own glass (23 December 2026)
 

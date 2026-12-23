@@ -21,9 +21,10 @@ void main(){
  float r=length(delta),halo=exp(-r*r/ .008);
  // Tiny local bright-pixel spread, not global bloom or a white screen.
  vec3 bloom=vec3(0);
- for(int i=0;i<4;i++){
+ // Outside the halo the spread is below 1/100 of a 1/255 step: not read there.
+ if(halo>5e-4)for(int i=0;i<4;i++){
   vec2 off=vec2(i==0?3.:i==1?-3.:0.,i==2?3.:i==3?-3.:0.)/size;
-  vec3 c=texture(scene,clamp(uv+off,vec2(0),vec2(1))).rgb;
+  vec3 c=textureLod(scene,clamp(uv+off,vec2(0),vec2(1)),0.).rgb;
   bloom+=max(c-vec3(.75),vec3(0))*.25;
  }
  float strength=clamp(sun.z,0.,1.)*visibility*texture(cloudTransmission,clamp(sun.xy,vec2(0),vec2(1))).a;

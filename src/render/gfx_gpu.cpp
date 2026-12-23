@@ -23,6 +23,7 @@
 #include "render/gpu_startup_options.h"
 #include "render/dust_volume_math.h"
 #include "render/postprocess_pass.h"
+#include "render/frame_plan.h"
 #include "render/gfx_internal.h"
 #include "render/stream_capacity.h"
 
@@ -218,7 +219,7 @@ struct Executor : GfxExecutor {
     SDL_GPUShader *vsParticle = nullptr, *fsParticle = nullptr;
     SDL_GPUShader *vsShadow = nullptr, *fsShadow = nullptr;
     SDL_GPUShader *fsLensGrime = nullptr, *fsSpeedStreak = nullptr;
-    SDL_GPUShader *fsDoF = nullptr, *fsGodRays = nullptr, *fsColorGrading = nullptr, *fsFog = nullptr;
+    SDL_GPUShader *fsDoF = nullptr, *fsGodRays = nullptr, *fsGodRaysComposite = nullptr, *fsColorGrading = nullptr, *fsFog = nullptr;
     // OpenCMR2: optional single-frame AA, with an independent non-aliasing target.
     SDL_GPUShader *fsClouds=nullptr;
     SDL_GPUGraphicsPipeline *cloudPipeline=nullptr;
@@ -320,6 +321,9 @@ struct Executor : GfxExecutor {
     SDL_GPUGraphicsPipeline *lensGrimePipeline = nullptr, *speedStreakPipeline = nullptr;
     SDL_GPUGraphicsPipeline *dofPipeline = nullptr;       // depth of field
     SDL_GPUGraphicsPipeline *godRaysPipeline = nullptr;   // volumetric light shafts
+    SDL_GPUGraphicsPipeline *godRaysCompositePipeline = nullptr;
+    SDL_GPUTexture *godRaysLight = nullptr;   // the shafts' light at 1/kGodRaysDivisor of the size
+    static constexpr int kGodRaysDivisor = 2;
     SDL_GPUGraphicsPipeline *fogPipeline = nullptr;         // atmosphere fog (video.fog)
     SDL_GPUGraphicsPipeline *colorGradingPipeline = nullptr; // analytic color grading
     SDL_GPUTexture *gradingTarget = nullptr;
@@ -327,6 +331,10 @@ struct Executor : GfxExecutor {
     // Debug object mask: while maskDraw, only draws whose objectId == maskObject are re-issued (magenta, no blend, no depth write,
     // depth test LESS_EQUAL against the scene depth), so occluded parts of the car stay unpainted.
     bool maskDraw = false;
+    // Cockpit view: while depthOnly, only the interior's opaque draws are issued, without colour (render/frame_plan.h).
+    bool depthOnly = false, keepPassOpen = false;
+    static constexpr uint32_t kDepthOnlyKey = 1u << 21;
+    size_t pendingClear = 0, pendingClears = 0;   // full back buffer clears moved into the next back buffer pass
     unsigned maskObject = 0;
     static uint32_t MaskKey(uint32_t key)
     {
@@ -488,6 +496,8 @@ struct Executor : GfxExecutor {
         SDL_ReleaseGPUTexture(device, gradingTarget);
         SDL_ReleaseGPUTexture(device, dofBuf1);
         SDL_ReleaseGPUTexture(device, godRaysBuf1);
+            SDL_ReleaseGPUTexture(device, godRaysLight);
+            godRaysLight = nullptr;
         SDL_ReleaseGPUTexture(device, fogBuf1);
         SDL_ReleaseGPUTexture(device, white2D);
         SDL_ReleaseGPUTexture(device, whiteCube);
@@ -515,6 +525,8 @@ struct Executor : GfxExecutor {
         SDL_ReleaseGPUGraphicsPipeline(device,temporalPipeline);
         SDL_ReleaseGPUGraphicsPipeline(device,cloudPipeline);
         SDL_ReleaseGPUShader(device, fsGodRays);
+        SDL_ReleaseGPUShader(device, fsGodRaysComposite);
+        SDL_ReleaseGPUGraphicsPipeline(device, godRaysCompositePipeline);
         SDL_ReleaseGPUShader(device, fsSunGlare);
         SDL_ReleaseGPUGraphicsPipeline(device, sunGlarePipeline);
         SDL_ReleaseGPUShader(device, fsColorGrading);
@@ -730,6 +742,8 @@ struct Executor : GfxExecutor {
             SDL_ReleaseGPUTexture(device, lensGrimeTarget);
             SDL_ReleaseGPUTexture(device, dofBuf1);
             SDL_ReleaseGPUTexture(device, godRaysBuf1);
+            SDL_ReleaseGPUTexture(device, godRaysLight);
+            godRaysLight = nullptr;
             SDL_ReleaseGPUTexture(device, fogBuf1);
             SDL_ReleaseGPUTexture(device, fogProbePre);
             fogProbePre = nullptr;
@@ -1231,6 +1245,10 @@ struct Executor : GfxExecutor {
         color.blend_state.src_alpha_blendfactor = BlendFactor(srcBlend);
         color.blend_state.dst_alpha_blendfactor = BlendFactor(destBlend);
         color.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+        if (key & kDepthOnlyKey) {   // the same shaders, so the same depth and the same cut-out pixels
+            color.blend_state.enable_color_write_mask = true;
+            color.blend_state.color_write_mask = 0;
+        }
 
         SDL_GPUGraphicsPipelineCreateInfo info = {};
         info.vertex_shader = transformed ? vsTL : vs3d;
@@ -2372,7 +2390,7 @@ struct Executor : GfxExecutor {
             { motionBlurPipeline, "motion blur" }, { bloomBrightPassPipeline, "bloom bright" }, { bloomBlurPipeline, "bloom blur" },
             { bloomCompositePipeline, "bloom composite" }, { particlePipeline, "particles" }, { shadowPipeline, "shadow" },
             { lensGrimePipeline, "lens grime" }, { speedStreakPipeline, "speed streak" }, { dofPipeline, "depth of field" },
-            { godRaysPipeline, "god rays" }, { fogPipeline, "fog" }, { colorGradingPipeline, "color grading" },
+            { godRaysPipeline, "god rays" }, { godRaysCompositePipeline, "god rays composite" }, { fogPipeline, "fog" }, { colorGradingPipeline, "color grading" },
             { temporalPipeline, "temporal AA" }, { cloudPipeline, "clouds" }, { sunGlarePipeline, "sun glare" },
         };
         for (auto &k : known)
@@ -2628,6 +2646,12 @@ struct Executor : GfxExecutor {
     // Begins a pass on the target at commands[first]. Clears of the whole
     // target there, before any draw, become the pass's load operations (the
     // GPU's fast clears) instead of drawn quads; *cleared counts them.
+    static bool FullClear(const GfxCommand &c, bool backBuffer, int w, int h)
+    {
+        GfxViewport v = ToTarget(c.clearViewport, c.clearScreenW, c.clearScreenH, backBuffer, w, h);
+        return v.x == 0 && v.y == 0 && v.width == (DWORD)w && v.height == (DWORD)h;
+    }
+
     SDL_GPURenderPass *BeginPass(SDL_GPUCommandBuffer *cmd, GfxTexture *target, int &w, int &h,
                                  const std::vector<GfxCommand> &commands, size_t first, size_t *cleared)
     {
@@ -2658,11 +2682,7 @@ struct Executor : GfxExecutor {
         // Geometry pipelines require both targets; never pass a descriptor
         // with a null texture to Metal after allocation failure.
         if (!color.texture || !depth.texture) return nullptr;
-        for (size_t i = first; i < commands.size() && commands[i].type == GFX_CMD_CLEAR; i++) {
-            const GfxCommand &c = commands[i];
-            GfxViewport v = ToTarget(c.clearViewport, c.clearScreenW, c.clearScreenH, target == NULL, w, h);
-            if (v.x != 0 || v.y != 0 || v.width != (DWORD)w || v.height != (DWORD)h)
-                break;
+        auto apply = [&](const GfxCommand &c) {
             if (c.clearFlags & GFX_CLEAR_TARGET) {
                 float rgba[4];
                 Color(c.clearColor, rgba);
@@ -2673,6 +2693,13 @@ struct Executor : GfxExecutor {
                 depth.load_op = SDL_GPU_LOADOP_CLEAR;
                 depth.clear_depth = c.clearZ;
             }
+        };
+        if (target == NULL) {
+            for (size_t k = 0; k < pendingClears; k++) apply(commands[pendingClear + k]);
+            pendingClears = 0;
+        }
+        for (size_t i = first; i < commands.size() && commands[i].type == GFX_CMD_CLEAR && FullClear(commands[i], target == NULL, w, h); i++) {
+            apply(commands[i]);
             (*cleared)++;
         }
         return BeginRenderPass(cmd, (target == NULL ? std::string("scene back buffer") :
@@ -2802,6 +2829,8 @@ struct Executor : GfxExecutor {
             if (c.type == GFX_CMD_WORLD_END) continue;
             if (maskDraw && c.type != GFX_CMD_DRAW && c.type != GFX_CMD_TARGET) continue;
             if (maskDraw && c.type == GFX_CMD_DRAW && (target != NULL || c.transformed || frame.states[c.state].objectId != maskObject)) continue;
+            if (depthOnly && (c.type != GFX_CMD_DRAW ||
+                              !FramePlan_InteriorOccluder(c, frame.states[c.state], frame.commands[worldEnd].playerObject))) continue;
             if (c.type == GFX_CMD_TARGET) {
                 if (pass != NULL) {
                     SDL_EndGPURenderPass(pass);
@@ -2835,6 +2864,16 @@ struct Executor : GfxExecutor {
                 continue;
             }
             if (pass == NULL) {
+                if (target == NULL && c.type == GFX_CMD_CLEAR && !maskDraw) {
+                    size_t n = 0;
+                    while (i + n < last && frame.commands[i + n].type == GFX_CMD_CLEAR &&
+                           FullClear(frame.commands[i + n], true, backWidth, backHeight)) n++;
+                    if (FramePlan_DeferClears(frame.commands, i, n, last)) {
+                        pendingClear = i; pendingClears = n;
+                        i += n - 1;
+                        continue;
+                    }
+                }
                 size_t cleared;
                 pass = BeginPass(cmd, target, targetW, targetH, frame.commands, i, &cleared);
                 bound = PassBindings();
@@ -2870,7 +2909,7 @@ struct Executor : GfxExecutor {
                 continue;
             }
             const GfxDrawState &s = frame.states[c.state];
-            SDL_GPUGraphicsPipeline *pipeline = Pipeline(maskDraw ? MaskKey(PipelineKey(c, s)) : PipelineKey(c, s));
+            SDL_GPUGraphicsPipeline *pipeline = Pipeline(maskDraw ? MaskKey(PipelineKey(c, s)) : PipelineKey(c, s) | (depthOnly ? kDepthOnlyKey : 0u));
             if (pipeline == NULL)
                 continue;
             BindCounts &counts = bindCounts[target == NULL ? 0 : 1];
@@ -2882,7 +2921,7 @@ struct Executor : GfxExecutor {
                 bound.pipeline = pipeline;
                 counts.pipelineBinds++;
             }
-            if (!maskDraw && target == NULL && !c.transformed && s.depthTest && s.depthWrite) VoteProjection(s.projection);
+            if (!depthOnly && !maskDraw && target == NULL && !c.transformed && s.depthTest && s.depthWrite) VoteProjection(s.projection);
             const bool scaled = target == NULL && s.screenW > 0 && s.screenH > 0;
             const GfxViewport viewport = ToTarget(s.viewport, s.screenW, s.screenH, target == NULL, targetW, targetH);
             SDL_GPUViewport vp;
@@ -2944,7 +2983,7 @@ struct Executor : GfxExecutor {
                 SDL_DrawGPUPrimitives(pass, c.vertexCount, 1, firstVertex, 0);
             }
         }
-        if (pass != NULL) { SDL_EndGPURenderPass(pass); pass=nullptr; }
+        if (pass != NULL && !keepPassOpen) { SDL_EndGPURenderPass(pass); pass=nullptr; }
 
         };
         if (worldEffects && raceWorld && sampledDepth && worldEnd < frame.commands.size() &&
@@ -2959,7 +2998,16 @@ struct Executor : GfxExecutor {
                 }
         }
         else { temporalTracker.Reset(); taaPrevDepthValid = false; }
-        drawCommands(0,worldEffects?worldEnd:frame.commands.size());
+        pendingClears = 0;
+        InteriorDepthFirst depthFirst;
+        if (worldEffects && raceWorld) depthFirst = FramePlan_InteriorDepthFirst(frame.commands, frame.states, worldEnd);
+        if (depthFirst.begin != 0) {   // the interior's depth before the scenery it hides, in the pass that draws them both
+            drawCommands(0, depthFirst.begin);
+            depthOnly = keepPassOpen = true;
+            drawCommands(depthFirst.begin, depthFirst.end);
+            depthOnly = keepPassOpen = false;
+        }
+        drawCommands(depthFirst.begin,worldEffects?worldEnd:frame.commands.size());
         temporalJitterOn = false;
         vertexUniformState = NULL;
         bool maskBypassPost = false; // debug_object_mask only: the post chain would soften/recolor the magenta
@@ -3353,7 +3401,22 @@ struct Executor : GfxExecutor {
             SDL_GPUTextureSamplerBinding bindings[3] = {
                 { presentSource, linearSampler }, { backDepth, depthSampler },{cloudMask,linearSampler}
             };
-            if (PostProcessPass(cmd, GodRaysPipeline(), godRaysBuf1, bindings, 3,
+            // The 32 steps per pixel run at half size, the screen blend at full size: at most 1/255 from
+            // the full-size pass, which stays as the fallback (and is the OpenGL path).
+            const int lightWidth = (backWidth + kGodRaysDivisor - 1) / kGodRaysDivisor, lightHeight = (backHeight + kGodRaysDivisor - 1) / kGodRaysDivisor;
+            if (!fsGodRaysComposite) fsGodRaysComposite = Shader(SHADER_CODE(godRaysComposite_frag), SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
+            if (!godRaysCompositePipeline && fsGodRaysComposite) godRaysCompositePipeline = PostProcessPipeline(vsMotionBlur, fsGodRaysComposite);
+            if (!godRaysLight && godRaysCompositePipeline) godRaysLight = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, lightWidth, lightHeight, 1, 1,
+                                                                                       SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+            bool raysDone = false;
+            if (godRaysLight) {
+                uniforms[3] = (float)kGodRaysDivisor;
+                SDL_GPUTextureSamplerBinding composite[2] = { { presentSource, linearSampler }, { godRaysLight, linearSampler } };
+                raysDone = PostProcessPass(cmd, GodRaysPipeline(), godRaysLight, bindings, 3, uniforms, sizeof(uniforms), lightWidth, lightHeight) &&
+                           PostProcessPass(cmd, godRaysCompositePipeline, godRaysBuf1, composite, 2, uniforms, sizeof(uniforms));
+                uniforms[3] = 0.0f;
+            }
+            if (raysDone || PostProcessPass(cmd, GodRaysPipeline(), godRaysBuf1, bindings, 3,
                                 uniforms, sizeof(uniforms)))
                 {presentSource = godRaysBuf1;encoded|=16;}
         }
@@ -3471,6 +3534,16 @@ struct Executor : GfxExecutor {
                 }
             }
         }
+        // The sun response runs last; whether it does decides which pass may draw straight into the back buffer
+        // (the HUD follows there), instead of a scratch target and a full-screen copy.
+        const Uint64 glareNow=SDL_GetTicksNS();const float glareDt=sunGlareTicks?(glareNow-sunGlareTicks)*1e-9f:0.f;sunGlareTicks=glareNow;
+        const int glareAmount=Sys_GetOption("video.sun_glare",0);
+        const float glareStrength=sunGlare.Step(sunX,sunY,raceWorld&&sunVisible,glareAmount,glareDt);
+        const bool glareRuns=raceWorld && glareAmount>0 && glareStrength>.0001f && sampledDepth && backDepth &&
+                             FramePlan_GlareReadsSky(sunX,sunY,backWidth,backHeight);
+        const bool gradeRuns=(colorGradingTemperature != 0 || colorGradingTint != 0 ||
+             colorGradingSaturation != 100.0f || colorGradingContrast != 100.0f) &&
+            gradingTarget != nullptr && godRaysBuf1 != nullptr && ColorGradingPipeline() != nullptr;
         bool streakApplied = false;
         bool tunnelLinesOn = Sys_GetOption("video.tunnel_lines", 1) != 0 && speedFocusSmooth > 0.01f;   // radial lines inside the tunnel vision zone
         if ((speedStreakSmooth > 0.01f || vaporDraw || tunnelLinesOn) && raceWorld && gradingTarget != nullptr && presentSource != nullptr &&
@@ -3492,12 +3565,11 @@ struct Executor : GfxExecutor {
             if (carProtectOn && !vaporDraw) { uniforms[4 + 60 * 4] = vaporNear; uniforms[4 + 60 * 4 + 1] = vaporFar; }   // the shader recovers view depth through depthInfo even with no trails
             uniforms[4 + 60 * 4 + 16] = carProtectZMin; uniforms[4 + 60 * 4 + 17] = carProtectZMax; uniforms[4 + 60 * 4 + 18] = carProtectFade; uniforms[4 + 60 * 4 + 19] = carProtectOn ? 1.0f : 0.0f;
             SDL_GPUTextureSamplerBinding binding[2] = { { presentSource, linearSampler }, (vaporDraw || cockpitDepth || carProtectOn) ? SDL_GPUTextureSamplerBinding{ backDepth, depthSampler } : SDL_GPUTextureSamplerBinding{ presentSource, linearSampler } };   // No trails, cockpit depth mask or car protection: the second sampler just needs some texture
-            if (PostProcessPass(cmd, SpeedStreakPipeline(), gradingTarget, binding, 2, uniforms, sizeof(uniforms)))
-                {presentSource = gradingTarget;encoded|=256;streakApplied = true;}
+            SDL_GPUTexture *streakTarget = !gradeRuns && !glareRuns && presentSource != backColor ? backColor : gradingTarget;
+            if (PostProcessPass(cmd, SpeedStreakPipeline(), streakTarget, binding, 2, uniforms, sizeof(uniforms)))
+                {presentSource = streakTarget;encoded|=256;streakApplied = true;}
         }
-        if ((colorGradingTemperature != 0 || colorGradingTint != 0 ||
-             colorGradingSaturation != 100.0f || colorGradingContrast != 100.0f) &&
-            gradingTarget != nullptr && godRaysBuf1 != nullptr && ColorGradingPipeline() != nullptr) {
+        if (gradeRuns) {
             float uniforms[4] = { colorGradingTemperature / 100.0f, colorGradingTint / 100.0f,
                 colorGradingSaturation / 100.0f, colorGradingContrast / 100.0f };
             SDL_GPUTextureSamplerBinding binding = { presentSource, linearSampler };
@@ -3508,14 +3580,11 @@ struct Executor : GfxExecutor {
         }
 
         { // Restrained sun response, after world effects, before HUD. Off by default.
-            Uint64 now=SDL_GetTicksNS();float dt=sunGlareTicks?(now-sunGlareTicks)*1e-9f:0.f;sunGlareTicks=now;
-            int amount=Sys_GetOption("video.sun_glare",0);
-            float strength=sunGlare.Step(sunX,sunY,raceWorld&&sunVisible,amount,dt);
-            if(raceWorld && amount>0 && strength>.0001f && sampledDepth && backDepth){
+            if(glareRuns){
                 if(!fsSunGlare)fsSunGlare=Shader(SHADER_CODE(sun_glare_frag),SDL_GPU_SHADERSTAGE_FRAGMENT,3,1);
                 if(!sunGlarePipeline&&fsSunGlare)sunGlarePipeline=PostProcessPipeline(vsMotionBlur,fsSunGlare);
-                float u[4]={sunX,sunY,strength,backHeight?(float)backWidth/backHeight:1.f};
-                SDL_GPUTexture *target=presentSource==gradingTarget?godRaysBuf1:gradingTarget;
+                float u[4]={sunX,sunY,glareStrength,backHeight?(float)backWidth/backHeight:1.f};
+                SDL_GPUTexture *target=presentSource!=backColor?backColor:presentSource==gradingTarget?godRaysBuf1:gradingTarget;
                 SDL_GPUTextureSamplerBinding bindings[3]={{presentSource,linearSampler},{backDepth,depthSampler},{cloudMask,linearSampler}};
                 if(sunGlarePipeline&&target&&PostProcessPass(cmd,sunGlarePipeline,target,bindings,3,u,sizeof(u)))presentSource=target;
             }

@@ -86,6 +86,15 @@ void main()
     vec4 center = texture(scene, uv);
     float depth = texture(depthTex, uv).r;
     float viewZ = viewZFromDepth(depth);
+    bool lit = false;   // any car light in the fog
+    for (int i = 0; i < 8; i++) lit = lit || lights[i].z > 0.0;
+    lit = lit && extra.y > 0.0;
+    // Too near for fog that shows: an upper bound of the factor below (densest bank, bottom of the frame, 1 - exp(-x) <= x) moves
+    // the pixel by less than half of 1/255. In cockpit view that is the whole interior, most of the frame.
+    if (!lit) {
+        float ct = extra.x > 0.0 ? clamp(viewZ / extra.x, 0.0, 1.0) : 1.0;
+        if (fog.x * viewZ * 1.8 * 1.45 * ct * ct * (3.0 - 2.0 * ct) < 0.0012) { outColor = center; return; }
+    }
     // World-anchored banks: rebuild the pixel's horizontal world position (view x / depth = ndc.x / p11) and vary the density there.
     float bank = 1.0;
     if (camB.w > 0.0 && fog.z > 0.0 && depth < 0.9999) {
@@ -123,7 +132,7 @@ void main()
     // renderer pass no per-light depth and keep the glow unoccluded. The soft
     // shoulder and the headroom term keep an already bright horizon from clipping.
     vec3 lightSum = vec3(0.0);
-    if (extra.y > 0.0) {
+    if (lit) {
         // Alpha-cutout foliage (2026-11-06 replay 2:57 screenshot): cutout
         // texels write no depth, so pixels inside/around a foliage silhouette
         // keep the far background depth and the per-segment gate passes for

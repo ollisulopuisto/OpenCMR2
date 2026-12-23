@@ -2512,7 +2512,7 @@ FixMatrix g_cubeFaceViewMatrix;
 // meshes, static objects and view-mask nodes). Restores the transforms and the
 // back buffer afterwards.
 // FUNCTION: CMR2 0x0049e1f0
-int Graphics_RenderNodeCubeMapFaces(SceneNode *pNode, int bit)
+int Graphics_RenderNodeCubeMapFaces(SceneNode *pNode, int bit, bool insideThisCar)
 {
     GfxViewport viewport;
     int farPlane;
@@ -2572,7 +2572,10 @@ int Graphics_RenderNodeCubeMapFaces(SceneNode *pNode, int bit)
     static unsigned s_cubeFaceCursor[8];
     static unsigned long long s_cubeLastPresent[8];
     const unsigned long long present = Gfx_GetPresentCount();
-    const ReflectionFaceTurn turn = ReflectionFaces_Turn(Sys_GetOption("video.reflection_faces_per_frame", 6),
+    // insideThisCar: seen from its cockpit the car's body is hidden and its window glass lies behind the interior's
+    // own, so its reflections reach next to no pixel: one face in turn keeps them fresh, and leaving the view redraws
+    // all six. Other cars keep theirs.
+    const ReflectionFaceTurn turn = ReflectionFaces_Turn(insideThisCar ? 1 : Sys_GetOption("video.reflection_faces_per_frame", 6),
                                                          s_cubeFaceCursor[cubeIndex], s_cubeLastPresent[cubeIndex] + 1 == present);
     s_cubeLastPresent[cubeIndex] = present;
     s_cubeFaceCursor[cubeIndex] = turn.nextCursor;
