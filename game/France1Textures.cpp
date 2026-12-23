@@ -51,7 +51,7 @@ void France1Textures_Begin(GenericFile *archive,const char *stage){
  uprez=Sys_GetOption("video.texture_uprez",0)!=0;
  // Per-stage exact-source table (StageGates.h): fra01 in both modes,
  // uprez-only rows (fin01, gre01) need video.texture_uprez.
- if(!StageGates::TextureStageKnown(stage,uprez))return;
+ if(!StageGates::TextureStageKnown(stage,uprez)){Sys_Log("textures: stage %s has no %s source row; originals kept",stage,uprez?"uprez":"france1");return;}
  DWORD n=0;const void*p=CGenericFileLoader::FindFile(archive,(char*)"temp.c3d",nullptr,&n,0);
  if(!p||n>4*1024*1024)return;
  stageFeatures=StageGates::StageFeatures(stage,uprez,SceneryIdentity::SHA256(p,n).c_str());

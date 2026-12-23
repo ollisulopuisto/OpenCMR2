@@ -52,6 +52,9 @@ int main(){
  }
  // The three hand-reviewed stages keep their own rows and never gain the generic body here.
  for(const char*s:{"fin01","fra01","gre01"})CHECK(!(StageGates::FindTextureStage(s,true)->features&StageGates::kGenericStrips));
+ // The attract demo passes the stage path, not the bare code.
+ CHECK(StageGates::TextureStageKnown(".\\Game\\Tracks\\SWEDEN\\SWE01",true)&&!StageGates::FindRoadStage("Game/Tracks/Finland/FIN01"));
+ CHECK(!StageGates::TextureStageKnown(".\\Game\\Tracks\\SWEDEN\\",true)&&!StageGates::TextureStageKnown("SWE01\\x",true));
  int rows=0;for(auto&r:StageGates::textureStages){rows++;for(auto&o:StageGates::textureStages)CHECK(&r==&o||!StageGates::SameStage(r.stage,o.stage));}
  CHECK(rows>=80);
  CHECK(!StageGates::TextureSourceAccepted("gre01",true,nullptr));

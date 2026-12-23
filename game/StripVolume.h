@@ -7,9 +7,10 @@
 // contact are untouched.
 //
 // The shape comes from the hash-verified cutout's own alpha (64x32 grid):
-//  - dense cards (opaque down to the ground: hedge rows, forest walls) get the
-//    owner-selected Finland hedge body: a darker back card, a mid card, a
-//    stepped top cap following the silhouette, risers and end walls;
+//  - dense cards (opaque down to the ground: hedge rows, forest walls) get
+//    three textured layers behind the card, each a little darker. A native
+//    Sweden capture showed the Finland-style single-texel caps reading as a
+//    grey wall above tall forest strips, so there are no caps here;
 //  - sparse cards (separate trees with sky between them) are segmented into
 //    individual trees by alpha column runs; each tree gets its own
 //    perpendicular blade showing that tree, plus the back card. No caps, so no
@@ -27,8 +28,7 @@
 namespace StripVolume {
 constexpr float kDepthScale = 0.18f, kDepthMin = 0.8f, kDepthMax = 4.0f;   // as StripHedge
 constexpr float kMinHeight = 1.5f;
-constexpr float kBackShade = 0.75f, kMidShade = 0.87f, kCapShade = 0.35f, kBladeShade = 0.9f;
-constexpr int kCols = 16;
+constexpr float kBackShade = 0.75f, kMidShade = 0.87f, kBladeShade = 0.9f;
 constexpr float kDenseBottom = 0.55f;   // opaque fraction of the lowest quarter that makes a card "dense"
 constexpr float kTreeColumn = 0.06f;    // column coverage that counts as part of a tree
 
@@ -75,31 +75,13 @@ inline bool BuildTemplate(const unsigned char *alpha, int aw, int ah, Template &
     };
     card(1, kBackShade);
     if (out.dense) {
-        card(0.5f, kMidShade);
-        float tops[kCols + 1];
-        for (int i = 0; i <= kCols; i++) {
-            int gx = int((long long)i * (aw - 1) / kCols), row = ah;
-            for (int y = 0; y < ah; y++) if (alpha[y * aw + gx] >= 128) { row = y; break; }
-            tops[i] = float(row) / ah;
-        }
-        for (int pass = 0; pass < 4; pass++) {
-            float prev = tops[0];
-            for (int i = 1; i < kCols; i++) { float cur = tops[i]; tops[i] = (prev + tops[i] + tops[i + 1]) / 3; prev = cur; }
-        }
-        auto capVert = [&](float u, float v, float off, unsigned char nrm) { return vert(u, v, off, anchor[0], anchor[1], kCapShade, kOffDepth, nrm); };
-        for (int i = 0; i < kCols; i++) {
-            float u0 = float(i) / kCols, u1 = float(i + 1) / kCols, v = std::max(tops[i], tops[i + 1]);
-            if (v >= 1.0f) continue;
-            quad(capVert(u0, v, 0, kUp), capVert(u1, v, 0, kUp), capVert(u1, v, 1, kUp), capVert(u0, v, 1, kUp));
-        }
-        for (int i = 1; i < kCols; i++) {
-            float vl = std::max(tops[i - 1], tops[i]), vr = std::max(tops[i], tops[i + 1]);
-            if (std::fabs(vl - vr) < 1e-6f) continue;
-            float u = float(i) / kCols;
-            quad(capVert(u, vl, 0, kSide), capVert(u, vr, 0, kSide), capVert(u, vr, 1, kSide), capVert(u, vl, 1, kSide));
-        }
-        if (tops[0] < 1) quad(capVert(0, tops[0], 0, kSide), capVert(0, tops[0], 1, kSide), capVert(0, 1, 1, kSide), capVert(0, 1, 0, kSide));
-        if (tops[kCols] < 1) quad(capVert(1, tops[kCols], 0, kSide), capVert(1, tops[kCols], 1, kSide), capVert(1, 1, 1, kSide), capVert(1, 1, 0, kSide));
+        // Forest walls and hedge rows: two more textured layers between the
+        // card and the back card. Every face samples the card's own texture,
+        // so an oblique or low view shows layered foliage, never flat slabs
+        // (single-texel caps read as grey concrete walls on tall forest strips).
+        card(1.f / 3, kMidShade);
+        card(2.f / 3, (kMidShade + kBackShade) * 0.5f);
+        (void)anchor;
         return true;
     }
     // Sparse: segment into trees by column coverage, bridging single-column gaps.

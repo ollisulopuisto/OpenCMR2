@@ -9,6 +9,13 @@
 #include <cctype>
 namespace StageGates {
 
+// The live id can be a bare code ("swe01") or the stage path the attract demo
+// passes (".\\Game\\Tracks\\SWEDEN\\SWE01"); only the last component counts.
+// Texture rows only: curved-road contact keeps the exact id, so demo replays
+// keep their original contact.
+inline const char*StageLeaf(const char*s){
+ if(!s)return s;const char*leaf=s;for(const char*p=s;*p;p++)if(*p=='\\'||*p=='/')leaf=p+1;return leaf;
+}
 inline bool SameStage(const char*a,const char*b){
  if(!a||!b)return false;
  for(;*a&&*b;a++,b++)if(std::tolower((unsigned char)*a)!=std::tolower((unsigned char)*b))return false;
@@ -76,7 +83,7 @@ inline const TextureStage textureStages[]={
 #include "StageGenericRows.inc"
 };
 inline const TextureStage*FindTextureStage(const char*stage,bool uprez){
- for(auto&row:textureStages)if(SameStage(stage,row.stage)&&(uprez||!row.uprezOnly))return &row;
+ for(auto&row:textureStages)if(SameStage(StageLeaf(stage),row.stage)&&(uprez||!row.uprezOnly))return &row;
  return nullptr;
 }
 inline bool TextureStageKnown(const char*stage,bool uprez){return FindTextureStage(stage,uprez)!=nullptr;}

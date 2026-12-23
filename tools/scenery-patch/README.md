@@ -496,6 +496,45 @@ Not added in Kenya: `tre_kn1a/b/c/z` (forest strips), `bsh_sha/b/c/z` (hedge str
 Not added in the UK: `tre_fl*`, `tre_fs*`, `tre_st*`, `treshf*`, `tsh_*` (forest/hedge strips), `bsh_uk1a-d` and `hdg_*` (hedges), `tre_bt1`/`tre_fr9a` (two-tree atlases), and `pal_*` (palace facade and gates, not palms). `uklot.bfl` has no `tre_bli`. Japan has no palm cards; its strips and `pal_*` match the UK ones.
 Reviewed on a software contact sheet only; native appearance is unverified.
 
+### Forest strips and hedge rows on every other stage
+
+`--generic-strips 1` (with `--textures uprez`, so also `--asset-upgrades`)
+adds volume behind the flat forest-strip and hedge-row cards on every stage
+except fin01, fra01 and gre01, which keep their reviewed per-part paths.
+`strip_rollout.py --input-dir <owned data>` records the metadata: 205 reviewed
+cards (SHA-256, size, 2x integer-filter output digest) and the `temp.c3d`
+hash of all 80 other stage archives. `--check-only` confirms the committed
+tables still match an install. Nothing but hashes is committed.
+
+| Country | Hedge rows | Forest strips |
+| --- | --- | --- |
+| Australia | `bsh_sh1a/b/c/z` | `tre_sh1a`-`tre_sh6b`, `tre_sh54/56/65` |
+| Greece (gre02-11) | `bsh_sh1a/b/c/z` | `tre_fra/frb/frc/frz`, `tre_s1_b/c/z` |
+| Sweden | - | `tre_fira/b/c/z`, `tre_hs1`, `tre_hs1a/b/c/z`, `tre_hs2` |
+| Italy | - | `tre_w01a`-`tre_w09b` |
+| Kenya | `bsh_sha/b/c/z` | `tre_kn1a/b/c/z` |
+| UK (challenge stages) | `bsh_uk1a-d`, `hdg_md1a/b`, `hdg_mr2a/b` | `tre_fl1*`, `tre_fs1*`, `tre_st1*/st2*`, `treshf1-3*`, `tsh_*` |
+| Japan | - | same bytes as the UK `treshf3b/c`, `tsh_*` and Greece `tre_fr*` cards |
+| Finland fin02-10, France fra02-10 | already indexed cutouts | already indexed cutouts |
+
+Offline stage-mesh check (temp.sht/temp.c3d of every hi archive): all these
+cards are drawn as whole-canvas quads, none through sub-rectangle UVs.
+Rejected on the contact sheets: `pal_*` (palace facade and gates),
+`tre_fala`/`tre_stp` (log, rock). The two-to-four-tree atlases (`tre_sd*`,
+`tre_3ab/3cd/06cd`, `bsh_02/gr2/405/406`, `shr_lf4a`, `tre_bt1`, `tre_fr9a`) are
+placed through sub-rectangle UVs in temp.obj, so they need a per-tree atlas
+path; they are not in this rollout.
+
+Shape (game/StripVolume.h), from each card's own verified alpha: a card that is
+opaque down to the ground gets the Finland hedge body (darker back and mid
+card, stepped top cap, risers, end walls); a card with sky between its trees is
+split into trees by alpha column runs, and each tree gets a blade perpendicular
+to the card. Everything sits behind the card on the side away from the route
+(at most 4 units, the same route probe as the Finland hedge); the original card
+is still drawn by the game. Cards whose UVs are cropped, that are not vertical
+or that have no unambiguous route side within 60 units stay flat. Beyond
+`video.tree_3d_radius` (default 250) the body is not drawn.
+
 ### Reviewed fixed-cutout extension
 
 `--trees crossed` now adds six exact-source mappings: Finland hi/lo

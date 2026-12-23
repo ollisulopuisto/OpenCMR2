@@ -52,9 +52,9 @@ int main() {
     }
     // Sparse cards never get caps: every vertex is a card or a blade, nothing horizontal.
     for (auto &v : ts.v) CHECK(v.normal != StripVolume::kUp);
-    bool cap = false;
-    for (auto &v : td.v) cap |= v.normal == StripVolume::kUp;
-    CHECK(cap);
+    // Dense: textured layers only (back + two between), no single-texel caps.
+    for (auto &v : td.v) CHECK(v.normal == StripVolume::kCard && v.s == v.u && v.t == v.v);
+    CHECK(td.v.size() == 12);
 
     // Vertical 8x4 card in the z=0 plane; the route runs along z=-10, so away is +z.
     const float route[] = {-50, -10, 0, -10, 50, -10};
