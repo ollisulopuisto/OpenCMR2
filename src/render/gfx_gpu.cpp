@@ -270,6 +270,12 @@ struct Executor : GfxExecutor {
     SDL_GPUTransferBuffer *uploadBuffer = nullptr;  // the frame's vertices and indices
     uint32_t uploadCapacity = 0;
     StreamCapacity::Tracker vertexShrink, indexShrink, uploadShrink;
+    // Diagnostics (video.gpu_pass_log, default 0): the render passes of one frame in encoding order per
+    // command buffer, logged after 600, 3000 and 6000 frames, so Metal System Trace's anonymous
+    // "Command Buffer N:Render Command M" encoders can be named. Every pass also gets a debug label.
+    std::vector<std::pair<SDL_GPUCommandBuffer *, std::string>> passTrail;
+    uint64_t passFrames = 0;
+    bool passLogged = false;
     SDL_GPUTexture *white2D = nullptr, *whiteCube = nullptr;
     std::unordered_map<uint32_t, SDL_GPUGraphicsPipeline *> pipelines;
     std::unordered_map<uint32_t, SDL_GPUSampler *> samplers;
@@ -1372,6 +1378,7 @@ struct Executor : GfxExecutor {
         SDL_GPURenderPass *pass = Gfx_BeginPostProcessPass(cmd,pipeline,target,bindings,numBindings);
         if (pass == NULL)
             return false;
+        NotePass(cmd, PipelineName(pipeline));
         SDL_BindGPUGraphicsPipeline(pass, pipeline);
         if(width<=0)width=backWidth;if(height<=0)height=backHeight;
         SDL_GPUViewport vp = { 0.0f, 0.0f, (float)width, (float)height, 0.0f, 1.0f };
@@ -1393,6 +1400,7 @@ struct Executor : GfxExecutor {
         SDL_GPURenderPass *pass = Gfx_BeginPostProcessPass2(cmd,pipeline,targetA,targetB,bindings,numBindings);
         if (pass == NULL)
             return false;
+        NotePass(cmd, PipelineName(pipeline));
         SDL_BindGPUGraphicsPipeline(pass, pipeline);
         if(width<=0)width=backWidth;if(height<=0)height=backHeight;
         SDL_GPUViewport vp = { 0.0f, 0.0f, (float)width, (float)height, 0.0f, 1.0f };
@@ -2042,6 +2050,7 @@ struct Executor : GfxExecutor {
         SDL_GPURenderPass *pass = Gfx_BeginColourOnlyPass(cmd,backColor,SDL_GPU_LOADOP_LOAD);
         if (pass == NULL)
             return false;
+        NotePass(cmd, "particles");
         SDL_BindGPUGraphicsPipeline(pass, pipeline);
         SDL_GPUViewport vp = { 0.0f, 0.0f, (float)backWidth, (float)backHeight, 0.0f, 1.0f };
         SDL_Rect scissor = { 0, 0, backWidth, backHeight };
@@ -2332,6 +2341,51 @@ struct Executor : GfxExecutor {
 
     // ---- frame execution ----
 
+    const char *PipelineName(SDL_GPUGraphicsPipeline *p) const
+    {
+        struct { SDL_GPUGraphicsPipeline *p; const char *n; } known[] = {
+            { spatialAAPipeline, "spatial AA" }, { dustVolumePipeline, "dust volume" }, { dustCompositePipeline, "dust composite" },
+            { motionBlurPipeline, "motion blur" }, { bloomBrightPassPipeline, "bloom bright" }, { bloomBlurPipeline, "bloom blur" },
+            { bloomCompositePipeline, "bloom composite" }, { particlePipeline, "particles" }, { shadowPipeline, "shadow" },
+            { lensGrimePipeline, "lens grime" }, { speedStreakPipeline, "speed streak" }, { dofPipeline, "depth of field" },
+            { godRaysPipeline, "god rays" }, { fogPipeline, "fog" }, { colorGradingPipeline, "color grading" },
+        };
+        for (auto &k : known)
+            if (k.p != nullptr && k.p == p)
+                return k.n;
+        return "post-process";
+    }
+
+    void NotePass(SDL_GPUCommandBuffer *cmd, const std::string &name)
+    {
+        SDL_InsertGPUDebugLabel(cmd, name.c_str());
+        if (!passLogged && Sys_GetOption("video.gpu_pass_log", 0) != 0)
+            passTrail.push_back({ cmd, name });
+    }
+
+    void LogPassTrail()
+    {
+        if (passLogged || Sys_GetOption("video.gpu_pass_log", 0) == 0) {
+            passTrail.clear();
+            return;
+        }
+        ++passFrames;
+        if (passFrames != 600 && passFrames != 3000 && passFrames != 6000) {   // menu, then race frames
+            passTrail.clear();
+            return;
+        }
+        std::string line;
+        SDL_GPUCommandBuffer *current = nullptr;
+        int buffer = -1, ordinal = 0;
+        for (auto &e : passTrail) {
+            if (e.first != current) { current = e.first; buffer++; ordinal = 0; line += " | cmd buffer " + std::to_string(buffer) + ":"; }
+            line += " " + std::to_string(ordinal++) + "=" + e.second;
+        }
+        Sys_Log("gpu passes (render encoders in order, frame %llu):%s", (unsigned long long)passFrames, line.c_str());
+        passLogged = passFrames >= 6000;
+        passTrail.clear();
+    }
+
     void GetStreamBufferBytes(unsigned long long *vb, unsigned long long *ib, unsigned long long *upload) override
     {
         *vb = vertexCapacity;
@@ -2497,7 +2551,11 @@ struct Executor : GfxExecutor {
             }
             (*cleared)++;
         }
-        return SDL_BeginGPURenderPass(cmd, &color, 1, &depth);
+        SDL_GPURenderPass *pass = SDL_BeginGPURenderPass(cmd, &color, 1, &depth);
+        if (pass != NULL)
+            NotePass(cmd, target == NULL ? std::string("scene back buffer") :
+                          "scene target " + std::to_string(w) + "x" + std::to_string(h));
+        return pass;
     }
 
     void Execute(GfxFrame &frame, std::vector<GfxTexture *> &textures, GfxReadback &readback, bool present,
@@ -2559,6 +2617,7 @@ struct Executor : GfxExecutor {
             depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
                 SDL_GPURenderPass *spass = SDL_BeginGPURenderPass(cmd, &color, 1, &depth);
                 if (spass != NULL) {
+                    NotePass(cmd, "shadow map");
                     SDL_BindGPUGraphicsPipeline(spass, ShadowPipeline());
                     SDL_GPUViewport svp = { 0.0f, 0.0f, (float)shadowSize, (float)shadowSize, 0.0f, 1.0f };
                     SDL_Rect sscissor = { 0, 0, shadowSize, shadowSize };
@@ -3439,6 +3498,7 @@ struct Executor : GfxExecutor {
             reading->serial = ++readbackSerial;
             submitted = reading->fence != nullptr;
         } else submitted = SDL_SubmitGPUCommandBuffer(cmd);
+        LogPassTrail();
         if (fogProbeCaptured) {
             fogProbeCaptured = 0;
             fogProbeArmed = 0;
