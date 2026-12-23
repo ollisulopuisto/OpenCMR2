@@ -41,6 +41,12 @@ static bool separate=false,legacy=false,windEnabled=true;static int reactEnabled
 #include "RallyRoute.h"
 // SceneryPack.cpp reads the stage route (brush extrusion); this test has no route, so define empty globals.
 RallyRouteNode *g_routeNodes=nullptr;int g_routeNodeCount=0;
+// Rounded crests (RoadCrestDraw.h): the offsets of a strip's cards, set by the tests below.
+struct Mesh;static const float *crestOffsets=nullptr;const float *RoadCrest_MeshOffsets(const Mesh *){return crestOffsets;}
+static const float kCrest[4]={.05f,.02f,.05f,.02f}; // card corners x=0, x=8 (top, bottom)
+// Same body as `flat`, moved with the 8 wide card at every vertex.
+static bool FollowsCrest(const std::vector<GfxVertex>&flat,const std::vector<GfxVertex>&now){if(flat.empty()||flat.size()!=now.size())return false;
+ for(size_t i=0;i<flat.size();i++)if(std::fabs(now[i].x-flat[i].x)>1e-5f||std::fabs(now[i].z-flat[i].z)>1e-5f||std::fabs(now[i].y-flat[i].y-(.05f-.03f*flat[i].x/8))>2e-3f)return false;return true;}
 D3DTextureManager* CGraphics::m_pTextureManager=nullptr;
 unsigned int CGraphics::m_textureCount=0;
 struct SceneryPackTestAccess {
@@ -102,6 +108,9 @@ static int FixedIntegration(){
  hedgeMode=-1;CHECK(draw());CHECK(captured.size()==54); // unselected enhancement stays OFF
  hedgeMode=1;CHECK(draw());CHECK(captured.size()>54);auto grown=captured.size();CHECK(alphaReads>0);
  for(auto&x:captured)CHECK(x.z>=10-1e-5); // all added depth is away from z=0 road
+ // On a rounded crest the hedge body and the plain relief both move with the card.
+ for(int hedge:{1,0}){hedgeMode=hedge;SceneryPack_Clear();CHECK(draw());auto flat=captured;crestOffsets=kCrest;SceneryPack_Clear();CHECK(draw());CHECK(FollowsCrest(flat,captured));CHECK(draw());CHECK(FollowsCrest(flat,captured));crestOffsets=nullptr;SceneryPack_Clear();}
+ hedgeMode=1;CHECK(draw());
  hedgeMode=0;CHECK(draw());CHECK(captured.size()==54); // live option invalidates cache
  hedgeMode=1;GfxMatrix moved=identity;moved._41=2;Gfx_SetTransform(GFX_TRANSFORM_WORLD,&moved);
  CHECK(draw());CHECK(captured.size()==54); // non-identity world declines only the body
@@ -142,6 +151,7 @@ static int GenericIntegration(){
  CHECK(!draw()&&captured.empty());                 // default off
  genericMode=1;CHECK(!draw()&&!captured.empty());  // volume added, original card still drawn by the game
  auto grown=captured.size();for(auto&x:captured)CHECK(x.z>=10-1e-5f&&x.z<=14+1e-4f&&x.x>=-1e-4f&&x.x<=8+1e-4f);
+ {auto flat=captured;crestOffsets=kCrest;CHECK(!draw()&&FollowsCrest(flat,captured));crestOffsets=nullptr;} // rounded crest: the body moves with its card
  genericMode=0;CHECK(!draw()&&captured.empty());genericMode=1;
  stageMask=StageGates::kTextures|StageGates::kFixedStrips;CHECK(!draw()&&captured.empty());stageMask=StageGates::kGenericStrips;
  stripCutout=false;CHECK(!draw()&&captured.empty());stripCutout=true;

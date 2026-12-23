@@ -100,8 +100,11 @@ Keep spectators 2D as specified below.
   The strip that is given up is drawn as verge on the road's own surface, so
   steep banks no longer keep corners sharp. Zero overshoot on all 188 models.
   Checked natively on France only. Junction corners over 60 degrees stay.
-- Next: crests keep their original vertical facets, and corners at a
-  mesh's open edge cannot move.
+- Rounded crests and dips behind `--road-crest-rounding 1` (default off):
+  drawing only, at most 10 cm off the original height, with cars, marks,
+  shadows, scenery and pack-built strip bodies drawn to fit. Next: a native
+  drive over real jumps, and FPS, before it can go into a preset.
+- Corners at a mesh's open edge cannot move.
 
 ## Spectators
 

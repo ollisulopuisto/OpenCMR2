@@ -1,4 +1,7 @@
 #include <stdlib.h>
+#include "RoadCrestDraw.h"
+#include <deque>
+#include <vector>
 #include "FloatToInt.h"
 #include <stdio.h>
 #include <stddef.h>
@@ -1277,6 +1280,14 @@ float g_sceneLightBasisF[9];
 // GLOBAL: CMR2 0x005210ec
 char g_strShadowMeshName[] = "SHAD%d";
 
+// OpenCMR2: shadow meshes re-cut along the ground of rounded crests; a deque
+// so that the meshes' pointers stay valid. Freed with the lighting.
+struct CrestShadow {
+    std::vector<unsigned char> vertices, triangles;
+    std::vector<int> levels;
+    std::vector<int> counts;
+};
+static std::deque<CrestShadow> g_crestShadows;
 // PORT: native copies of the lighting records (see Scene_LoadLighting).
 static BYTE *g_sceneLightNative;
 
@@ -1438,6 +1449,29 @@ void Scene_LoadLighting(int *pData)
             pItem->intensity = 0x10000;
         }
     }
+    // OpenCMR2: rounded crests (video.road_crest_rounding): the baked shadows
+    // follow the drawn ground; collision and the lighting items stay.
+    if (RoadCrest_Active()) {
+        for (zone = 0; zone < *g_sceneLightData; zone++) {
+            pHeader = g_sceneLightZones[zone].pMesh;
+            g_crestShadows.emplace_back();
+            CrestShadow &s = g_crestShadows.back();
+            for (item = 0; item < g_sceneLightZones[zone].itemCount; item++)
+                s.counts.push_back(g_sceneLightZones[zone].pItems[item].vertexCount);
+            if (!RoadCrest_DrapeShadow(pHeader->pVertices, pHeader->vertexCount, pHeader->pTriangles, pHeader->triangleCount,
+                                       pHeader->pLevels, s.counts, s.vertices, s.triangles, s.levels)) {
+                g_crestShadows.pop_back();
+                continue;
+            }
+            pHeader->pVertices = (MeshVertexF *)s.vertices.data();
+            pHeader->vertexCount = (int)(s.vertices.size() / 0x30);
+            pHeader->pTriangles = (MeshTriangle *)s.triangles.data();
+            pHeader->triangleCount = (int)(s.triangles.size() / sizeof(MeshTriangle));
+            pHeader->pLevels = s.levels.data();
+            for (item = 0; item < g_sceneLightZones[zone].itemCount; item++)
+                g_sceneLightZones[zone].pItems[item].vertexCount = s.counts[item];
+        }
+    }
     // Each shadow triangle takes the texture of its item's object; until then
     // its texture field holds the index of the item.
     for (zone = 0; zone < *g_sceneLightData; zone++) {
@@ -1533,6 +1567,7 @@ int Scene_FreeLighting(void)
         CFileBuffer::FreeGenericFileBuffer(g_sceneShadowMeshes);
         g_sceneShadowMeshes = NULL;
     }
+    g_crestShadows.clear();
     if (g_sceneSectorFlags != NULL) {
         CFileBuffer::FreeGenericFileBuffer(g_sceneSectorFlags);
         g_sceneSectorFlags = NULL;

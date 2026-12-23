@@ -145,6 +145,11 @@ add_test(NAME road_rounding COMMAND road_rounding_test)
 # Manual offline diagnostic over owned extracted render models (not a ctest).
 add_executable(road_rounding_probe road_rounding_probe.cpp)
 target_include_directories(road_rounding_probe PRIVATE ${PROJECT_SOURCE_DIR}/game)
+add_executable(road_crest_test road_crest.cpp)
+target_include_directories(road_crest_test PRIVATE ${PROJECT_SOURCE_DIR}/game)
+add_test(NAME road_crest COMMAND road_crest_test)
+add_executable(road_crest_probe road_crest_probe.cpp)
+target_include_directories(road_crest_probe PRIVATE ${PROJECT_SOURCE_DIR}/game)
 add_executable(tree_wind_cache_test tree_wind_cache.cpp)
 target_include_directories(tree_wind_cache_test PRIVATE ${PROJECT_SOURCE_DIR}/game)
 add_test(NAME tree_wind_cache COMMAND tree_wind_cache_test)
@@ -276,6 +281,10 @@ if(OPENCMR2_BINK_TEST_DATA_DIR)
             ${CMAKE_CURRENT_SOURCE_DIR}/stage_lighting.py --probe $<TARGET_FILE:stage_probe>
             --data ${OPENCMR2_BINK_TEST_DATA_DIR})
         set_tests_properties(stage_lighting PROPERTIES TIMEOUT 300)
+        add_test(NAME road_crest_parity COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/road_crest_parity.py --probe $<TARGET_FILE:stage_probe>
+            --data ${OPENCMR2_BINK_TEST_DATA_DIR})
+        set_tests_properties(road_crest_parity PROPERTIES TIMEOUT 600)
     endif()
     file(GLOB_RECURSE BINK_TEST_FILES "${OPENCMR2_BINK_TEST_DATA_DIR}/*.bik" "${OPENCMR2_BINK_TEST_DATA_DIR}/*.BIK")
     foreach(movie IN LISTS BINK_TEST_FILES)
