@@ -10324,6 +10324,186 @@
       "output_sha256": "f2c2e2859896582dce166784e520cc2f3fc745114412356c4fa32131a8f1d2e1"
     },
     {
+      "archive": "finhit.bfl",
+      "member": "bsht1a.dds",
+      "sha256": "a704c3f52e8dafbca53392f508705e88ae39b75c5a907136d95498c1e1ff0879",
+      "bytes": 8320,
+      "width": 128,
+      "height": 64,
+      "repeat": [
+        false,
+        false
+      ],
+      "output": "bsht1a-finhit.rgba",
+      "kind": "full-canvas-cutout",
+      "category": "hedge-strip",
+      "stage": "generic",
+      "usage": "temp.sht full-canvas strip",
+      "output_sha256": "fbdf0f0c6a50f811506264566489b256436272b929ac93bd606e95d4a6c49fa6"
+    },
+    {
+      "archive": "finhit.bfl",
+      "member": "bsht1b.dds",
+      "sha256": "43f29287c4cbf9025a3ef23c798f7281f3659a7d58bad68e46b8231103827b08",
+      "bytes": 8320,
+      "width": 128,
+      "height": 64,
+      "repeat": [
+        false,
+        false
+      ],
+      "output": "bsht1b-finhit.rgba",
+      "kind": "full-canvas-cutout",
+      "category": "hedge-strip",
+      "stage": "generic",
+      "usage": "temp.sht full-canvas strip",
+      "output_sha256": "c2703f8dc7d5ffbe5ba479d20a0b279bb72cb6f89eadaf8ee919f273b617f893"
+    },
+    {
+      "archive": "finhit.bfl",
+      "member": "bsht1c.dds",
+      "sha256": "ec99468ada477ba4787c890a9ea150d79c07e025b7a0e4c37cbd68473f84776d",
+      "bytes": 8320,
+      "width": 128,
+      "height": 64,
+      "repeat": [
+        false,
+        false
+      ],
+      "output": "bsht1c-finhit.rgba",
+      "kind": "full-canvas-cutout",
+      "category": "hedge-strip",
+      "stage": "generic",
+      "usage": "temp.sht full-canvas strip",
+      "output_sha256": "00605236ab55d40da95f0914a839574b9b4245e07e4d206bb615baa639884107"
+    },
+    {
+      "archive": "finhit.bfl",
+      "member": "bsht1d.dds",
+      "sha256": "a8d1fc30613ae97e8d4343b7147c10c0962767443eb8448fc2c749544e361a6f",
+      "bytes": 8320,
+      "width": 128,
+      "height": 64,
+      "repeat": [
+        false,
+        false
+      ],
+      "output": "bsht1d-finhit.rgba",
+      "kind": "full-canvas-cutout",
+      "category": "hedge-strip",
+      "stage": "generic",
+      "usage": "temp.sht full-canvas strip",
+      "output_sha256": "ac0d27df62d31d502083026437e64b747ea8abdc67433b22c7ab9752cfb39ab8"
+    },
+    {
+      "archive": "finhit.bfl",
+      "member": "bsht1e.dds",
+      "sha256": "2b93fd1616f7b5a909f05ff9762e007fb60309bfb4926f54c05168ebaf440a93",
+      "bytes": 8320,
+      "width": 128,
+      "height": 64,
+      "repeat": [
+        false,
+        false
+      ],
+      "output": "bsht1e-finhit.rgba",
+      "kind": "full-canvas-cutout",
+      "category": "hedge-strip",
+      "stage": "generic",
+      "usage": "temp.sht full-canvas strip",
+      "output_sha256": "a8c476d9525bc554eeb05da35b4ceddf73bb3a3cc3c1ac681a9656f5233bca92"
+    },
+    {
+      "archive": "finlot.bfl",
+      "member": "bsht1a.dds",
+      "sha256": "f0881d5467cbef1c76e7b6231a941a8011137d819fa5803c87988ce703a86e20",
+      "bytes": 4224,
+      "width": 64,
+      "height": 64,
+      "repeat": [
+        false,
+        false
+      ],
+      "output": "bsht1a-finlot.rgba",
+      "kind": "full-canvas-cutout",
+      "category": "hedge-strip",
+      "stage": "generic",
+      "usage": "temp.sht full-canvas strip",
+      "output_sha256": "fc2a58f736bf626221a82d78c2675d91f6bd8ee4eb628de403af01c0a50b4b65"
+    },
+    {
+      "archive": "finlot.bfl",
+      "member": "bsht1b.dds",
+      "sha256": "f4b5e4adb937b792c55482dd2147f92540a5d37ebc2a1f56d96eab686cb4aa55",
+      "bytes": 4224,
+      "width": 64,
+      "height": 64,
+      "repeat": [
+        false,
+        false
+      ],
+      "output": "bsht1b-finlot.rgba",
+      "kind": "full-canvas-cutout",
+      "category": "hedge-strip",
+      "stage": "generic",
+      "usage": "temp.sht full-canvas strip",
+      "output_sha256": "8bfc4085c14b206894e748cf1f1b557902bce563c356f84c5ba3e6a0fe175d07"
+    },
+    {
+      "archive": "finlot.bfl",
+      "member": "bsht1c.dds",
+      "sha256": "e984c99dafa8890a64a90bccec4a161bd27ed3d437773136f8742248d084ad6d",
+      "bytes": 4224,
+      "width": 64,
+      "height": 64,
+      "repeat": [
+        false,
+        false
+      ],
+      "output": "bsht1c-finlot.rgba",
+      "kind": "full-canvas-cutout",
+      "category": "hedge-strip",
+      "stage": "generic",
+      "usage": "temp.sht full-canvas strip",
+      "output_sha256": "40718377462a2f0af4e043683cdc5453bfa922b56196d73f5cb348988cd4d1fe"
+    },
+    {
+      "archive": "finlot.bfl",
+      "member": "bsht1d.dds",
+      "sha256": "8527b48b9fbda95160acdefc3fbbe29d130fc5dc8b37184c40cedf3adc766f66",
+      "bytes": 4224,
+      "width": 64,
+      "height": 64,
+      "repeat": [
+        false,
+        false
+      ],
+      "output": "bsht1d-finlot.rgba",
+      "kind": "full-canvas-cutout",
+      "category": "hedge-strip",
+      "stage": "generic",
+      "usage": "temp.sht full-canvas strip",
+      "output_sha256": "4bc070c9c86087a4b51e32381daf3cc2268fa4cf029ed7619452061ffe8a5bf9"
+    },
+    {
+      "archive": "finlot.bfl",
+      "member": "bsht1e.dds",
+      "sha256": "00aecdb7e079cfc096ad407cca7f50249f4c6ebe78d21a3655b477d30dafbb5d",
+      "bytes": 4224,
+      "width": 64,
+      "height": 64,
+      "repeat": [
+        false,
+        false
+      ],
+      "output": "bsht1e-finlot.rgba",
+      "kind": "full-canvas-cutout",
+      "category": "hedge-strip",
+      "stage": "generic",
+      "usage": "temp.sht full-canvas strip",
+      "output_sha256": "ffe95db12ea9c49c60013b3d8200dad94f8a421d42a7d88d5ffe0070e2cde001"
+    },
+    {
       "archive": "aushit.bfl",
       "member": "bsh_sh1a.dds",
       "sha256": "218db30dafb535f35cffd1a265536fb9bcf3c9ca2c641e66f20bea9ad94f8a8a",

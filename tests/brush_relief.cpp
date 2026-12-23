@@ -104,6 +104,17 @@ int main() {
         CHECK(!BrushRelief::AwayFromRoadWide(qa,qb,nn,bendRoute,4,away));
         // Horizontal quad: never a wall.
         float up[3]={0,1,0};CHECK(!BrushRelief::AwayFromRoadWide(qa,qb,up,roadPos,2,away));
+        // Every-card variant (generic strips, Finland1 strip hedges): the wide answer
+        // first, then any side that never comes nearer a road or stays far from all of them.
+        CHECK(BrushRelief::AwayFromRoadClear(qa,qb,nn,roadPos,2,away) && away[2] < -0.99f);
+        CHECK(BrushRelief::AwayFromRoadClear(qa,qb,nn,road100,2,away) && away[2] < -0.99f);
+        CHECK(BrushRelief::AwayFromRoadClear(qa,qb,nn,farRoad,2,away) && away[2] < -0.99f);       // 500 units out
+        CHECK(BrushRelief::AwayFromRoadClear(qa,qb,flipped,farRoad,2,away) && away[2] < -0.99f);  // winding still irrelevant
+        CHECK(BrushRelief::AwayFromRoadClear(qa,qb,nn,endRoad,2,away) && std::fabs(away[2]) > 0.99f);   // side-on: along the road
+        for (const float *p : {qa, qb})   // the chosen side never brings an end nearer the road
+            CHECK(BrushRelief::RouteDistance(endRoad,2,p[0],p[2]+away[2]*4.1f) >= BrushRelief::RouteDistance(endRoad,2,p[0],p[2]) - 1e-3f);
+        CHECK(!BrushRelief::AwayFromRoadClear(qa,qb,nn,bendRoute,4,away));   // roads close on both sides
+        CHECK(!BrushRelief::AwayFromRoadClear(qa,qb,up,farRoad,2,away));
         float awayN[3]={0,0,-1};
         std::vector<BrushRelief::Vertex> vv;
         CHECK(BrushRelief::Build(c,awayN,alpha,AW,AH,100,true,vv,BrushRelief::kVolumeSlices));

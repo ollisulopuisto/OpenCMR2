@@ -5444,5 +5444,75 @@
     "height": 64,
     "kind": "tree",
     "category": "multi-tree-strip"
+  },
+  "finhit.bfl/bsht1a.dds": {
+    "sha256": "a704c3f52e8dafbca53392f508705e88ae39b75c5a907136d95498c1e1ff0879",
+    "width": 128,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "finhit.bfl/bsht1b.dds": {
+    "sha256": "43f29287c4cbf9025a3ef23c798f7281f3659a7d58bad68e46b8231103827b08",
+    "width": 128,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "finhit.bfl/bsht1c.dds": {
+    "sha256": "ec99468ada477ba4787c890a9ea150d79c07e025b7a0e4c37cbd68473f84776d",
+    "width": 128,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "finhit.bfl/bsht1d.dds": {
+    "sha256": "a8d1fc30613ae97e8d4343b7147c10c0962767443eb8448fc2c749544e361a6f",
+    "width": 128,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "finhit.bfl/bsht1e.dds": {
+    "sha256": "2b93fd1616f7b5a909f05ff9762e007fb60309bfb4926f54c05168ebaf440a93",
+    "width": 128,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "finlot.bfl/bsht1a.dds": {
+    "sha256": "f0881d5467cbef1c76e7b6231a941a8011137d819fa5803c87988ce703a86e20",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "finlot.bfl/bsht1b.dds": {
+    "sha256": "f4b5e4adb937b792c55482dd2147f92540a5d37ebc2a1f56d96eab686cb4aa55",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "finlot.bfl/bsht1c.dds": {
+    "sha256": "e984c99dafa8890a64a90bccec4a161bd27ed3d437773136f8742248d084ad6d",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "finlot.bfl/bsht1d.dds": {
+    "sha256": "8527b48b9fbda95160acdefc3fbbe29d130fc5dc8b37184c40cedf3adc766f66",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
+  },
+  "finlot.bfl/bsht1e.dds": {
+    "sha256": "00aecdb7e079cfc096ad407cca7f50249f4c6ebe78d21a3655b477d30dafbb5d",
+    "width": 64,
+    "height": 64,
+    "kind": "tree",
+    "category": "hedge-strip"
   }
 }

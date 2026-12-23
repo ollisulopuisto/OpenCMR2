@@ -33,10 +33,17 @@ Next, in order:
    Greece, Sweden, Italy, Australia, Kenya and the UK are hash-pinned (PRs
    #425, #426, #428, #429, #430 and #432). Japan and the
    Challenge stages reuse those cards byte for byte. Trees convert with
-   `--tree-coverage all`. Spectators stay 2D with the existing sway. Still
-   open: forest strips, hedge rows and multi-tree atlases in every new
-   country. Their stage-mesh UV use is unverified, and native appearance
-   and FPS are unchecked.
+   `--tree-coverage all`. Spectators stay 2D with the existing sway.
+   Multi-tree atlases are split per billboard (#460, #466). Forest strips
+   and hedge rows get a body behind the card with `--generic-strips 1`
+   (#454, default off). Offline, 94-100% of every country's strip and
+   hedge quads now get one (README, "Forest strips and hedge rows on every
+   other stage", `strip_inventory.py`), including the UK stages uk01-uk11,
+   trapezoid and low hedge cards, and far or side-on cards. Still flat:
+   cards with a road close on both sides (mostly French hairpins), folded
+   cards, UK hedge tops and the palace cards. Native look and FPS of the
+   wider coverage are unchecked; the flag stays out of `--all-mods` until
+   the FPS cost is measured on a quiet machine.
 4. **Tree look fixes.** With `--tree-coverage all`, dense crowns are now
    silhouette volumes, not smoothed shells
    (tools/scenery-patch/README.md, "Silhouette volume trees"). A front card

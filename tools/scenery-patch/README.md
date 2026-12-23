@@ -530,7 +530,11 @@ tables still match an install. Nothing but hashes is committed.
 | Kenya | `bsh_sha/b/c/z` | `tre_kn1a/b/c/z` |
 | UK (challenge stages) | `bsh_uk1a-d`, `hdg_md1a/b`, `hdg_mr2a/b` | `tre_fl1*`, `tre_fs1*`, `tre_st1*/st2*`, `treshf1-3*`, `tsh_*` |
 | Japan | - | same bytes as the UK `treshf3b/c`, `tsh_*` and Greece `tre_fr*` cards |
-| Finland fin02-10, France fra02-10 | already indexed cutouts | already indexed cutouts |
+| Finland fin02-10 | `bsht1a-e` (low brush rows) | `tresh*`, `tresbg1a-d`, `tresfg1a-d` |
+| France fra02-10 | already indexed cutouts | already indexed cutouts |
+
+The UK stages themselves (uk01-uk11) have rows too: the first rollout's stage
+pattern only matched three-letter codes, so only cha08 had the UK cards.
 
 Offline stage-mesh check (temp.sht/temp.c3d of every hi archive): all these
 cards are drawn as whole-canvas quads, none through sub-rectangle UVs.
@@ -541,14 +545,49 @@ placed through sub-rectangle UVs in temp.obj, so they need a per-tree atlas
 path; they are not in this rollout.
 
 Shape (game/StripVolume.h), from each card's own verified alpha: a card that is
-opaque down to the ground gets the Finland hedge body (darker back and mid
-card, stepped top cap, risers, end walls); a card with sky between its trees is
-split into trees by alpha column runs, and each tree gets a blade perpendicular
-to the card. Everything sits behind the card on the side away from the route
-(at most 4 units, the same route probe as the Finland hedge); the original card
-is still drawn by the game. Cards whose UVs are cropped, that are not vertical
-or that have no unambiguous route side within 60 units stay flat. Beyond
-`video.tree_3d_radius` (default 250) the body is not drawn.
+opaque down to the ground gets two more textured layers and a darker back card;
+a card with sky between its trees is split into trees by alpha column runs, and
+each tree gets a blade perpendicular to the card. Everything sits behind the
+card on the side away from the route (at most 4 units); the original card is
+still drawn by the game. Beyond `video.tree_3d_radius` (default 250) the body
+is not drawn.
+
+Which cards get a body (`FitQuad`): full-canvas UVs, both vertical edges
+pointing down, at least 0.9 units tall, and the bottom corners within a quarter
+of the card's width of the vertical plane through its top edge. The four
+corners need not be an affine parallelogram: about a third of the strips are
+trapezoids whose bottom edge follows the ground, and the body (the same four
+corners shifted away from the road) follows them. The side comes from
+`BrushRelief::AwayFromRoadClear`: the strict test (facing the road within 60
+units), then the wide one (a clear gain within 150), then any side along which
+the card's middle and both ends never come nearer a road point, or stay at least
+25 units from all of them. Cards with a road close by on both sides stay flat.
+
+`strip_inventory.py --input-dir <owned data> [--stage swe] [--detail lo]`
+mirrors these rules offline over every stage's temp.sht/temp.c3d/temp.obj and
+prints, per stage and card, how many quads get a body and why the rest stay
+flat (numbers only; `test_strip_inventory.py` pins the mirror to the C++ cases).
+Hi archives, generic stages (lo gives the same counts):
+
+| Country | Vegetation quads | Body before (strict, planar, 1.5+ units) | Body now |
+| --- | --- | --- | --- |
+| Australia | 16,188 | 5,671 (35%) | 16,074 (99%) |
+| Finland fin02-10 | 17,400 | 7,951 (46%) | 17,396 (100%) |
+| France fra02-10 | 24,478 | 5,283 (22%) | 22,892 (94%) |
+| Greece gre02-11 | 16,916 | 7,693 (45%) | 16,750 (99%) |
+| Italy | 10,777 | 6,975 (65%) | 10,726 (100%) |
+| Kenya | 15,142 | 6,910 (46%) | 15,114 (100%) |
+| Sweden | 9,015 | 5,369 (60%) | 9,012 (100%) |
+| UK uk01-11 | 12,005 | 0 (no stage rows) | 11,488 (96%) |
+| Japan | 224 | 20 (9%) | 159 (71%) |
+| Challenge | 8,518 | not measured | 8,306 (98%) |
+
+Still flat: France 1,324 quads with a road close on both sides (hairpins), a
+few hundred folded or leaning cards, the UK hedge tops `hdg_md1t/mr2t` (opaque,
+horizontal: the UK hedges are already boxes) and the `pal_*` palace and gate
+cards (rejected, drawn through cropped UVs). Layers keep the card's corner
+heights, so on ground that falls away behind a card their bottoms can float;
+dense cards hide that from the road, sparse ones may not.
 
 ### Reviewed fixed-cutout extension
 

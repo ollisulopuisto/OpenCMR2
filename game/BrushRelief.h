@@ -154,6 +154,41 @@ inline bool AwayFromRoadWide(const float *qa, const float *qb, const float *norm
     return true;
 }
 
+// Every-card variant (generic strips, Finland1 strip hedges): the wide answer
+// where there is one. Otherwise a side is still safe when the wall's middle and
+// both ends, pushed the full extrusion depth that way, either never come nearer
+// any road point (side-on cards: the body runs along the road, never into it) or
+// stay at least kClearDist from every road point (cards far out in the scenery,
+// where no road is near enough for the body to matter). The side with the larger
+// smallest gain wins; an exact tie takes the +normal side. A wall with a road
+// close by on both sides, where each side approaches one of them, stays flat.
+constexpr float kClearDist = 25.f;
+inline bool AwayFromRoadClear(const float *qa, const float *qb, const float *normal, const float *routeXZ, int nodes, float away[3]) {
+    if (AwayFromRoadWide(qa, qb, normal, routeXZ, nodes, away)) return true;
+    if (!routeXZ || nodes < 1 || !qa || !qb || !normal) return false;
+    float nx = normal[0], nz = normal[2], nl = std::sqrt(nx * nx + nz * nz);
+    if (!std::isfinite(nl) || nl < 0.3f) return false;
+    nx /= nl; nz /= nl;
+    const float depth = kVolumeStep * kVolumeSlices + kReliefDepth;
+    float px[3] = {(qa[0] + qb[0]) * 0.5f, qa[0], qb[0]}, pz[3] = {(qa[2] + qb[2]) * 0.5f, qa[2], qb[2]};
+    float bestGain = -1e30f, bestSide = 0;
+    for (float s : {1.f, -1.f}) {
+        bool ok = true;
+        float gain = 1e30f;
+        for (int k = 0; k < 3 && ok; k++) {
+            float base = RouteDistance(routeXZ, nodes, px[k], pz[k]);
+            float moved = RouteDistance(routeXZ, nodes, px[k] + nx * s * depth, pz[k] + nz * s * depth);
+            if (!std::isfinite(base) || !std::isfinite(moved)) return false;
+            if (moved < base - 1e-3f && moved < kClearDist) ok = false;
+            gain = std::fmin(gain, moved - base);
+        }
+        if (ok && gain > bestGain + 1e-4f) { bestGain = gain; bestSide = s; }
+    }
+    if (bestSide == 0) return false;
+    away[0] = nx * bestSide; away[1] = 0; away[2] = nz * bestSide;
+    return true;
+}
+
 struct Vertex {
     float x, y, z;          // displaced position
     float u, v;             // sheet UV
