@@ -7,31 +7,29 @@
  * behavior is unit-testable off device.
  *
  * Two modes:
- *  - TOUCH_MODE_FLOATING (the new design): two independent floating
- *    circles that anchor where the thumb lands. The driving circle steers
- *    left/right, accelerates up and brakes down. The brake circle is
- *    neutral at touch-down: pull down to brake, farther down to brake and
- *    handbrake together, push up for the handbrake. Reversing up out of
- *    braking crosses to the handbrake without stopping in neutral.
+ *  - TOUCH_MODE_FLOATING: two circles that anchor where the thumbs land.
+ *    The steering thumb steers left/right and brakes when pulled down. The
+ *    pedal thumb accelerates up, brakes down and pulls the handbrake
+ *    sideways, either way. So steering, throttle, brake and handbrake all
+ *    work at the same time.
  *  - TOUCH_MODE_CLASSIC: fixed pads mirroring the traditional layout
  *    (steering pad, accelerate/brake buttons, handbrake button), retained
  *    as a selectable alternative.
  *
- * Settled semantics (user, 2026-11-01):
+ * Settled semantics:
+ *  - the layout above (user, 2026-12-24, after driving on an iPad; it
+ *    replaces the driving circle that did everything and the brake circle);
  *  - brake is available on BOTH circles and the brake inputs aggregate:
  *    releasing one pointer never cancels another pointer's brake (only the
  *    last release ends braking);
- *  - direction reversal switches brake to handbrake without a neutral
- *    stop in between;
  *  - all four inputs (steer, accelerate, brake, handbrake) combine freely;
  *  - the layout mirrors for left-handed use;
- *  - the classic pads stay available as a selectable mode.
- *
- * Agreed 2026-12-23: steering, throttle and brake are gradual with a small
- * dead zone; the driving circle follows a thumb that slides past its edge, so
- * changing direction is immediate; small pause and camera buttons sit in the
- * picture's top corners, gear buttons beside the brake thumb with a manual
- * gearbox.
+ *  - the classic pads stay available as a selectable mode;
+ *  - steering, throttle and brake are gradual with a small dead zone, the
+ *    travel is short, and a circle follows a thumb that slides past its
+ *    edge, so changing direction is immediate;
+ *  - small pause and camera buttons sit in the picture's top corners, gear
+ *    buttons beside the pedal thumb with a manual gearbox.
  *
  * NOT settled (user-owned design choices): every size/threshold in
  * TouchConfig is a placeholder default pending the user's design, and so
@@ -55,19 +53,20 @@ struct TouchConfig {
     TouchMode mode = TOUCH_MODE_FLOATING;
     TouchHand hand = TOUCH_HAND_RIGHT;
 
-    // Placeholder tunables (unsettled design): fractions of the window's
-    // short edge on both axes, so a millimetre counts the same either way.
-    float circleRadius = 0.12f;        // drawn circle, floating mode
-    float steerFullDeflection = 0.11f; // |dx| for full steering lock, inside the circle
-    float driveFullDeflection = 0.11f; // |dy| for full accelerate/brake
-    float steerDeadZone = 0.015f;      // |dx| that does not steer yet (2-3 mm on an iPad)
-    float driveDeadZone = 0.012f;      // |dy| that neither accelerates nor brakes yet
+    // Fractions of the window's short edge on both axes, so a millimetre
+    // counts the same either way: 0.0064 is 1 mm on an 11-inch iPad.
+    float circleRadius = 0.09f;         // drawn circle, floating mode
+    float steerFullDeflection = 0.075f; // |dx| for full steering lock (12 mm)
+    float steerDeadZone = 0.006f;       // |dx| that does not steer yet (1 mm)
+    float steerEase = 0.35f;            // 0 = lock follows the thumb evenly; more = finer around the middle
+    float steerBrakeDeadZone = 0.028f;  // steering thumb: a sweeping thumb drops a few mm without braking
+    float driveFullDeflection = 0.055f; // |dy| for full accelerate/brake beyond the dead zone's edge
+    float driveDeadZone = 0.008f;       // pedal thumb: |dy| that neither accelerates nor brakes yet
+    float handbrakeOn = 0.045f;         // pedal thumb: |dx| that pulls the handbrake (7 mm)...
+    float handbrakeOff = 0.028f;        // ...and that lets it go again
     float buttonRadius = 0.045f;       // drawn pause/camera/gear buttons
     float buttonReach = 0.065f;        // how near a touch must land to press one
     bool buttons = false;              // pause and camera buttons shown
-    float neutralRadius = 0.015f;      // dead zone around a fresh anchor
-    float bothDeflection = 0.16f;      // brake circle: dy for brake+handbrake
-    float handbrakeDeflection = 0.05f; // brake circle: -dy for handbrake
 };
 
 // Aggregated driving inputs from all live pointers.
@@ -106,10 +105,10 @@ public:
 
     TouchInput Input() const;
 
-    // Rendering support: the driving pad, the brake pad (floating mode) or
+    // Rendering support: the steering pad, the pedal pad (floating mode) or
     // the fixed classic pads. Inactive pads return active == false.
     TouchPad DrivePad() const;
-    TouchPad BrakePad() const;
+    TouchPad PedalPad() const;
 
     // Fixed classic-mode regions in normalized window coordinates (already
     // mirrored for the configured hand), each with its pressed state and
@@ -137,14 +136,13 @@ public:
 private:
     enum Role {
         ROLE_NONE,
-        ROLE_DRIVE,          // floating driving circle; steering pad in classic mode
-        ROLE_BRAKE_CIRCLE,   // floating brake/handbrake circle
+        ROLE_DRIVE,          // floating steering circle; steering pad in classic mode
+        ROLE_PEDALS,         // floating accelerate/brake/handbrake circle
         ROLE_BUTTON_ACCEL,   // classic fixed buttons
         ROLE_BUTTON_BRAKE,
         ROLE_BUTTON_HANDBRAKE,
         ROLE_FIRST_SMALL_BUTTON, // + Button
     };
-    enum BrakeState { BRAKE_NEUTRAL, BRAKE_BRAKING, BRAKE_BOTH, BRAKE_HANDBRAKE };
 
     struct Pointer {
         int id = -1;
@@ -152,12 +150,11 @@ private:
         int sequence = 0;             // touch-down order; steering ownership placeholder
         float anchorX = 0.0f, anchorY = 0.0f;
         float x = 0.0f, y = 0.0f;
-        BrakeState brakeState = BRAKE_NEUTRAL;
+        bool handbrake = false;
     };
 
     Role RoleFor(float x, float y) const;
     void FollowThumb(Pointer &p) const;
-    void UpdateBrakeState(Pointer &p) const;
     const Pointer *Newest(Role role) const;
 
     TouchConfig m_config;

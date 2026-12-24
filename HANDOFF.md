@@ -98,6 +98,16 @@ tests/fog_beam_scene_matrix.cpp (red before). Known and unchanged: a beam starti
 camera is still dropped by the older run clamp.
 Tours of Kenya 1, Sweden 3, Greece 4, France 2, UK 4, Italy 4 (12 pictures each): no holes in road or ground.
 
+# iPad driving: two thumbs, four controls, direct steering (24 December 2026)
+
+Owner, after driving on the iPad: smooth frame rate, controls very sluggish, one hand should steer. New floating layout, their proposal:
+steering thumb left/right = steer, down = brake; pedal thumb up = accelerate, down = brake, sideways either way = handbrake. All four at
+once. TouchLayout.cpp; the old brake circle's states are gone, the classic pads are unchanged.
+The lag had three parts: 17 mm of travel to full lock (now 12), the gamepad stick curve (60% of the travel gives 41% of the lock at
+speed) and eased wheels. Touch now uses the game's direct steering mode (steeringInputMode 2) with a mild curve of its own; physics
+untouched. Options > Touch controls: Steering travel short/medium/long, Steering response direct/eased.
+The visual upgrades of macOS and Windows are now on by default on iPhone/iPad (kDesktopLook). Prepared packs (3D trees) still need a
+computer and are not used there. NOT driven on the iPad yet: feel, frame rate with the new look.
 # iPad: a name can be typed by tapping the letters (24 December 2026)
 
 Owner report: the name screen only gave AAA and "end" could not be reached. A tap pressed Return on the selected letter, wherever
