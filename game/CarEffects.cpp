@@ -1640,6 +1640,7 @@ void CarEffect_UpdateWheelSurfaceParticles(int car, bool emitParticles)
     // must not all land on the same GetFrameTime()/20 phase.
     static unsigned cloudPhase[8] = {};
     unsigned phase = ++cloudPhase[car];
+    const int rain = StageObject_GetViewWeatherStateByte(0) == 1 ? StageObject_GetViewWeatherField54(0) : 0;
     for (wheel = 0; wheel < 4; wheel++) {
         snow = 0;
         surface = pCar->wheelSurfaceType[wheel];
@@ -1821,7 +1822,8 @@ void CarEffect_UpdateWheelSurfaceParticles(int car, bool emitParticles)
         unsigned plumePeriod = plumeAmount >= 200 ? 1 : plumeAmount >= 100 ? 2 : 3;
         if (count > 0 && DustPlume_Surface(dirt, gravel, water, snow, ice) &&
             Sys_GetOption("video.dust_plume", 1) != 0 &&
-            ((phase + (unsigned)wheel + (unsigned)car) % plumePeriod == 0)) {
+            ((phase + (unsigned)wheel + (unsigned)car) % plumePeriod == 0) &&
+            DustPlume_RisesInRain(rain, phase * 4 + (unsigned)wheel)) {
             FixVector cloudWorld = g_trailPos[car][wheel];
             FixVector cloudVelocity = {-(pCar->cornerVelocity[wheel].x/4), 0x800,
                                        -(pCar->cornerVelocity[wheel].z/4)};

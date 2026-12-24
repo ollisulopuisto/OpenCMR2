@@ -40,6 +40,7 @@ void Billboard_Draw(SceneNode *camera);
 void Quad2D_DrawLayer(unsigned int layer);
 void StageWeather_DrawViewPrecipitation(int index, int view);
 void Scene_InitFixedMathTables(void);
+void CarEffect_UpdateWheelSurfaceParticles(int car, bool emitParticles);
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "particle draw: line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 
@@ -291,7 +292,41 @@ int main()
         for (int i = 0; i < 4; i++) CHECK(i % 2 == 1 ? flakes[1][i].r > flakes[0][i].r + 20 : Same(flakes[0][i], flakes[1][i]));
     }
 
+    // Four wheels on gravel, 40 steps: the dust cloud thins in light rain and stays away in heavy rain; what the wheels throw
+    // up does not. Falling snow leaves it alone.
+    Sys_SetOptionTemporary("video.dust_plume", 1);
+    Sys_SetOptionTemporary("video.dust_plume_amount", 200);
+    static Car rally;
+    static SceneNode bodyNode;
+    Place(bodyNode, nullptr, 0, nullptr);
+    g_carBuffer = g_cars[0] = &rally;
+    rally.pBodyNode = &bodyNode;
+    for (int w = 0; w < 4; w++) {
+        rally.wheelSurfaceType[w] = 0x16;
+        rally.cornerOnGround[w] = 1;
+        rally.wheelLoad[w] = 8 * ONE;
+    }
+    for (int type = 0x10; type <= 0x17; type++) types[type].flags = 1;
+    auto spawned = [&](int kind, int strength, bool clouds) {
+        weather.kind = kind;
+        weather.intensity = strength;
+        int n = 0;
+        for (int step = 0; step < 40; step++) {
+            for (int i = 0; i < g_particleCount; i++) g_particles[i].active = 0;
+            CarEffect_UpdateWheelSurfaceParticles(0, true);
+            for (int i = 0; i < g_particleCount; i++)
+                n += g_particles[i].active && (g_particles[i].pType == &g_particleTypes[DUST_PLUME_TYPE]) == clouds;
+        }
+        return n;
+    };
+    const int dry = spawned(0, 0, true), light = spawned(1, 26214, true);   // the game's light, middle and heavy rain
+    CHECK(dry == 160);
+    CHECK(light > 10 && light < 60);
+    CHECK(spawned(1, 45875, true) == 0 && spawned(1, ONE, true) == 0);
+    CHECK(spawned(2, ONE, true) == dry);
+    CHECK(spawned(1, ONE, false) > 40);
+
     capture->Take();
-    puts("particle draw: lamps on dust, spray, chips, dust volume, rain and snow; wheel specks along their motion");
+    puts("particle draw: lamps on dust, spray, chips, dust volume, rain and snow; wheel specks along their motion; no dust cloud in rain");
     return 0;
 }

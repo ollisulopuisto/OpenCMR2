@@ -98,6 +98,12 @@ tests/fog_beam_scene_matrix.cpp (red before). Known and unchanged: a beam starti
 camera is still dropped by the older run clamp.
 Tours of Kenya 1, Sweden 3, Greece 4, France 2, UK 4, Italy 4 (12 pictures each): no holes in road or ground.
 
+# No dust cloud in rain (24 December 2026)
+
+video.dust_plume trailed a dry cloud in heavy rain. DustPlume_RisesInRain thins the puffs with view 0's rain strength (the
+original thins its own wheel particles the same way), none from half strength up; chips and mud are unchanged, snowfall has no
+effect. tests/particle_draw.cpp drives CarEffect_UpdateWheelSurfaceParticles. The mud on the bodywork (body_dirt) is unchanged.
+Forced weather was looked at natively with a temporary hook: heavy rain and snow, cockpit and outside, no other fault seen.
 # Every stage photographed; headlights from behind no longer drawn in the sky (24 December 2026)
 
 --capture-stage reached stages 0-5 only, so the earlier "all 48 stages" survey had missed stages 7-10 of each country, the special

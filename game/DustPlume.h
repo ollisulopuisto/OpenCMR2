@@ -31,6 +31,12 @@ inline void DustPlume_Step(Particle &p, const FixVector &wind) {
 inline bool DustPlume_Surface(bool dirt, bool gravel, bool water, bool snow, bool ice) {
     return (dirt || gravel) && !water && !snow && !ice;
 }
+// Rain lays the dust, as the original does with its own wheel particles: rain 0..0x10000 (the view's strength) thins the puffs,
+// none from half strength up. `turn` spreads the ones left evenly over wheels and steps.
+inline bool DustPlume_RisesInRain(int rain, unsigned turn) {
+    if (rain <= 0) return true;
+    return (int)((turn * 40503u >> 4) % 0x8000u) >= rain;
+}
 // The original tiny wheel particles use some green-dominant country dirt
 // palettes. Do not amplify that grass-like tint into a whole soil cloud.
 inline void DustPlume_SoilTint(float &r,float &g,float &b) {
