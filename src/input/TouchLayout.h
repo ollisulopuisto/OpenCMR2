@@ -7,8 +7,8 @@
  * behavior is unit-testable off device.
  *
  * Two modes:
- *  - TOUCH_MODE_WHEEL (the standard): a steering wheel in a fixed place,
- *    turned by a thumb that goes round it, wherever it took hold. For the
+ *  - TOUCH_MODE_SECTORS (the standard): one thumb only steers, dragged left
+ *    or right from wherever it lands; up and down mean nothing. For the
  *    other thumb the gas, on for as long as it is down, and four sectors
  *    around where it landed: down only the brake, left gas and brake, right
  *    gas and handbrake, up only the handbrake. On or off, no aiming.
@@ -22,8 +22,9 @@
  *    as a selectable alternative.
  *
  * Settled semantics:
- *  - wheel and sectors: the owner's design, 2026-12-24, after finding two
- *    directions on both rails difficult;
+ *  - steering alone and the sectors: the owner's design, 2026-12-24, after
+ *    finding two directions on both rails difficult. A steering wheel to
+ *    turn round was tried the same day and dropped: it was reached for;
  *  - the rails' layout (user, 2026-12-24, after driving on an iPad; it
  *    replaces the driving circle that did everything and the brake circle);
  *    drawn as a rail along the main direction with an arrow on the knob for
@@ -52,7 +53,7 @@
 enum TouchMode {
     TOUCH_MODE_CLASSIC,
     TOUCH_MODE_FLOATING,
-    TOUCH_MODE_WHEEL,
+    TOUCH_MODE_SECTORS,
 };
 
 enum TouchHand {
@@ -75,11 +76,8 @@ struct TouchConfig {
     float driveDeadZone = 0.008f;       // pedal thumb: |dy| that neither accelerates nor brakes yet
     float handbrakeOn = 0.045f;         // pedal thumb: |dx| that pulls the handbrake (7 mm)...
     float handbrakeOff = 0.028f;        // ...and that lets it go again
-    // Wheel mode. The wheel's place counts from the picture's side and bottom.
-    float wheelRadius = 0.125f;         // to the middle of the rim (19 mm)
-    float wheelInset = 0.215f, wheelRaise = 0.42f; // its middle
-    float wheelFull = 90.0f;            // degrees round it for full lock
-    float wheelDead = 3.0f;             // degrees that do not steer yet
+    // Shown here before the first touch, from the picture's side and bottom: the steering just above the rev counter.
+    float padInset = 0.215f, pedalRaise = 0.42f, steerRaise = 0.30f;
     float sectorIn = 0.055f;            // pedal thumb: this far out a sector begins (9 mm)...
     float sectorOut = 0.043f;           // ...and this near the middle it is only gas again
     float sectorStick = 8.0f;           // degrees past a border before the next sector takes over
@@ -105,8 +103,7 @@ struct TouchPad {
     float currentX = 0.0f, currentY = 0.0f;
     float radius = 0.0f;
     float travel = 0.0f; // from the middle to full along the pad's rail, in short edges
-    int sector = 0;      // wheel mode's pedals: TouchControls::Sector
-    float angle = 0.0f;  // the wheel's, as drawn, degrees clockwise
+    int sector = 0;      // sectors mode's pedals: TouchControls::Sector
     float cross = 0.0f;  // the other direction in use: steering thumb's brake 0..1, handbrake -1 left or +1 right
 };
 
@@ -134,10 +131,17 @@ public:
     TouchPad DrivePad() const;
     TouchPad PedalPad() const;
 
-    // Wheel mode. The wheel is always there; so is the pedals' pad, held or
-    // not, at the place of the last touch.
+    // Sectors mode. Both pads are shown always, held or not, at the place of
+    // the last touch: a helper that is where the thumb goes anyway.
     enum Sector { SECTOR_GAS, SECTOR_BRAKE, SECTOR_GAS_BRAKE, SECTOR_HANDBRAKE, SECTOR_GAS_HANDBRAKE };
-    TouchPad WheelPad() const;
+    TouchPad SteerPad() const;
+    // Called for each frame the pads are drawn in: the place they stay at is
+    // that of a thumb held down for a moment, not of a tap that skips a
+    // loading screen or the look round before the start.
+    static const int kHoldFrames = 20;
+    void RememberPlaces();
+    // Takes over where the other's pads were touched last.
+    void KeepPlaces(const TouchControls &other);
     TouchPad SectorPad() const;
 
     // Fixed classic-mode regions in normalized window coordinates (already
@@ -171,7 +175,7 @@ private:
         ROLE_BUTTON_ACCEL,   // classic fixed buttons
         ROLE_BUTTON_BRAKE,
         ROLE_BUTTON_HANDBRAKE,
-        ROLE_WHEEL,          // wheel mode
+        ROLE_STEER,          // sectors mode: steers and nothing else
         ROLE_SECTORS,
         ROLE_FIRST_SMALL_BUTTON, // + Button
     };
@@ -183,14 +187,12 @@ private:
         float anchorX = 0.0f, anchorY = 0.0f;
         float x = 0.0f, y = 0.0f;
         bool handbrake = false;
-        float turned = 0.0f;          // the wheel, degrees since it was taken
         int sector = SECTOR_GAS;
+        int frames = 0;               // drawn while it was down
     };
 
     Role RoleFor(float x, float y) const;
     void UpdateHandbrake(Pointer &p) const;
-    void WheelMiddle(float *x, float *y) const;
-    void TurnWheel(Pointer &p, float x, float y) const;
     void UpdateSector(Pointer &p) const;
     float Steering(float amount) const; // 0..1 of the way to full lock, either sign
     const Pointer *Newest(Role role) const;
@@ -199,8 +201,8 @@ private:
     Pointer m_pointers[8];
     int m_nextSequence = 1;
     bool m_gears = false;
-    bool m_pedalsSeen = false;
-    float m_pedalX = 0.0f, m_pedalY = 0.0f; // where they were touched last
+    // Where each thumb landed last.
+    struct Place { bool seen = false; float x = 0.0f, y = 0.0f; } m_steerPlace, m_pedalPlace;
     // Window sides in short edges, and the picture inside the window.
     float m_unitsX = 1.0f, m_unitsY = 1.0f;
     float m_x0 = 0.0f, m_y0 = 0.0f, m_x1 = 1.0f, m_y1 = 1.0f;

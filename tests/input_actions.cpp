@@ -834,7 +834,7 @@ void CheckTouchDrivingActions()
     Platform_SetTestUserDir(dirText.c_str());
     Input_ReloadBindings();
     Sys_SetOption("input.touch_controls", 1);
-    // Nothing chosen: the wheel is on the right, the left thumb gives gas and, pulled down, only the brake.
+    // Nothing chosen: the left thumb gives gas and, pulled down, only the brake.
     Input_ReloadTouchConfig();
     memset(s_keys, 0, sizeof(s_keys));
     Input_TouchEvent(0, 121, 0.2f, 0.5f);

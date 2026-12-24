@@ -73,14 +73,14 @@ typedef struct TouchPadView {
                                  2 classic steering pad, 3 classic accelerate,
                                  4 classic brake, 5 classic handbrake,
                                  6 pause, 7 camera, 8 gear up, 9 gear down,
-                                 10 steering wheel, 11 gas with its four sectors
-                                 (both shown always, pressed while held) */
+                                 10 steering rail without a brake, 11 gas with
+                                 its four sectors (both shown always, pressed
+                                 while held) */
     float anchorX, anchorY;   /* pad anchor (where the thumb landed); the
                                  region center for the fixed classic pads */
     float currentX, currentY; /* live finger position (center when idle) */
     float radiusX, radiusY;   /* drawn circle radius */
     float travel;             /* kinds 0 and 1: from the middle to full along the rail */
-    float angle;              /* kind 10: degrees clockwise */
     int sector;               /* kind 11: 0 gas, 1 brake, 2 gas and brake,
                                  3 handbrake, 4 gas and handbrake */
     float cross;              /* kind 0: brake 0..1; kind 1: handbrake pulled left -1 or right +1 */

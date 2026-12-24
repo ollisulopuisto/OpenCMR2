@@ -121,26 +121,6 @@ template <class Pixel> static void EachPixel(unsigned char *out, int size, Pixel
     }
 }
 
-void TouchOverlay_FillWheelBGRA(unsigned char *out, int size)
-{
-    EachPixel(out, size, [size](float x, float y, float *rgba) {
-        const float r = sqrtf(x * x + y * y), rim = fabsf(r - 0.86f);
-        float body = Cover(rim - 0.12f, size), line = Cover(rim - 0.12f, size) - Cover(rim - 0.095f, size);
-        float hub = Cover(r - 0.24f, size);
-        body = fmaxf(body, hub);
-        line = fmaxf(line, hub - Cover(r - 0.215f, size));
-        if (r < 0.80f) { // spokes left, right and down
-            float spoke = fmaxf(Cover(fabsf(y) - 0.075f, size), y > 0.0f ? Cover(fabsf(x) - 0.075f, size) : 0.0f);
-            body = fmaxf(body, spoke);
-        }
-        const float mark = Cover(sqrtf(x * x + (y + 0.86f) * (y + 0.86f)) - 0.075f, size);
-        rgba[0] = fmaxf(0.06f + 0.94f * line, mark * 0.95f);
-        rgba[1] = (0.07f + 0.93f * line) * (1.0f - mark) + 0.25f * mark;
-        rgba[2] = (0.09f + 0.91f * line) * (1.0f - mark) + 0.20f * mark;
-        rgba[3] = fmaxf(fmaxf(0.55f * body, 0.85f * line), mark);
-    });
-}
-
 void TouchOverlay_FillSectorBGRA(unsigned char *out, int size)
 {
     EachPixel(out, size, [size](float x, float y, float *rgba) {

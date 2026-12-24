@@ -1,15 +1,15 @@
-# iPad: a steering wheel and the gas with four sectors (24 December 2026)
+# iPad: one thumb only steers, the other has the gas with four sectors (24 December 2026)
 
-The owner's design, agreed on sketches, after two directions on both rails turned out difficult. TOUCH_MODE_WHEEL, the new standard
-(input.touch_mode 2; Options > Touch controls > Pad style: wheel, rails, buttons. The rails of the same day stay as they were).
-- Right thumb: a wheel in a fixed place, taken hold of anywhere on that half, turned by how far the thumb goes round its middle. Full lock
-  at 90 degrees (70 / 120 with a short / long travel), the S-curve of the rails. Within half the rim's radius a move counts for less.
+The owner's design, after two directions on both rails turned out difficult. TOUCH_MODE_SECTORS, the new standard (input.touch_mode 2;
+Options > Touch controls > Pad style: sectors, rails, buttons. The rails of the same day stay as they were).
+- Right thumb: dragged left or right from wherever it lands, the car steers that way. Up and down mean nothing. S-curve and travel as on
+  the rails. A steering wheel to be turned round was built first and dropped after one drive: it was reached for, over the rev counter.
 - Left thumb: gas while it is down. Around where it landed: down only brake, left gas + brake, right gas + handbrake, up only handbrake.
   A sector begins 9 mm out, ends 7 mm in, and its border holds for 8 degrees. Everything is on or off: no part throttle.
-Tests: touch_layout (wheel from four holds, both hands, hub, sectors with askew thumbs, borders, both together), input_actions (the
-standard reaches the game), touch_overlay_frame (turning, what is lit).
-VERIFIED in the iPad simulator, Sweden 1: all of it but the handbrake alone. UNVERIFIED: feel on the iPad. Landing on the way to the
-brake gives a moment of gas; a delay would need a clock in TouchLayout.
+- Both are drawn always, faint, where the thumb was last held (20 drawn frames; a tap that skips the start does not count), also over a
+  pause and into the next stage. Before that the rail is just above the rev counter.
+Tests: touch_layout, input_actions (the standard reaches the game), touch_overlay_frame (what is lit).
+VERIFIED in the iPad simulator, Sweden 1. UNVERIFIED: feel on the iPad. Landing on the way to the brake gives a moment of gas.
 SEEN ONCE, NOT REPRODUCED: fog_beam_render failed in one full test run on the Mac, then passed over 70 times.
 
 # iPad: pads stay where the thumb landed, gentler steering (24 December 2026)

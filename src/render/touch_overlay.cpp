@@ -14,7 +14,7 @@ static GfxTexture *s_ring;
 static GfxTexture *s_dot;
 static GfxTexture *s_rail[2];
 static GfxTexture *s_arrow;
-static GfxTexture *s_wheel, *s_sector, *s_disc;
+static GfxTexture *s_sector, *s_disc;
 static GfxTexture *s_button[4];
 
 static void FillPause(unsigned char *out, int size) { TouchOverlay_FillButtonBGRA(out, size, 0); }
@@ -97,15 +97,17 @@ static void DrawRailPad(const TouchPadView *pad, const float anchor[4])
     for (int i = 0; i < 3; i++) {
         const float from[2] = {anchor[0] + ax * at[i], anchor[1] + ay * at[i]};
         const float to[2] = {anchor[0] + ax * at[i + 1], anchor[1] + ay * at[i + 1]};
-        DrawStrip(rail, from, to, thick, i == 1 ? 0.5f : u[i], i == 1 ? 0.5f : u[i + 1], 0xC0FFFFFF);
+        DrawStrip(rail, from, to, thick, i == 1 ? 0.5f : u[i], i == 1 ? 0.5f : u[i + 1], pad->pressed ? 0xC0FFFFFF : 0x70FFFFFF);
     }
+    if (!pad->pressed)
+        return;
     // How far along: green up, red down, white to the sides.
     const float along = pedals ? ky - anchor[1] : kx - anchor[0];
     const float middle[2] = {anchor[0], anchor[1]};
     const float end[2] = {anchor[0] + ax * along, anchor[1] + ay * along};
     DrawStrip(s_dot, middle, end, 0.7f * thick, 0.5f, 0.5f, !pedals ? 0x50FFFFFF : along < 0.0f ? 0xA050DC5A : 0xA0F05A50);
     // The arrows start on the rail where the knob is along it. Hardly there until they are used.
-    for (int side = pedals ? -1 : 1; side <= 1; side += 2) {
+    for (int side = pedals ? -1 : 1; side <= 1 && pad->kind != 10; side += 2) {
         float used = pad->cross * side;
         used = used < 0.0f ? 0.0f : used > 1.0f ? 1.0f : used;
         const float length = (1.0f + 0.45f * used) * unit;
@@ -123,14 +125,6 @@ static void DrawTurned(GfxTexture *texture, float cx, float cy, float half, floa
     const float a = degrees / 57.29578f, dx = cosf(a) * half, dy = sinf(a) * half;
     const float from[2] = {cx - dx, cy - dy}, to[2] = {cx + dx, cy + dy};
     DrawStrip(texture, from, to, half, 0.0f, 1.0f, color);
-}
-
-static void DrawWheel(const TouchPadView *pad, const float at[4])
-{
-    if (s_wheel == NULL)
-        s_wheel = MakeTexture(TouchOverlay_FillWheelBGRA, 256);
-    if (s_wheel != NULL)
-        DrawTurned(s_wheel, at[0], at[1], at[2] * 1.16f, pad->angle, pad->pressed ? 0xF0FFFFFF : 0x80FFFFFF);
 }
 
 // The gas in the middle and a sector on each side. What is on is bright: the middle too when the sector keeps the gas.
@@ -236,10 +230,6 @@ void TouchOverlay_RecordFrame(int contentW, int contentH, bool stretch)
         int currentClamped =
             TouchOverlay_MapPadToContent(pad->currentX, pad->currentY, pad->radiusX * 0.4f, pad->radiusY * 0.4f,
                                          windowW, windowH, contentW, contentH, stretch, current);
-        if (pad->kind == 10) {
-            DrawWheel(pad, anchor);
-            continue;
-        }
         if (hide && (anchorClamped || currentClamped))
             continue;
         if (pad->kind >= 6 && pad->kind <= 9) {
@@ -256,7 +246,7 @@ void TouchOverlay_RecordFrame(int contentW, int contentH, bool stretch)
             DrawSectors(pad, anchor);
             continue;
         }
-        if (pad->kind <= 1) {
+        if (pad->kind <= 1 || pad->kind == 10) {
             DrawRailPad(pad, anchor);
             continue;
         }

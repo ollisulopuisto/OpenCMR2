@@ -25,7 +25,7 @@ static char s_responseRow[48];
 extern Menu g_menu0x0081f118; // main Options menu
 extern void FrontendMenu_ReturnToParent(Menu *pMenu, int param);
 
-static const char *TouchModeText(int v) { return v == 1 ? "buttons" : v == 0 ? "rails" : "wheel"; }
+static const char *TouchModeText(int v) { return v == 1 ? "buttons" : v == 0 ? "rails" : "sectors"; }
 // Stored as the hand the layout is for: "left" (1) steers with the right thumb and has the pedals on the left.
 static const char *TouchHandText(int v) { return v == 1 ? "right" : "left"; }
 static const char *TouchPadsText(int v) { return v == 1 ? "on" : v == 2 ? "off" : "auto"; }

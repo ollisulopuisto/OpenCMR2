@@ -176,21 +176,21 @@ void LoadTouchConfig()
 {
     TouchConfig config;
     // The frontend touch menu writes ints; the original strings stay accepted.
-    const char *mode = Platform_GetSetting("input.touch_mode", "wheel");
+    const char *mode = Platform_GetSetting("input.touch_mode", "sectors");
     config.mode = (strcmp(mode, "classic") == 0 || strcmp(mode, "1") == 0) ? TOUCH_MODE_CLASSIC
-                  : (strcmp(mode, "floating") == 0 || strcmp(mode, "0") == 0) ? TOUCH_MODE_FLOATING : TOUCH_MODE_WHEEL;
+                  : (strcmp(mode, "floating") == 0 || strcmp(mode, "0") == 0) ? TOUCH_MODE_FLOATING : TOUCH_MODE_SECTORS;
     const char *hand = Platform_GetSetting("input.touch_handed", "left");
     config.hand = (strcmp(hand, "left") == 0 || strcmp(hand, "1") == 0) ? TOUCH_HAND_LEFT : TOUCH_HAND_RIGHT;
     // Pause, camera and gears: a tablet has no keys for them.
     const char *buttons = Platform_GetSetting("input.touch_buttons", "auto");
     config.buttons = strcmp(buttons, "auto") == 0 ? IosTouchNavigation()
                                                   : strcmp(buttons, "on") == 0 || strcmp(buttons, "1") == 0;
-    // How far the steering thumb goes for full lock: 70, 90 or 120 degrees round the wheel, on the rail 16, 20 or 25 mm on an 11-inch iPad.
+    // How far the steering thumb goes for full lock: 16, 20 or 25 mm on an 11-inch iPad.
     const char *travel = Platform_GetSetting("input.touch_travel", "medium");
     if (strcmp(travel, "short") == 0 || strcmp(travel, "0") == 0)
-        config.steerFullDeflection = 0.10f, config.wheelFull = 70.0f;
+        config.steerFullDeflection = 0.10f;
     else if (strcmp(travel, "long") == 0 || strcmp(travel, "2") == 0)
-        config.steerFullDeflection = 0.16f, config.wheelFull = 120.0f;
+        config.steerFullDeflection = 0.16f;
     const char *response = Platform_GetSetting("input.touch_response", "direct");
     s_touchEased = strcmp(response, "eased") == 0 || strcmp(response, "1") == 0;
     s_touchControls.SetConfig(config);
@@ -220,6 +220,14 @@ void LoadTouchConfig()
     Sys_Log("touch config: requested=%s enabled=%d devices=%d mode=%s handed=%s",
             enable, (int)s_touchEnabled, diagnosticCount, mode, hand);
 #endif
+}
+
+// No thumb down, but the pads stay where they were touched last: from stage to stage, and over a pause.
+void FreshTouchControls()
+{
+    TouchControls fresh;
+    fresh.KeepPlaces(s_touchControls);
+    s_touchControls = fresh;
 }
 
 bool TouchActive()
@@ -326,15 +334,15 @@ int Input_GetTouchPads(TouchPadView *pads, int maxPads, int *windowW, int *windo
             FillRegionView(regions[i], (float)w, (float)h, &pads[n++]);
         return n;
     }
-    if (s_touchControls.Config().mode == TOUCH_MODE_WHEEL) {
-        const TouchPad wheel[2] = {s_touchControls.WheelPad(), s_touchControls.SectorPad()};
+    if (s_touchControls.Config().mode == TOUCH_MODE_SECTORS) {
+        s_touchControls.RememberPlaces();
+        const TouchPad held[2] = {s_touchControls.SteerPad(), s_touchControls.SectorPad()};
         for (int i = 0; i < 2 && n < maxPads; i++) {
-            TouchPad shown = wheel[i];
+            TouchPad shown = held[i];
             shown.active = true;
             FillPadView(shown, (float)w, (float)h, basis, 10 + i, &pads[n]);
-            pads[n].pressed = wheel[i].active ? 1 : 0;
-            pads[n].angle = wheel[i].angle;
-            pads[n++].sector = wheel[i].sector;
+            pads[n].pressed = held[i].active ? 1 : 0;
+            pads[n++].sector = held[i].sector;
         }
         return n;
     }
@@ -1247,7 +1255,7 @@ extern "C" void Input_ResetTouchNavigation(void)
     Input_CancelTouchNavigation();
     s_touchNavigation.Reset();
     if (IosTouchNavigation()) {
-        s_touchControls = TouchControls();
+        FreshTouchControls();
         s_touchConfigLoaded = false;
     }
 }
@@ -1292,7 +1300,7 @@ extern "C" void Input_SetTouchContext(int context)
 {
     if (!IosTouchNavigation() || context == s_touchContext) return;
     Input_CancelTouchNavigation();
-    s_touchControls = TouchControls();
+    FreshTouchControls();
     s_touchConfigLoaded = false;
     s_touchContext = context;
     s_touchMovieRect = TouchPictureRect{};
