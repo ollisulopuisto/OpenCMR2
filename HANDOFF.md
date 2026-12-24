@@ -98,6 +98,13 @@ tests/fog_beam_scene_matrix.cpp (red before). Known and unchanged: a beam starti
 camera is still dropped by the older run clamp.
 Tours of Kenya 1, Sweden 3, Greece 4, France 2, UK 4, Italy 4 (12 pictures each): no holes in road or ground.
 
+# iPad: a name can be typed by tapping the letters (24 December 2026)
+
+Owner report: the name screen only gave AAA and "end" could not be reached. A tap pressed Return on the selected letter, wherever
+it landed. The two name screens now ask for taps with their place (Input_WantTouchTaps / Input_TakeTouchTap), look the letter up
+(game/NameGrid.h, the drawing's own spacing) and press Return on it; a tap beside the letters does nothing. Other menus are as before:
+swipe to select, tap anywhere to accept. tests/touch_name_entry.cpp runs real finger events through both screens, with
+Platform_SetTestTabletScreen standing in for the tablet's window. Android has its own text bar and is not affected.
 # Windscreen dirt no longer depends on the cracks option (24 December 2026)
 
 With video.windshield_crack_overlay 0 a cockpit without its own glass part (all shipped ones) gave its windscreen up at set-up, so

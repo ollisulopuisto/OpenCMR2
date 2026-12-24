@@ -16,6 +16,14 @@ struct TouchPicture {
         float marginY = (1.0f - height * scale / windowH) * 0.5f;
         return x < marginX || x > 1.0f - marginX || y < marginY || y > 1.0f - marginY;
     }
+    // Window fractions to picture fractions: without the black bars.
+    void ToPicture(float *x, float *y, int windowW, int windowH) const {
+        if (stretch || width <= 0 || height <= 0 || windowW <= 0 || windowH <= 0) return;
+        float scaleX = (float)windowW / width, scaleY = (float)windowH / height;
+        float scale = scaleX < scaleY ? scaleX : scaleY;
+        *x = (*x - 0.5f) * windowW / (width * scale) + 0.5f;
+        *y = (*y - 0.5f) * windowH / (height * scale) + 0.5f;
+    }
 };
 
 struct TouchPictureRect {
