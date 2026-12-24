@@ -50,6 +50,13 @@ void Input_ResetTouchNavigation(void);
 void Input_SetTouchGears(BOOL manual);
 /* The on-screen camera button is held (a replay cycles its cameras with it). */
 BOOL Input_TouchCameraDown(void);
+/* A screen with things to tap calls this each frame it is shown. Until then
+   and for a moment after, a tap is kept with its place in the picture (0..1)
+   instead of pressing Return on whatever is selected. */
+void Input_WantTouchTaps(void);
+BOOL Input_TakeTouchTap(float *x, float *y);
+/* Return, as a tap elsewhere presses it, at the next Input_Update. */
+void Input_PressTouchSelect(void);
 void Input_SetTouchPicture(int width, int height, BOOL stretch);
 /* The movie's rectangle, and the size of the screen it is given in. */
 void Input_SetTouchMovieRect(int x, int y, int width, int height, int screenWidth, int screenHeight);

@@ -318,6 +318,11 @@ add_executable(race_fresh_start_test race_fresh_start.cpp)
 target_link_libraries(race_fresh_start_test PRIVATE opencmr2_platform)
 add_test(NAME race_fresh_start COMMAND race_fresh_start_test)
 
+# Fingers on the letters of the two name screens, through the real touch input and menus.
+add_executable(touch_name_entry_test touch_name_entry.cpp)
+target_link_libraries(touch_name_entry_test PRIVATE opencmr2_platform)
+add_test(NAME touch_name_entry COMMAND touch_name_entry_test)
+
 add_executable(cockpit_draw_test cockpit_draw.cpp)
 target_link_libraries(cockpit_draw_test PRIVATE opencmr2_platform)
 add_test(NAME cockpit_draw COMMAND cockpit_draw_test)

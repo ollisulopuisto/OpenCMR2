@@ -156,12 +156,17 @@ TouchPicture s_touchPicture;
 TouchPictureRect s_touchMovieRect;
 bool s_touchSteering = false;           // player one last steered with the pad
 
+int s_testTabletW = 0, s_testTabletH = 0;
+Uint64 s_tapsWantedUntil = 0;           // Input_WantTouchTaps
+bool s_tapWaiting = false;
+float s_tapX = 0.0f, s_tapY = 0.0f;
+
 bool IosTouchNavigation()
 {
 #ifdef SDL_PLATFORM_IOS
     return true;
 #else
-    return false;
+    return s_testTabletW > 0;
 #endif
 }
 
@@ -981,6 +986,7 @@ void Input_HoldBackKey(SDL_Scancode scancode)
 }
 
 void Platform_SetTestKeyboard(const BYTE *keys) { s_testKeyboard = keys; }
+void Platform_SetTestTabletScreen(int width, int height) { s_testTabletW = width; s_testTabletH = height; }
 void Platform_SetTestNoControllers(bool ignore) { s_testNoControllers = ignore; }
 
 void Input_ReloadBindings(void)
@@ -1196,6 +1202,8 @@ extern "C" void Input_CancelTouchNavigation(void)
     s_touchNavigation.Cancel();
     s_touchPendingKey = s_touchCurrentKey = 0;
     s_touchReleaseFrame = false;
+    s_tapWaiting = false;
+    s_tapsWantedUntil = 0;   // the next screen says so itself
 }
 
 extern "C" void Input_SetTouchMovieRect(int x, int y, int width, int height, int screenWidth, int screenHeight)
@@ -1221,6 +1229,26 @@ extern "C" void Input_ResetTouchNavigation(void)
 extern "C" void Input_SetTouchGears(BOOL manual)
 {
     s_touchControls.SetGears(manual != 0);
+}
+
+extern "C" void Input_WantTouchTaps(void)
+{
+    if (SDL_GetTicks() >= s_tapsWantedUntil) s_tapWaiting = false;   // the screen has just opened
+    s_tapsWantedUntil = SDL_GetTicks() + 250;
+}
+
+extern "C" BOOL Input_TakeTouchTap(float *x, float *y)
+{
+    if (!s_tapWaiting) return FALSE;
+    s_tapWaiting = false;
+    *x = s_tapX;
+    *y = s_tapY;
+    return TRUE;
+}
+
+extern "C" void Input_PressTouchSelect(void)
+{
+    if (s_touchPendingKey == 0) s_touchPendingKey = INPUT_KEY_RETURN;
 }
 
 extern "C" BOOL Input_TouchCameraDown(void)
@@ -1259,7 +1287,8 @@ extern "C" int Input_TouchEvent(int type, long long fingerId, float x, float y)
         return 0;
     if (IosTouchNavigation()) {
         int w = 0, h = 0;
-        if (Platform_GetWindow()) SDL_GetWindowSize(Platform_GetWindow(), &w, &h);
+        if (s_testTabletW > 0) { w = s_testTabletW; h = s_testTabletH; }
+        else if (Platform_GetWindow()) SDL_GetWindowSize(Platform_GetWindow(), &w, &h);
         bool outside = s_touchPicture.Outside(x, y, w, h);
         if (s_touchContext == INPUT_TOUCH_MOVIE)
             outside = s_touchMovieRect.Outside(s_touchPicture, x, y, w, h);
@@ -1270,6 +1299,13 @@ extern "C" int Input_TouchEvent(int type, long long fingerId, float x, float y)
                 return action == TouchNavigation::Confirm ? INPUT_KEY_RETURN : 0;
             const int keys[] = {0, INPUT_KEY_LEFT, INPUT_KEY_RIGHT, INPUT_KEY_UP,
                                 INPUT_KEY_DOWN, INPUT_KEY_RETURN, INPUT_KEY_ESCAPE};
+            if (action == TouchNavigation::Confirm && SDL_GetTicks() < s_tapsWantedUntil) {
+                s_tapX = x;
+                s_tapY = y;
+                s_touchPicture.ToPicture(&s_tapX, &s_tapY, w, h);
+                s_tapWaiting = true;
+                return 0;
+            }
             int key = keys[action];
             if (key && !s_touchPendingKey) s_touchPendingKey = key;
             return key;
