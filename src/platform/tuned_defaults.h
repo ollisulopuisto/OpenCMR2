@@ -19,15 +19,15 @@ static const TunedDefault kTunedDefaults[] = {
     {"video.camera_roll", 100}, {"video.drone_distance", 150}, {"video.drone_height", 60},
     {"video.drone_lateral", 70}, {"video.drone_spring", 150}, {"video.drone_speed_drop", 150},
 };
-// Visual upgrades that are on by default on macOS and Windows (owner, 23 Dec 2026). iPhone/iPad and Android stay
-// off until those builds are known to work and their frame rate has been seen; Linux has not been looked at either.
+// Visual upgrades that are on by default on macOS and Windows (owner, 23 Dec 2026) and on iPhone/iPad (24 Dec 2026: the owner's
+// iPad ran smoothly without them). Android stays off until a build is known to work and its frame rate seen; Linux has not been looked at.
 // Drawing only, each still has its own option. generic_strips also needs the prepared textures (--textures uprez).
 static const TunedDefault kDesktopDefaults[] = {
     {"video.road_crest_rounding", 1}, {"video.cockpit_cabin_hull", 1}, {"video.cockpit_full_interior", 1},
     {"video.generic_strips", 1}, {"video.spectator_react", 1}, {"video.particle_light", 1},
     {"video.road_round", 1},   // --roads round; every other --roads turns it off
 };
-#if defined(_WIN32) || (defined(__APPLE__) && !(defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE))
+#if defined(_WIN32) || defined(__APPLE__)
 constexpr bool kDesktopLook = true;
 #else
 constexpr bool kDesktopLook = false;

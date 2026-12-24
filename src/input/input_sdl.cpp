@@ -155,6 +155,7 @@ bool s_touchReleaseFrame = false;
 TouchPicture s_touchPicture;
 TouchPictureRect s_touchMovieRect;
 bool s_touchSteering = false;           // player one last steered with the pad
+bool s_touchEased = false;              // ...and the wheels ease after the thumb (input.touch_response)
 
 int s_testTabletW = 0, s_testTabletH = 0;
 Uint64 s_tapsWantedUntil = 0;           // Input_WantTouchTaps
@@ -183,6 +184,16 @@ void LoadTouchConfig()
     const char *buttons = Platform_GetSetting("input.touch_buttons", "auto");
     config.buttons = strcmp(buttons, "auto") == 0 ? IosTouchNavigation()
                                                   : strcmp(buttons, "on") == 0 || strcmp(buttons, "1") == 0;
+    // How far the steering thumb goes for full lock: 12, 16 or 21 mm on an 11-inch iPad.
+    const char *travel = Platform_GetSetting("input.touch_travel", "short");
+    if (strcmp(travel, "medium") == 0 || strcmp(travel, "1") == 0)
+        config.steerFullDeflection = 0.10f;
+    else if (strcmp(travel, "long") == 0 || strcmp(travel, "2") == 0)
+        config.steerFullDeflection = 0.13f;
+    if (config.circleRadius < config.steerFullDeflection + 0.01f)
+        config.circleRadius = config.steerFullDeflection + 0.01f;
+    const char *response = Platform_GetSetting("input.touch_response", "direct");
+    s_touchEased = strcmp(response, "eased") == 0 || strcmp(response, "1") == 0;
     s_touchControls.SetConfig(config);
     const char *enable = Platform_GetSetting("input.touch_controls", "auto");
     if (strcmp(enable, "on") == 0 || strcmp(enable, "1") == 0) {
@@ -317,7 +328,7 @@ int Input_GetTouchPads(TouchPadView *pads, int maxPads, int *windowW, int *windo
     if (n < maxPads)
         FillPadView(s_touchControls.DrivePad(), (float)w, (float)h, basis, 0, &pads[n++]);
     if (n < maxPads)
-        FillPadView(s_touchControls.BrakePad(), (float)w, (float)h, basis, 1, &pads[n++]);
+        FillPadView(s_touchControls.PedalPad(), (float)w, (float)h, basis, 1, &pads[n++]);
     return n;
 }
 
@@ -1066,8 +1077,10 @@ extern "C" BOOL Input_IsSmoothSteering(int player)
     // first that can steer.
     if (player < 0 || player >= INPUT_PLAYERS)
         return FALSE;
+    // The wheels follow the thumb at once: eased, and slowed by the stick's
+    // curve as well, the car answered late (owner, on an iPad).
     if (player == 0 && s_touchSteering)
-        return TRUE; // a thumb on glass jumps as a stick does
+        return s_touchEased;
     const InputDevice *steering = s_players[player].steering;
     for (const InputDevice &device : s_devices)
         if (steering == &device && device.id != 0)
