@@ -162,6 +162,13 @@ static void Choose(Menu *menu, MenuItem *) { chosen = menu->cursor; }
 static void DrawList(Menu *menu) { FrontendDraw_MenuList(menu, NULL, -1, -1, 0, 1); }
 static void DrawLine(Menu *menu) { FrontendDraw_Carousel(menu, 1, NULL); }
 
+static void DrawInOtherSize(Menu *menu)
+{
+    gfx.resX = 1280; gfx.resY = 960;
+    InRaceMenu_DrawSliderRows(menu);
+    gfx.resX = 640; gfx.resY = 480;
+}
+
 // The service area: its tabs, and under Quit the two answers, drawn by the game's own code.
 static void DrawService(Menu *menu)
 {
@@ -263,6 +270,13 @@ int main()
         Tap(155 + 13 + 10 * value + 3, 212, 30);
         CHECK(bar.cursor == 1 && bar.items[1].max == value);
     }
+    // The menus over a race are laid out in a size of their own, there only while they are drawn.
+    page = "overlay";
+    Menu_SetCallbacks(&bar, NULL, NULL, (MenuCallback)DrawInOtherSize, NULL);
+    Open(&bar);
+    chosen = -1; bar.items[0].action = (MenuItemAction)Choose; bar.cursor = 1;
+    Tap(140, 170, 30); CHECK(chosen == 0);
+
     // Tabs: one with a list is only opened, a row of its list chosen by one tap and done by the next; one without is done.
     page = "service";
     Menu &service = *OptionMenu_GetControlSetupMenu();

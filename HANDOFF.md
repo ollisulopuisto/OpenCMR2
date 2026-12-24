@@ -11,7 +11,7 @@ Asked for by the owner after driving on the iPad; the look of the pads was agree
 - Service area (Set Up, Repair, Race, Quit): tap a tab to open it; in its list one tap chooses, a second does it. The setup's bar is set by
   a tap on it, a tap elsewhere applies it. Main menu Quit now closes the app on the iPad; it used to leave a black screen.
 VERIFIED in the iPad simulator with the game's data: main menu, options, sound, name and birth date, car, gearbox, country, stage, weather,
-service area, back swipe, quit, and the pads with both thumbs. NOT verified: on a real iPad (feel, frame rate).
+service area, pause menu, back swipe, quit, and the pads with both thumbs. NOT verified: on a real iPad (feel, frame rate).
 Tests: touch_menus (42 real pages: every usable row is tapped; lists, line, words, bar, both ways back), touch_navigation, touch_layout,
 touch_overlay(_frame), input_actions (default side).
 NOT COVERED by touch_menus: pages that draw a car, map or loading picture (main menu, language, difficulty, rally choice, palette). They

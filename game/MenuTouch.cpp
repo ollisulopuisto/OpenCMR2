@@ -9,7 +9,7 @@
 namespace {
 struct Text { int left, right; };
 struct Row { int item, y; std::vector<Text> texts; int barFrom = 0, barTo = 0; bool tab = false; int choice = -1; };
-struct Drawn { Menu *menu; std::vector<Row> rows; };
+struct Drawn { Menu *menu; std::vector<Row> rows; int width, height; };
 
 std::vector<Drawn> s_drawn;      // the last picture of each menu
 Menu *s_drawing = nullptr;
@@ -24,8 +24,10 @@ int s_item = 0, s_value = -1, s_steps = 0;   // s_value -1: none
 int s_was = -1, s_refused = 0;               // the value before the last press, and how often it stayed
 bool s_select = false;
 
-int ScaleX(int x) { return (int)g_pGraphics->resX * x / 640; }
-int ScaleY(int y) { return (int)g_pGraphics->resY * y / 480; }
+// The size the rows were laid out for. The menus over a race have their own while they are drawn.
+int s_width = 640, s_height = 480;
+int ScaleX(int x) { return s_width * x / 640; }
+int ScaleY(int y) { return s_height * y / 480; }
 bool HasValue(const MenuItem &item) { return (item.type == 3 || item.type == 6) && item.min > 1; }
 bool Usable(const Menu *menu, int i) { return menu->items[i].enabled && menu->items[i].visible; }
 
@@ -104,7 +106,10 @@ void MenuTouch_BeginDraw(Menu *pMenu)
 void MenuTouch_Row(Menu *pMenu, int item)
 {
     s_rowOpen = pMenu == s_drawing && pMenu && item >= 0 && item < pMenu->itemCount;
-    if (s_rowOpen) s_rows.push_back(Row{item, 0, {}});
+    if (!s_rowOpen) return;
+    s_rows.push_back(Row{item, 0, {}});
+    s_width = (int)g_pGraphics->resX;
+    s_height = (int)g_pGraphics->resY;
 }
 
 void MenuTouch_Tab(Menu *pMenu, int item)
@@ -143,8 +148,10 @@ void MenuTouch_EndDraw(void)
         if (!row.texts.empty() && Usable(s_drawing, row.item)) rows.push_back(std::move(row));
     Drawn *drawn = nullptr;
     for (Drawn &d : s_drawn) if (d.menu == s_drawing) drawn = &d;
-    if (!drawn) { s_drawn.push_back(Drawn{s_drawing, {}}); drawn = &s_drawn.back(); }
+    if (!drawn) { s_drawn.push_back(Drawn{s_drawing, {}, 0, 0}); drawn = &s_drawn.back(); }
     drawn->rows.swap(rows);
+    drawn->width = s_width;
+    drawn->height = s_height;
     s_drawing = nullptr;
     s_rowOpen = false;
 }
@@ -174,12 +181,13 @@ unsigned int MenuTouch_Input(Menu *pMenu, unsigned int input)
     if (!pMenu) return input;
     if (input || s_menu != pMenu) s_menu = nullptr;
     const std::vector<Row> *rows = nullptr;
-    for (const Drawn &d : s_drawn) if (d.menu == pMenu) rows = &d.rows;
+    for (const Drawn &d : s_drawn)
+        if (d.menu == pMenu) { rows = &d.rows; s_width = d.width; s_height = d.height; }
     if (!rows || rows->empty()) return input;          // no rows of its own: a tap anywhere selects, as before
     Input_WantTouchTaps();
     float tx, ty;
     if (Input_TakeTouchTap(&tx, &ty)) {
-        const int x = (int)(tx * (int)g_pGraphics->resX), y = (int)(ty * (int)g_pGraphics->resY);
+        const int x = (int)(tx * s_width), y = (int)(ty * s_height);
         s_menu = nullptr;
         if (const Row *row = RowAt(*rows, x, y)) {
             Start(pMenu, *row, x);
