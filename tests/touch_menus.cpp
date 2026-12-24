@@ -198,6 +198,11 @@ int main()
     chosen = -1; Tap(105, 416, 12); CHECK(chosen == 0);
     chosen = -1; Tap(105 + 2 * 64, 416, 12); CHECK(chosen == 2);
     chosen = -1; Tap(320, 200, 12); CHECK(chosen == 2);
+    // The same with all but one switched off, as the stages of a rally not driven yet.
+    for (int i = 5; i < 12; i++) Menu_AddItemType4(&line, NULL, 20 + i, (MenuItemAction)Choose, -1);   // too many to go round
+    for (int i = 0; i < 12; i++) line.items[i].enabled = i == 2;
+    Open(&line);
+    chosen = -1; Tap(320, 200, 12); CHECK(chosen == 2);
 
     // Choices side by side, on a page of the game: the word under the finger, and on the name the next one.
     page = "words";

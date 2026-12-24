@@ -165,8 +165,8 @@ unsigned int MenuTouch_Input(Menu *pMenu, unsigned int input)
             Start(pMenu, *row, x);
         } else {
             // Beside a list nothing happens. A page of pictures with its choices in a line below them: the picture is the
-            // choice shown.
-            bool line = rows->size() > 1;
+            // choice shown. So it is where there is only one.
+            bool line = true;
             for (const Row &r : *rows) line = line && r.y == rows->front().y;
             if (line) return input | MENU_INPUT_SELECT;
         }
