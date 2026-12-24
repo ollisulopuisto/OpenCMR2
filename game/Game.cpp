@@ -2348,7 +2348,7 @@ void Game_DrawDeferredObjects(void)
                 packEye[0]=packEyeFix.x/65536.f;packEye[1]=packEyeFix.y/65536.f;packEye[2]=packEyeFix.z/65536.f;
                 packEyePtr=packEye;
             }
-            SceneryPack_BeginBatch(packEyePtr, g_unk0x0059be6c);
+            SceneryPack_SetEye(packEyePtr, g_unk0x0059be6c);
         }
         for (i = 0; i < (unsigned int)CGame::m_deferredDrawCount; i++) {
             pObject = sorted[i].pObject;
@@ -2356,7 +2356,6 @@ void Game_DrawDeferredObjects(void)
                 pObject->pMesh->flags |= 8; // preserve next-frame visibility bookkeeping
                 continue;
             }
-            SceneryPack_FlushBatch(); // keep recorded order before a non-replacement draw
             int texture = pObject->pMesh->pTriangles->textures[0];
             // OpenCMR2: an animated scenery object draws its current frame
             // ([video] video.animated_scenery) instead of the base texture.
@@ -2371,7 +2370,6 @@ void Game_DrawDeferredObjects(void)
             pObject->pMesh->flags |= 8;
             Graphics_DrawMeshLOD(pObject->pMesh, 1, 0, 0);
         }
-        SceneryPack_EndBatch();
         CGame::m_deferredDrawCount = 0;
     }
 }

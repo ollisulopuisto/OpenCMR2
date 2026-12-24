@@ -451,6 +451,15 @@ unsigned Gfx_GetCaptureSerial(void);
 BOOL Gfx_IsCapturePending(void);
 void Gfx_SetDistanceFade(float start, float end);
 
+/* Tree sway, worked out by the vertex shader so that a swaying tree can stay in its vertex buffer: 3D draws lean along
+   model x by offset * h * h, h = 0 at the model height bottom and 1 at bottom + height, and the texture of the crown
+   shifts by up to about rustle in four waves. height <= 0 or NULL turns it off. Part of the state PushState saves. */
+typedef struct GfxWind {
+    float offset, rustle, bottom, height;
+    float phase[4];
+} GfxWind;
+void Gfx_SetWind(const GfxWind *wind);
+
 /* ---- fixed-function state -------------------------------------------------- */
 
 void Gfx_SetTransform(int type, const GfxMatrix *matrix);

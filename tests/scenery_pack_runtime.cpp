@@ -38,6 +38,7 @@ static int genericMode=-1;static unsigned stageMask=~StageGates::kGenericStrips;
 static unsigned lodOptionReads=0;
 static int matchLighting=-1;static bool capturedLit=false;static DWORD capturedFactor=0;static int capturedStage1=0;
 static bool separate=false,legacy=false,windEnabled=true;static int reactEnabled=0;static std::string base; static unsigned draws; static GfxMatrix world;static GfxTexture *bound;static std::vector<GfxVertex> captured;
+static size_t streamedBytes=0; // of the last frame: vertices that had to be copied for it
 #include "RallyRoute.h"
 // SceneryPack.cpp reads the stage route (brush extrusion); this test has no route, so define empty globals.
 RallyRouteNode *g_routeNodes=nullptr;int g_routeNodeCount=0;
@@ -80,6 +81,7 @@ static bool cutValid=true;static int cutDraws=0;
 struct Capture: GfxExecutor {
  bool SetVideoMode(int,int,bool)override{return true;} void SetFullscreen(bool)override{}
  void Execute(GfxFrame &frame,std::vector<GfxTexture*>&,GfxReadback&,bool,bool,bool)override{
+ streamedBytes=frame.vertices.size();
  for(auto &c:frame.commands)if(c.type==GFX_CMD_DRAW){draws++;auto &s=frame.states[c.state];world=s.world;bound=s.stages[0].texture;capturedLit=s.lighting;capturedFactor=s.textureFactor;capturedStage1=s.stages[1].colorOp;
  cutDraws++;cutValid&=s.alphaTest&&s.alphaFunc==GFX_CMP_GREATER&&s.alphaRef==127&&s.depthWrite&&!s.alphaBlend;
  if(bound&&bound->mipLevels>1){++treeSamples;
@@ -90,7 +92,10 @@ struct Capture: GfxExecutor {
    expected=SceneryMip::Down(expected,w,h,coverage);samplingValid &= expected==bound->levels[0][level];w=std::max(1u,w/2);h=std::max(1u,h/2);
   }
  }else{++atlasSamples;samplingValid &= s.stages[0].minFilter==GFX_FILTER_POINT&&s.stages[0].magFilter==GFX_FILTER_POINT&&s.stages[0].mipFilter==GFX_MIPFILTER_NONE;}
- const GfxVertex *v=c.buffer?c.buffer->vertices.data()+c.firstVertexByte/sizeof(GfxVertex):(const GfxVertex*)(frame.vertices.data()+c.firstVertexByte);captured.assign(v,v+c.vertexCount);if(GfxDrawHook)GfxDrawHook(captured);}}
+ const GfxVertex *v=c.buffer?c.buffer->vertices.data()+c.firstVertexByte/sizeof(GfxVertex):(const GfxVertex*)(frame.vertices.data()+c.firstVertexByte);captured.assign(v,v+c.vertexCount);
+ const GfxWind &wind=s.wind; // as the vertex shader moves them (tree_wind_render)
+ for(auto &p:captured)SceneryMotion::ApplyWind({wind.offset,wind.rustle,{wind.phase[0],wind.phase[1],wind.phase[2],wind.phase[3]}},wind.bottom,wind.height,&p.x,p.y,&p.u0,&p.v0);
+ if(GfxDrawHook)GfxDrawHook(captured);}}
  void DestroyTexture(GfxTexture*)override{} void ReadTexture(GfxTexture*)override{}
 };
 GfxExecutor *Gfx_CreateGpuExecutor(){return new Capture;}
@@ -657,37 +662,40 @@ if(argc<2)return 0;base=argv[1];legacy=argc>2&&!strcmp(argv[2],"legacy");separat
   const float full=movedTree[top].x-restTree[top].x;CHECK(std::fabs(full)>1e-3f);
   bool drawn=true;
   auto swayAt=[&](float distance)->float{float from[3]={object.position.x/65536.f-distance,object.position.y/65536.f,object.position.z/65536.f};
-   SceneryPack_BeginBatch(from,nullptr);captured.clear();drawn=drawn&&SceneryPack_Draw(&object,(float*)&billboard);SceneryPack_EndBatch();Gfx_Present(FALSE);
+   SceneryPack_SetEye(from,nullptr);captured.clear();drawn=drawn&&SceneryPack_Draw(&object,(float*)&billboard);Gfx_Present(FALSE);
    drawn=drawn&&captured.size()==restTree.size();return drawn?captured[top].x-restTree[top].x:9e9f;};
   CHECK(std::fabs(swayAt(10)-full)<1e-5f);CHECK(std::fabs(swayAt(120)-full*.5f)<1e-4f);CHECK(swayAt(200)==0);CHECK(drawn);
-  SceneryPack_BeginBatch(nullptr,nullptr);SceneryPack_EndBatch();}
+  SceneryPack_SetEye(nullptr,nullptr);}
+ // A swaying tree stays in its vertex buffer: once the buffer has settled, no vertex is copied into the frame, however it moves.
+ for(int i=0;i<8;i++){SceneryPack_Advance(65536);CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);}
+ CHECK(streamedBytes==0);CHECK(captured.size()==restTree.size()&&memcmp(captured.data(),movedTree.data(),captured.size()*sizeof(GfxVertex)));
  windEnabled=false;CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);CHECK(!memcmp(captured.data(),restTree.data(),captured.size()*sizeof(GfxVertex)));windEnabled=true;
  // Distance LOD (5.9 fps forest run, 1.85M tree tris): past video.tree_3d_radius (default 250 world units)
  // a tree declines the 3D shell replacement so the original card draws instead; hysteresis 0.8x/1.2x per tree.
  float eye[3]={0,0,0};
  auto place=[&](int x){object.position.x=x*65536;object.position.z=0;object.matrix.position.x=x*65536;};
- auto settle=[&](){SceneryPack_EndBatch();Gfx_Present(FALSE);}; // flush deferred wind batches, then capture
+ auto settle=[&](){Gfx_Present(FALSE);};
  unsigned readsBefore=lodOptionReads;
- SceneryPack_BeginBatch(eye,nullptr);CHECK(lodOptionReads==readsBefore+1);
+ SceneryPack_SetEye(eye,nullptr);CHECK(lodOptionReads==readsBefore+1);
  place(3);CHECK(SceneryPack_Draw(&object,(float*)&billboard));settle();CHECK(world._41==3);CHECK(lodOptionReads==readsBefore+1); // near: 3D shell
- SceneryPack_BeginBatch(eye,nullptr);place(275);CHECK(SceneryPack_Draw(&object,(float*)&billboard));settle();CHECK(world._41==275); // latched near inside 1.2x band
+ SceneryPack_SetEye(eye,nullptr);place(275);CHECK(SceneryPack_Draw(&object,(float*)&billboard));settle();CHECK(world._41==275); // latched near inside 1.2x band
  unsigned farBefore=0,farAfter=0;SceneryPack_GetTreeStatus(nullptr,nullptr,nullptr,&farBefore);
- SceneryPack_BeginBatch(eye,nullptr);place(1000);{bool far=SceneryPack_Draw(&object,(float*)&billboard);settle();CHECK(!far||world._41==99);}
+ SceneryPack_SetEye(eye,nullptr);place(1000);{bool far=SceneryPack_Draw(&object,(float*)&billboard);settle();CHECK(!far||world._41==99);}
  SceneryPack_GetTreeStatus(nullptr,nullptr,nullptr,&farAfter);CHECK(farAfter==farBefore+1); // far: never the shell
- SceneryPack_BeginBatch(eye,nullptr);place(225);{bool far=SceneryPack_Draw(&object,(float*)&billboard);settle();CHECK(!far||world._41==99);}
+ SceneryPack_SetEye(eye,nullptr);place(225);{bool far=SceneryPack_Draw(&object,(float*)&billboard);settle();CHECK(!far||world._41==99);}
  {unsigned n=0;SceneryPack_GetTreeStatus(nullptr,nullptr,nullptr,&n);CHECK(n==farAfter+1);} // latched far inside 0.8x band declines again
- SceneryPack_BeginBatch(eye,nullptr);place(150);CHECK(SceneryPack_Draw(&object,(float*)&billboard));settle();CHECK(world._41==150); // back inside 0.8x: shell again
- SceneryPack_BeginBatch(nullptr,nullptr);place(1000);CHECK(SceneryPack_Draw(&object,(float*)&billboard));settle();CHECK(world._41==1000); // no eye: ungated
- SceneryPack_BeginBatch(nullptr,nullptr);place(3);CHECK(SceneryPack_Draw(&object,(float*)&billboard));settle();
+ SceneryPack_SetEye(eye,nullptr);place(150);CHECK(SceneryPack_Draw(&object,(float*)&billboard));settle();CHECK(world._41==150); // back inside 0.8x: shell again
+ SceneryPack_SetEye(nullptr,nullptr);place(1000);CHECK(SceneryPack_Draw(&object,(float*)&billboard));settle();CHECK(world._41==1000); // no eye: ungated
+ SceneryPack_SetEye(nullptr,nullptr);place(3);CHECK(SceneryPack_Draw(&object,(float*)&billboard));settle();
  // Split-screen (Devin review on #382): the near/far latch is per camera, so player two's far
  // draw must not flip player one's latched-near tree to a card inside the hysteresis band.
  int camera1=1,camera2=2;float eye2[3]={1000,0,0};
- SceneryPack_BeginBatch(eye,&camera1);place(150);CHECK(SceneryPack_Draw(&object,(float*)&billboard));settle();CHECK(world._41==150); // cam1 latches near
- SceneryPack_BeginBatch(eye,&camera1);place(275);CHECK(SceneryPack_Draw(&object,(float*)&billboard));settle();CHECK(world._41==275); // cam1 near, inside 1.2x band
- SceneryPack_BeginBatch(eye2,&camera2);place(275);{bool p2=SceneryPack_Draw(&object,(float*)&billboard);settle();CHECK(!p2||world._41==99);} // cam2 first sight at 725: far card
- SceneryPack_BeginBatch(eye,&camera1);place(275);CHECK(SceneryPack_Draw(&object,(float*)&billboard));settle();CHECK(world._41==275); // cam1 latch survives cam2's far draw
- SceneryPack_BeginBatch(eye2,&camera2);place(275);{bool p2=SceneryPack_Draw(&object,(float*)&billboard);settle();CHECK(!p2||world._41==99);} // cam2 still far, unaffected by cam1
- SceneryPack_BeginBatch(nullptr,nullptr);place(3);CHECK(SceneryPack_Draw(&object,(float*)&billboard));settle();
+ SceneryPack_SetEye(eye,&camera1);place(150);CHECK(SceneryPack_Draw(&object,(float*)&billboard));settle();CHECK(world._41==150); // cam1 latches near
+ SceneryPack_SetEye(eye,&camera1);place(275);CHECK(SceneryPack_Draw(&object,(float*)&billboard));settle();CHECK(world._41==275); // cam1 near, inside 1.2x band
+ SceneryPack_SetEye(eye2,&camera2);place(275);{bool p2=SceneryPack_Draw(&object,(float*)&billboard);settle();CHECK(!p2||world._41==99);} // cam2 first sight at 725: far card
+ SceneryPack_SetEye(eye,&camera1);place(275);CHECK(SceneryPack_Draw(&object,(float*)&billboard));settle();CHECK(world._41==275); // cam1 latch survives cam2's far draw
+ SceneryPack_SetEye(eye2,&camera2);place(275);{bool p2=SceneryPack_Draw(&object,(float*)&billboard);settle();CHECK(!p2||world._41==99);} // cam2 still far, unaffected by cam1
+ SceneryPack_SetEye(nullptr,nullptr);place(3);CHECK(SceneryPack_Draw(&object,(float*)&billboard));settle();
  Mesh cropped=mesh;MeshVertexF cropverts[3];memcpy(cropverts,verts,sizeof verts);
  for(auto &v:cropverts)v.textureCoordinates[0][0]=v.textureCoordinates[0][0]*.5f;
  cropped.pVertexData=(DWORD*)cropverts;object.pMesh=&cropped;CHECK(!SceneryPack_Draw(&object,(float*)&billboard));object.pMesh=&mesh;CHECK(logs.find("cropped, nonplanar or invalid")!=std::string::npos);

@@ -11,8 +11,9 @@ layout(location = 0) out vec2 shadowUV;
 void main()
 {
     // Model -> world -> light clip space. Only depth matters here.
-    vec4 worldPos = world * vec4(inPosition, 1.0);
-    gl_Position = lightViewProj * worldPos;
+    vec3 position = inPosition;
     shadowUV = inTex;
+    Wind(position, shadowUV);
+    gl_Position = lightViewProj * (world * vec4(position, 1.0));
     shadowAlpha = inDiffuse.a;
 }
