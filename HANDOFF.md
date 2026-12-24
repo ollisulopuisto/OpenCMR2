@@ -107,6 +107,12 @@ Scenery packs are rebuilt at the next start. Looked at: old and new from four an
 Not looked at in the game: Finland 1.
 Still open from the same report: rock banks keep their flat faces and sharp top edge, some inside corners of bends stay angular
 (turns over 60 degrees are left alone), zigzag grass edge under roadside trees.
+# Windows: prepared 3D trees and spectators were rejected for their path separators (24 December 2026)
+
+convert.py wrote manifest paths with the system's separator; the game refuses a backslash (SafePath), so no tree or spectator of a pack
+prepared on Windows was used. Second cause after the line ends (PR #485). Paths are now written with forward slashes everywhere;
+test_convert.py checks every manifest path against the game's rule. Found by a new test failing on Windows CI. Still true: nobody
+has seen the game on a real Windows PC.
 # iPad: a name can be typed by tapping the letters (24 December 2026)
 
 Owner report: the name screen only gave AAA and "end" could not be reached. A tap pressed Return on the selected letter, wherever

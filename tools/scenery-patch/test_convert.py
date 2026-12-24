@@ -228,6 +228,17 @@ class Tests(unittest.TestCase):
         self.assertFalse(list(self.output.glob('trees/*/tre_md1/crown.tga')))
         self.assertIn('\ttre_md1.dds\ttrees/',self.output.joinpath('manifest.tsv').read_text())
 
+    def test_manifest_paths_are_ones_the_game_accepts(self):
+        # SafePath (game/SceneryPackFormat.h) refuses backslashes, drive letters, absolute paths and "..": seen on Windows, where
+        # Path turns into backslashes. Trees and every spectator frame.
+        self.run_patch('--all-trees')
+        rows=[line.split('\t') for line in self.output.joinpath('manifest.tsv').read_text().splitlines()[1:]]
+        self.assertTrue({'tree','spectator'}<={row[0] for row in rows})
+        for row in rows:
+            for path in [row[3]]+(row[4].replace('|',',').split(',') if row[0]=='spectator' else []):
+                self.assertNotRegex(path,r'\\|:|^/|(^|/)\.\.(/|$)')
+                self.assertTrue((self.output/path).is_file(),path)
+
     def test_crossed_candidate(self):
         self.run_patch('--tree-geometry','crossed')
         metadata=json.loads(next(self.output.glob('trees/*/*/recipe.json')).read_text())
