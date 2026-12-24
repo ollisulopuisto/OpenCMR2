@@ -98,6 +98,17 @@ tests/fog_beam_scene_matrix.cpp (red before). Known and unchanged: a beam starti
 camera is still dropped by the older run clamp.
 Tours of Kenya 1, Sweden 3, Greece 4, France 2, UK 4, Italy 4 (12 pictures each): no holes in road or ground.
 
+# Fog and sun rays behind the cockpit windscreen, all cars (24 December 2026)
+
+video.cockpit_glass_fog (on by default) only recognised glass by vertex alpha. Every cockpit model checked (all 14 car choices)
+has solid vertices and a tinted texture, so the windscreen kept writing its own depth and fog, sun rays and the tunnel blur's
+edge test saw glass a hand's breadth away. Gfx_TextureIsSeeThrough (a tenth of the texels partly transparent) now decides as
+well. Such a part is drawn twice (Graphics_DrawMeshPart): solid texels with depth, then all of it without.
+Look: the distance and sky in cockpit view are as hazy as in the outside views. In five of the seven cockpit models the
+painted bonnet (the Subaru's scoop) now shows through the glass; the glass depth hid it before, because it is drawn later. The
+tunnel blur now stops at the door mirror's outline instead of smearing over it. Option 0 gives the old picture.
+Checked: tests/cockpit_draw.cpp (fails without the change); France 1 old and new pictures of one car per cockpit model.
+Not checked: night, rain, a broken windscreen, OpenGL on screen, frame times.
 # Desktop look on by default on macOS and Windows (23 December 2026)
 
 Owner decision: the visual upgrades already used in the owner's own launch line are defaults on macOS and
@@ -130,8 +141,7 @@ Pixels, both ways drawn in the same frame: scene and depth equal in 60 frames (4
 single pixels at 1/255. Post passes, old and new shader on dumped frames: fog and streak at most 1/255, glare 0, tunnel 8/255 on
 isolated pixels (at most 0.04% differ at all), sun rays 1/255 (3/255 on a made-up brighter sky).
 Not checked: split screen, headlights at night, replay cockpit, a broken windscreen, Vulkan, OpenGL on screen.
-Seen, not changed: the Subaru's windscreen glass writes depth (also before the entry below), so fog, sun rays and the tunnel
-blur's edge test see the glass, not the scenery behind it.
+The windscreen glass wrote depth here; fixed in the entry on fog behind the windscreen.
 The Mac was reset by its watchdog at 19:56 while a base/new batch ran and the Mac kept falling asleep. Cause not proven. Still one submit
 and one drawable wait per frame, no new fences. About 40 guarded runs after it: no reset, no GPU error logged.
 # iPad touch driving: gradual, with pause, camera and gears (23 December 2026)

@@ -576,6 +576,9 @@ enum GfxTextureFlags {
 GfxTexture *Gfx_CreateTexture(int width, int height, int format, int mipLevels, DWORD flags);
 void Gfx_DestroyTexture(GfxTexture *texture);
 int Gfx_GetTextureMipCount(GfxTexture *texture);
+/* 1 if at least a tenth of the drawn top level is partly transparent (tinted
+   glass), not just solid or cut out. Counted once per change of the pixels. */
+int Gfx_TextureIsSeeThrough(GfxTexture *texture);
 
 typedef struct GfxLockedRect {
     void *pixels;

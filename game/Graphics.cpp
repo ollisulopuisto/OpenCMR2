@@ -7298,6 +7298,33 @@ static bool Graphics_PartHasSemiTransparentAlpha(Mesh *pMesh, MeshPart *pPart)
     return false;
 }
 
+// Draws one mesh part with the texture already bound. Every car's cockpit windscreen is see-through by its texture (vertex
+// alpha 255), with solid texels (the frame) in the same part on some cars: those are drawn first with depth, then the whole
+// part without, which gives the same colours but leaves the scenery's depth behind the glass for fog, sun rays and tunnel
+// vision.
+static void Graphics_DrawMeshPart(Mesh *pMesh, MeshPart *pPart, GfxVertexBuffer *pBuffer, Texture *pTexture)
+{
+    const bool interiorBlend = (pMesh->flags & (MESH_FLAG_GLASS_NO_ZWRITE | 0x8u)) == (MESH_FLAG_GLASS_NO_ZWRITE | 0x8u);
+    const bool glassTexture = interiorBlend && g_unk0x0059ce30 != 0 && pTexture != NULL &&
+                              Gfx_TextureIsSeeThrough(pTexture->pSurface) != 0;
+    const bool glassNoZ = glassTexture || (interiorBlend && Graphics_PartHasSemiTransparentAlpha(pMesh, pPart));
+    Graphics_CountInteriorGlassPart(pMesh, glassNoZ);
+    auto draw = [&] {
+        Gfx_DrawIndexedPrimitiveVB(GFX_TRIANGLELIST, pBuffer, pMesh->vertexOffset + pPart->minIndex, pMesh->field_0x10 - pPart->minIndex, pPart->pData, pPart->indexCount);
+    };
+    if (glassTexture) {
+        Gfx_SetAlphaRef(250);
+        draw();
+        Gfx_SetAlphaRef(1);   // as Graphics_SwitchAlphaBlendAndTest leaves it
+    }
+    if (glassNoZ) CGraphics::SetZWriteEnable(0);
+    if (!SceneryPack_DrawFixedPart(pMesh, pPart)) {
+        draw();
+        SceneryPack_DrawBehindPart(pMesh, pPart);
+    }
+    if (glassNoZ) CGraphics::SetZWriteEnable(1);
+}
+
 // Draws every part of a mesh from its vertex buffer, one texture at a time,
 // and counts the triangles drawn.
 // FUNCTION: CMR2 0x0049c880
@@ -7314,15 +7341,8 @@ void Graphics_DrawMeshPartsByTexture(Mesh *pMesh)
             pPart = *ppPart;
             CGraphics::ApplyTextureStageChange(0, CGraphics::m_pTextureManager->textureBuffer[pPart->texture]);
             Graphics_BindCarPaintDirt(CGraphics::m_pTextureManager->textureBuffer[pPart->texture]);
-            bool glassNoZ = (pMesh->flags & (MESH_FLAG_GLASS_NO_ZWRITE | 0x8u)) == (MESH_FLAG_GLASS_NO_ZWRITE | 0x8u) &&
-                            Graphics_PartHasSemiTransparentAlpha(pMesh, pPart);
-            Graphics_CountInteriorGlassPart(pMesh, glassNoZ);
-            if (glassNoZ) CGraphics::SetZWriteEnable(0);
-            if(!SceneryPack_DrawFixedPart(pMesh,pPart)) {
-                Gfx_DrawIndexedPrimitiveVB(GFX_TRIANGLELIST, CGraphics::m_pTextureManager->pVertexBuffers[pMesh->vertexBufferIndex], pMesh->vertexOffset + pPart->minIndex, pMesh->field_0x10 - pPart->minIndex, pPart->pData, pPart->indexCount);
-                SceneryPack_DrawBehindPart(pMesh, pPart);
-            }
-            if (glassNoZ) CGraphics::SetZWriteEnable(1);
+            Graphics_DrawMeshPart(pMesh, pPart, CGraphics::m_pTextureManager->pVertexBuffers[pMesh->vertexBufferIndex],
+                                  CGraphics::m_pTextureManager->textureBuffer[pPart->texture]);
             CGame::m_unk0x0059ce18 += pPart->indexCount / 3;
             i++;
             ppPart++;
@@ -7346,15 +7366,8 @@ void Graphics_MarkTexturesAndDrawMeshParts(Mesh *pMesh)
             Frontend_SetObjectField118(CGraphics::m_pTextureManager->textureBuffer[pPart->texture], 10);
             CGraphics::ApplyTextureStageChange(0, CGraphics::m_pTextureManager->textureBuffer[pPart->texture]);
             Graphics_BindCarPaintDirt(CGraphics::m_pTextureManager->textureBuffer[pPart->texture]);
-            bool glassNoZ = (pMesh->flags & (MESH_FLAG_GLASS_NO_ZWRITE | 0x8u)) == (MESH_FLAG_GLASS_NO_ZWRITE | 0x8u) &&
-                            Graphics_PartHasSemiTransparentAlpha(pMesh, pPart);
-            Graphics_CountInteriorGlassPart(pMesh, glassNoZ);
-            if (glassNoZ) CGraphics::SetZWriteEnable(0);
-            if(!SceneryPack_DrawFixedPart(pMesh,pPart)) {
-                Gfx_DrawIndexedPrimitiveVB(GFX_TRIANGLELIST, CGraphics::m_pTextureManager->pVertexBuffers[pMesh->vertexBufferIndex], pMesh->vertexOffset + pPart->minIndex, pMesh->field_0x10 - pPart->minIndex, pPart->pData, pPart->indexCount);
-                SceneryPack_DrawBehindPart(pMesh, pPart);
-            }
-            if (glassNoZ) CGraphics::SetZWriteEnable(1);
+            Graphics_DrawMeshPart(pMesh, pPart, CGraphics::m_pTextureManager->pVertexBuffers[pMesh->vertexBufferIndex],
+                                  CGraphics::m_pTextureManager->textureBuffer[pPart->texture]);
             CGame::m_unk0x0059ce18 += pPart->indexCount / 3;
             i++;
             ppPart++;

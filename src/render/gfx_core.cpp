@@ -1336,6 +1336,21 @@ extern "C" float Gfx_GetSpriteTexelInset(GfxTexture *texture)
     return field > 0 ? 0.5f / field : 0.5f;
 }
 
+extern "C" int Gfx_TextureIsSeeThrough(GfxTexture *texture)
+{
+    texture = Gfx_DrawnTexture(texture);
+    if (texture == NULL || texture->format != GFX_FORMAT_BGRA8)
+        return 0;
+    if (texture->seeThrough < 0) {
+        const std::vector<uint8_t> &texels = texture->levels[0][0];
+        size_t between = 0;
+        for (size_t i = 3; i < texels.size(); i += 4)
+            between += texels[i] > 0 && texels[i] < 250;
+        texture->seeThrough = between * 10 >= texels.size() / 4 && between > 0 ? 1 : 0;
+    }
+    return texture->seeThrough;
+}
+
 extern "C" int Gfx_GetTextureMipCount(GfxTexture *texture)
 {
     return texture != NULL ? Root(texture)->mipLevels : 0;
@@ -1376,7 +1391,10 @@ extern "C" BOOL Gfx_LockTexture(GfxTexture *texture, int face, int mip, GfxLocke
 extern "C" void Gfx_UnlockTexture(GfxTexture *texture, int, int)
 {
     if (texture != NULL)
+    {
         Root(texture)->dirty = true;
+        Root(texture)->seeThrough = -1;
+    }
 }
 
 namespace {
@@ -1435,6 +1453,7 @@ extern "C" void Gfx_CopyTexture(GfxTexture *dst, GfxTexture *src)
     if (dst->format == src->format && dst->width == src->width && dst->height == src->height) {
         dst->levels[0][0] = src->levels[0][0];
         dst->dirty = true;
+        dst->seeThrough = -1;
         return;
     }
     if (dst->format == GFX_FORMAT_BC1 || dst->format == GFX_FORMAT_BC3) {
@@ -1459,6 +1478,7 @@ extern "C" void Gfx_CopyTexture(GfxTexture *dst, GfxTexture *src)
         }
     }
     dst->dirty = true;
+    dst->seeThrough = -1;
 }
 
 extern "C" void Gfx_GenerateMipmaps(GfxTexture *texture)

@@ -26,6 +26,7 @@ struct GfxTexture {
     bool renderedTo;            // the GPU copy is newer (render targets)
     void *gpu;                  // executor's object
     GfxTexture *replacement;    // drawn instead (Gfx_SetTextureReplacement)
+    int seeThrough = -1;        // Gfx_TextureIsSeeThrough's answer; -1: pixels changed, not counted yet
 };
 
 // The texture a draw reads for t: its cube, or its replacement.
