@@ -9410,6 +9410,11 @@ void OptionMenu_DrawGameInfoLayout(Menu *pMenu, int param_2)
     if (!(char)param_2)
         pColour = &g_optionTextColours[2];
     Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)&g_gameInfoBackgroundColour, 3);
+    // PORT: the setup's bar; its handle is 0x12 wide and runs over 0x135 (0x1c is the left end)
+    MenuTouch_Row(pMenu, 0);
+    MenuTouch_Text(g_gameInfoDrawRect[0], g_gameInfoDrawRect[1] + g_gameInfoDrawRect[3] / 2, 0);
+    MenuTouch_Bar(g_gameInfoDrawRect[0] + (int)g_pGraphics->resX * 9 / 640, g_gameInfoDrawRect[0] + (int)g_pGraphics->resX * (9 + 0x135) / 640);
+    MenuTouch_Row(NULL, 0);
     if ((char)param_2 != '\0' && (CMain::GetFrameDelta() / 0x14 & 1) == 0) {
         g_gameInfoDrawRect[0] -= 3;
         g_gameInfoDrawRect[2] += 6;
@@ -9770,6 +9775,7 @@ void OptionMenu_DrawValueSelectionRows(Menu *pMenu)
         }
         sprintf(CFrontend::m_stringDest, CRegKey::m_regKeyPathFormatValue,
                 CFrontend::GetTextString(i + 0x100));
+        MenuTouch_Row(pMenu, i);
         if (i == sel) {
             ((void (__stdcall *)(int, int, int, char *, int, short, int *, int *, unsigned int))OptionMenu_DrawTransitionText)(7, 0, 0, CFrontend::m_stringDest,
                          (int)g_pGraphics->resX * 0x14 / 0x280 + x0,
@@ -10186,6 +10192,7 @@ void OptionMenu_DrawResultsOptions(int param_1)
             a--;
         if (CGameInfo::GetConfiguredGameMode() != 0 && i == 3)
             b--;
+        MenuTouch_Tab(OptionMenu_GetControlSetupMenu(), i);
         if (a == i)
             OptionMenu_DrawTransitionText(6, 0, 0,
                          CFrontend::GetTextString(OptionMenu_GetControlSetupMenu()->items[i].id),
@@ -10208,6 +10215,7 @@ void OptionMenu_DrawResultsOptions(int param_1)
         x += 2 + Font_GetTextWidth(0, (BYTE *)g_countryCarSetupBlock.space);
         i++;
     }
+    MenuTouch_Row(NULL, 0);   // PORT: the names behind the tabs belong to none
     x = g_optionLayoutXScale * (int)g_pGraphics->resX / 0x280;
     sprintf(CFrontend::m_stringDest, g_classRowHeaderFormat, CFrontend::GetTextString(0x4a),
             CGameInfo::GetActiveOptionSlot() + 1);

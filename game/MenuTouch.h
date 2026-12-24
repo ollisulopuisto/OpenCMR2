@@ -14,6 +14,10 @@ void MenuTouch_BeginDraw(Menu *pMenu);
 void MenuTouch_EndDraw(void);
 // The next texts belong to this item, until the next row. Rows of another menu than the one being drawn are left out.
 void MenuTouch_Row(Menu *pMenu, int item);
+// An item drawn as a tab, with its values as a list below: the tab shows the list, a row of it is chosen, and a tap on the
+// one chosen already does what the item does.
+void MenuTouch_Tab(Menu *pMenu, int item);
+void MenuTouch_Choice(Menu *pMenu, int item, int value);
 void MenuTouch_Text(int left, int y, int width);   // from Font_DrawText
 void MenuTouch_Bar(int from, int to);              // the row's bar: where its handle is centred at the lowest and highest value
 // The frame's menu input with a tap's presses in it. Presses made by the player win and end a tap.

@@ -8,7 +8,7 @@
 
 namespace {
 struct Text { int left, right; };
-struct Row { int item, y; std::vector<Text> texts; int barFrom = 0, barTo = 0; };
+struct Row { int item, y; std::vector<Text> texts; int barFrom = 0, barTo = 0; bool tab = false; int choice = -1; };
 struct Drawn { Menu *menu; std::vector<Row> rows; };
 
 std::vector<Drawn> s_drawn;      // the last picture of each menu
@@ -16,10 +16,12 @@ Menu *s_drawing = nullptr;
 std::vector<Row> s_rows;
 bool s_rowOpen = false;
 
+constexpr int kPatience = 90;    // frames a press may be refused: some pages take none while they move
+
 // Where a tap is taking the menu.
 Menu *s_menu = nullptr;
 int s_item = 0, s_value = -1, s_steps = 0;   // s_value -1: none
-int s_was = -1;                              // the value before the last press; one that refuses ends the tap
+int s_was = -1, s_refused = 0;               // the value before the last press, and how often it stayed
 bool s_select = false;
 
 int ScaleX(int x) { return (int)g_pGraphics->resX * x / 640; }
@@ -57,8 +59,14 @@ void Start(Menu *menu, const Row &row, int x)
     s_select = true;
     s_steps = 0;
     s_was = -1;
+    s_refused = 0;
     if (!HasValue(item)) return;
     const int count = item.min;
+    if (row.tab) { s_select = false; return; }     // shows its list; the list's rows do things
+    if (row.choice >= 0) {
+        if (row.choice != item.max) { s_value = row.choice; s_select = false; }
+        return;
+    }
     const bool words = (int)row.texts.size() == count + 1, bar = row.barTo > row.barFrom;
     if (row.texts.size() == 1 && !bar && count > 5 && !item.action) {
         s_value = item.max + (x < (row.texts[0].left + row.texts[0].right) / 2 ? -1 : 1);
@@ -97,6 +105,18 @@ void MenuTouch_Row(Menu *pMenu, int item)
 {
     s_rowOpen = pMenu == s_drawing && pMenu && item >= 0 && item < pMenu->itemCount;
     if (s_rowOpen) s_rows.push_back(Row{item, 0, {}});
+}
+
+void MenuTouch_Tab(Menu *pMenu, int item)
+{
+    MenuTouch_Row(pMenu, item);
+    if (s_rowOpen) s_rows.back().tab = true;
+}
+
+void MenuTouch_Choice(Menu *pMenu, int item, int value)
+{
+    MenuTouch_Row(pMenu, item);
+    if (s_rowOpen) s_rows.back().choice = value;
 }
 
 void MenuTouch_Text(int left, int y, int width)
@@ -172,14 +192,15 @@ unsigned int MenuTouch_Input(Menu *pMenu, unsigned int input)
         }
     }
     if (!s_menu) return input;
-    if (s_item >= pMenu->itemCount || !Usable(pMenu, s_item) || ++s_steps > 200) { s_menu = nullptr; return input; }
+    if (s_item >= pMenu->itemCount || !Usable(pMenu, s_item) || ++s_steps > 600) { s_menu = nullptr; return input; }
     const bool vertical = pMenu->layout == 1;
     if (pMenu->cursor != s_item)
         return pMenu->cursor < s_item ? (vertical ? MENU_INPUT_DOWN : MENU_INPUT_RIGHT)
                                       : (vertical ? MENU_INPUT_UP : MENU_INPUT_LEFT);
     const int value = pMenu->items[s_item].max;
     if (s_value >= 0 && value != s_value) {
-        if (value == s_was) { s_menu = nullptr; return input; }
+        if (value != s_was) s_refused = 0;
+        else if (++s_refused > kPatience) { s_menu = nullptr; return input; }
         s_was = value;
         // Past the end only where the row itself goes round.
         const int count = pMenu->items[s_item].min;

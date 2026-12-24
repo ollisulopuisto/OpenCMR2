@@ -6,6 +6,7 @@
 #include "Font.h"
 #include "Frontend.h"
 #include "FrontendDraw.h"
+#include "GameInfo.h"
 #include "Graphics.h"
 #include "MenuTouch.h"
 #include "Sprite.h"
@@ -152,10 +153,21 @@ static void EveryRow(const char *name, Menu &menu, bool switchesOff)
 }
 
 static Menu list, line, target;
+extern void OptionMenu_DrawResultsOptions(int);
+extern void OptionMenu_DrawAnimatedScreenRows(short, short, short, short, short, int);
+extern Menu *OptionMenu_GetControlSetupMenu();
+extern Unk0x0082b2c0 g_optionRecordTransitions[8];
 static int chosen = -1;
 static void Choose(Menu *menu, MenuItem *) { chosen = menu->cursor; }
 static void DrawList(Menu *menu) { FrontendDraw_MenuList(menu, NULL, -1, -1, 0, 1); }
 static void DrawLine(Menu *menu) { FrontendDraw_Carousel(menu, 1, NULL); }
+
+// The service area: its tabs, and under Quit the two answers, drawn by the game's own code.
+static void DrawService(Menu *menu)
+{
+    OptionMenu_DrawResultsOptions(0);
+    if (menu->cursor == 2) OptionMenu_DrawAnimatedScreenRows(2, menu->items[2].max, 3, 0xf0, 0xd7, 0);
+}
 
 int main()
 {
@@ -251,6 +263,33 @@ int main()
         Tap(155 + 13 + 10 * value + 3, 212, 30);
         CHECK(bar.cursor == 1 && bar.items[1].max == value);
     }
+    // Tabs: one with a list is only opened, a row of its list chosen by one tap and done by the next; one without is done.
+    page = "service";
+    Menu &service = *OptionMenu_GetControlSetupMenu();
+    Menu_Init(&service, NULL, -1, 0, &service, NULL, 1, 0, 0);
+    Menu_AddItemType3(&service, NULL, 20, 7, 0, 1, 0, (MenuItemAction)Choose, 1);
+    Menu_AddItemType3(&service, NULL, 21, 1, 0, 0, 0, (MenuItemAction)Choose, 3);
+    Menu_AddItemType3(&service, NULL, 22, 2, 1, 1, 0, (MenuItemAction)Choose, 5);
+    Menu_SetCallbacks(&service, NULL, NULL, (MenuCallback)DrawService, NULL);
+    for (int i = 0; i < 8; i++) g_optionRecordTransitions[i].field_0xc = 2;   // the texts have faded in
+    Open(&service);
+    int tx, ty, rx, ry;
+    chosen = -1;
+    CHECK(MenuTouch_FindText(&service, 2, 0, &tx, &ty) && ty == 0x2c);
+    Tap(tx, ty, 30); CHECK(service.cursor == 2 && chosen == -1 && service.items[2].max == 1);
+    Tap(0xf0 + 30, 0xd7 + 0x18 / 2, 30); CHECK(service.items[2].max == 0 && chosen == -1);            // the first answer
+    Tap(0xf0 + 30, 0xd7 + 0x18 / 2 + 0x18, 30); CHECK(service.items[2].max == 1 && chosen == -1);     // the second
+    Tap(0xf0 + 30, 0xd7 + 0x18 / 2 + 0x18, 30); CHECK(service.items[2].max == 1 && chosen == 2);      // and again: done
+    chosen = -1;
+    CHECK(MenuTouch_FindText(&service, 1, 0, &rx, &ry));
+    Tap(rx, ry, 30); CHECK(chosen == 1);
+    // A page that takes no presses while it moves: the tap waits for it.
+    chosen = -1;
+    Menu_SetFlags(&service, 0, 0, 0, 0);
+    Tap(tx, ty, 40); CHECK(service.cursor == 1);
+    Menu_SetFlags(&service, 1, 1, 1, 1);
+    Frames(10); CHECK(service.cursor == 2 && chosen == -1);
+
     puts("touch menus: every row answers the finger on it");
     return 0;
 }
