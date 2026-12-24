@@ -89,11 +89,13 @@ TouchControls::Role TouchControls::RoleFor(float x, float y) const
         if (dx * dx + dy * dy <= m_config.buttonReach * m_config.buttonReach)
             return (Role)(ROLE_FIRST_SMALL_BUTTON + buttons[i].button);
     }
-    if (m_config.mode == TOUCH_MODE_FLOATING) {
+    if (m_config.mode != TOUCH_MODE_CLASSIC) {
         // The screen halves pick the circle, mirrored for left-handed use.
         bool leftHalf = x < 0.5f;
         if (m_config.hand == TOUCH_HAND_LEFT)
             leftHalf = !leftHalf;
+        if (m_config.mode == TOUCH_MODE_SECTORS)
+            return leftHalf ? ROLE_STEER : ROLE_SECTORS;
         return leftHalf ? ROLE_DRIVE : ROLE_PEDALS;
     }
     // Classic fixed pads (placeholder regions pending the settled design):
@@ -157,6 +159,8 @@ void TouchControls::PointerDown(int id, float x, float y)
     slot->x = x;
     slot->y = y;
     slot->handbrake = false;
+    slot->sector = SECTOR_GAS;
+    slot->frames = 0;
     slot->role = RoleFor(x, y);
 }
 
@@ -169,6 +173,8 @@ void TouchControls::PointerMove(int id, float x, float y)
         p.y = y;
         if (p.role == ROLE_PEDALS)
             UpdateHandbrake(p);
+        else if (p.role == ROLE_SECTORS)
+            UpdateSector(p);
         return;
     }
 }
@@ -195,6 +201,37 @@ void TouchControls::UpdateHandbrake(Pointer &p) const
         p.handbrake = false;
 }
 
+void TouchControls::UpdateSector(Pointer &p) const
+{
+    float dx = (p.x - p.anchorX) * m_unitsX, dy = (p.y - p.anchorY) * m_unitsY;
+    float distance = sqrtf(dx * dx + dy * dy);
+    if (distance < (p.sector == SECTOR_GAS ? m_config.sectorIn : m_config.sectorOut)) {
+        p.sector = SECTOR_GAS;
+        return;
+    }
+    // Each sector's middle, and how far from it the thumb is.
+    static const struct { Sector sector; float x, y; } middles[4] = {
+        {SECTOR_BRAKE, 0.0f, 1.0f}, {SECTOR_GAS_BRAKE, -1.0f, 0.0f},
+        {SECTOR_HANDBRAKE, 0.0f, -1.0f}, {SECTOR_GAS_HANDBRAKE, 1.0f, 0.0f}};
+    float stay = cosf((45.0f + m_config.sectorStick) / 57.29578f);
+    int best = 0;
+    for (int i = 0; i < 4; i++) {
+        float along = (dx * middles[i].x + dy * middles[i].y) / distance;
+        if (middles[i].sector == p.sector && along >= stay)
+            return;
+        if (along > (dx * middles[best].x + dy * middles[best].y) / distance)
+            best = i;
+    }
+    p.sector = middles[best].sector;
+}
+
+// Little at first, then more and more all the way to full lock.
+float TouchControls::Steering(float amount) const
+{
+    float t = powf(Clamp01(amount < 0.0f ? -amount : amount), m_config.steerGentle);
+    return amount < 0.0f ? -t : t;
+}
+
 const TouchControls::Pointer *TouchControls::Newest(Role role) const
 {
     const Pointer *found = NULL;
@@ -211,19 +248,23 @@ TouchInput TouchControls::Input() const
     // unsettled design). Accelerate/brake/handbrake aggregate across every
     // pointer: a held brake keeps braking while ANY pointer holds it, so
     // releasing one brake source never cancels another (settled invariant).
-    const Pointer *driver = Newest(ROLE_DRIVE);
+    const Pointer *driver = Newest(m_config.mode == TOUCH_MODE_SECTORS ? ROLE_STEER : ROLE_DRIVE);
     if (driver != NULL) {
         float dx = (driver->x - driver->anchorX) * m_unitsX;
-        float x = Gradual(dx, m_config.steerDeadZone, m_config.steerFullDeflection);
-        // Little at first, most in the middle, little again towards full lock.
-        float t = powf(x < 0.0f ? -x : x, m_config.steerGentle);
-        t = t * t * (3.0f - 2.0f * t);
-        out.steer = x < 0.0f ? -t : t;
+        out.steer = Steering(Gradual(dx, m_config.steerDeadZone, m_config.steerFullDeflection));
     }
     for (const Pointer &p : m_pointers) {
         if (p.id == -1)
             continue;
         switch (p.role) {
+        case ROLE_SECTORS:
+            if (p.sector == SECTOR_GAS || p.sector == SECTOR_GAS_BRAKE || p.sector == SECTOR_GAS_HANDBRAKE)
+                out.accelerate = 1.0f;
+            if (p.sector == SECTOR_BRAKE || p.sector == SECTOR_GAS_BRAKE)
+                out.brake = 1.0f;
+            if (p.sector == SECTOR_HANDBRAKE || p.sector == SECTOR_GAS_HANDBRAKE)
+                out.handbrake = true;
+            break;
         case ROLE_DRIVE:
         case ROLE_PEDALS: {
             if (m_config.mode != TOUCH_MODE_FLOATING)
@@ -296,5 +337,60 @@ TouchPad TouchControls::PedalPad() const
         pad.travel = m_config.driveDeadZone + m_config.driveFullDeflection;
         pad.cross = !p->handbrake ? 0.0f : p->x < p->anchorX ? -1.0f : 1.0f;
     }
+    return pad;
+}
+
+void TouchControls::RememberPlaces()
+{
+    for (Pointer &p : m_pointers) {
+        if (p.id == -1 || (p.role != ROLE_STEER && p.role != ROLE_SECTORS) || ++p.frames < kHoldFrames)
+            continue;
+        (p.role == ROLE_STEER ? m_steerPlace : m_pedalPlace) = Place{true, p.anchorX, p.anchorY};
+    }
+}
+
+void TouchControls::KeepPlaces(const TouchControls &other)
+{
+    m_steerPlace = other.m_steerPlace;
+    m_pedalPlace = other.m_pedalPlace;
+}
+
+TouchPad TouchControls::SteerPad() const
+{
+    TouchPad pad;
+    pad.radius = m_config.circleRadius;
+    pad.travel = m_config.steerFullDeflection;
+    const Pointer *p = Newest(ROLE_STEER);
+    pad.active = p != NULL;
+    float inset = m_config.padInset / m_unitsX;
+    pad.anchorX = m_steerPlace.seen ? m_steerPlace.x : m_config.hand == TOUCH_HAND_RIGHT ? m_x0 + inset : m_x1 - inset;
+    pad.anchorY = m_steerPlace.seen ? m_steerPlace.y : m_y1 - m_config.steerRaise / m_unitsY;
+    if (p != NULL) {
+        pad.anchorX = p->anchorX;
+        pad.anchorY = p->anchorY;
+    }
+    // The knob keeps to its rail.
+    pad.currentX = p == NULL ? pad.anchorX : p->anchorX + ClampSym((p->x - p->anchorX) * m_unitsX, m_config.steerFullDeflection) / m_unitsX;
+    pad.currentY = pad.anchorY;
+    return pad;
+}
+
+TouchPad TouchControls::SectorPad() const
+{
+    TouchPad pad;
+    pad.radius = 0.15f;
+    pad.travel = m_config.sectorIn;
+    const Pointer *p = Newest(ROLE_SECTORS);
+    pad.active = p != NULL;
+    float inset = m_config.padInset / m_unitsX;
+    pad.anchorX = m_pedalPlace.seen ? m_pedalPlace.x : m_config.hand == TOUCH_HAND_RIGHT ? m_x1 - inset : m_x0 + inset;
+    pad.anchorY = m_pedalPlace.seen ? m_pedalPlace.y : m_y1 - m_config.pedalRaise / m_unitsY;
+    if (p != NULL) {
+        pad.anchorX = p->anchorX;
+        pad.anchorY = p->anchorY;
+    }
+    pad.currentX = p != NULL ? p->x : pad.anchorX;
+    pad.currentY = p != NULL ? p->y : pad.anchorY;
+    pad.sector = p != NULL ? p->sector : SECTOR_GAS;
     return pad;
 }

@@ -14,6 +14,7 @@ static GfxTexture *s_ring;
 static GfxTexture *s_dot;
 static GfxTexture *s_rail[2];
 static GfxTexture *s_arrow;
+static GfxTexture *s_sector, *s_disc;
 static GfxTexture *s_button[4];
 
 static void FillPause(unsigned char *out, int size) { TouchOverlay_FillButtonBGRA(out, size, 0); }
@@ -96,15 +97,17 @@ static void DrawRailPad(const TouchPadView *pad, const float anchor[4])
     for (int i = 0; i < 3; i++) {
         const float from[2] = {anchor[0] + ax * at[i], anchor[1] + ay * at[i]};
         const float to[2] = {anchor[0] + ax * at[i + 1], anchor[1] + ay * at[i + 1]};
-        DrawStrip(rail, from, to, thick, i == 1 ? 0.5f : u[i], i == 1 ? 0.5f : u[i + 1], 0xC0FFFFFF);
+        DrawStrip(rail, from, to, thick, i == 1 ? 0.5f : u[i], i == 1 ? 0.5f : u[i + 1], pad->pressed ? 0xC0FFFFFF : 0x70FFFFFF);
     }
+    if (!pad->pressed)
+        return;
     // How far along: green up, red down, white to the sides.
     const float along = pedals ? ky - anchor[1] : kx - anchor[0];
     const float middle[2] = {anchor[0], anchor[1]};
     const float end[2] = {anchor[0] + ax * along, anchor[1] + ay * along};
     DrawStrip(s_dot, middle, end, 0.7f * thick, 0.5f, 0.5f, !pedals ? 0x50FFFFFF : along < 0.0f ? 0xA050DC5A : 0xA0F05A50);
     // The arrows start on the rail where the knob is along it. Hardly there until they are used.
-    for (int side = pedals ? -1 : 1; side <= 1; side += 2) {
+    for (int side = pedals ? -1 : 1; side <= 1 && pad->kind != 10; side += 2) {
         float used = pad->cross * side;
         used = used < 0.0f ? 0.0f : used > 1.0f ? 1.0f : used;
         const float length = (1.0f + 0.45f * used) * unit;
@@ -114,6 +117,37 @@ static void DrawRailPad(const TouchPadView *pad, const float anchor[4])
     }
     const float left[2] = {kx - knob, ky}, right[2] = {kx + knob, ky};
     DrawStrip(s_dot, left, right, knob, 0.0f, 1.0f, 0xD0FFFFFF);
+}
+
+// A square sprite turned clockwise by `degrees`.
+static void DrawTurned(GfxTexture *texture, float cx, float cy, float half, float degrees, DWORD color)
+{
+    const float a = degrees / 57.29578f, dx = cosf(a) * half, dy = sinf(a) * half;
+    const float from[2] = {cx - dx, cy - dy}, to[2] = {cx + dx, cy + dy};
+    DrawStrip(texture, from, to, half, 0.0f, 1.0f, color);
+}
+
+// The gas in the middle and a sector on each side. What is on is bright: the middle too when the sector keeps the gas.
+static void DrawSectors(const TouchPadView *pad, const float at[4])
+{
+    if (s_sector == NULL)
+        s_sector = MakeTexture(TouchOverlay_FillSectorBGRA, 256);
+    if (s_disc == NULL)
+        s_disc = MakeTexture(TouchOverlay_FillDiscBGRA, 128);
+    if (s_sector == NULL || s_disc == NULL)
+        return;
+    const float rest = pad->pressed ? 0.22f : 0.14f, lit = 0.85f;
+    static const struct { int sector; float degrees; DWORD rgb; } sides[4] = {
+        {4, 0.0f, 0xFFB428}, {1, 90.0f, 0xF04038}, {2, 180.0f, 0xF04038}, {3, 270.0f, 0xFFB428}};
+    for (const auto &side : sides)
+        DrawTurned(s_sector, at[0], at[1], at[2], side.degrees, Alpha(side.rgb, pad->pressed && pad->sector == side.sector ? lit : rest));
+    const bool gas = pad->pressed && pad->sector != 1 && pad->sector != 3;
+    DrawTurned(s_disc, at[0], at[1], at[2] * 0.40f, 0.0f, Alpha(0x50DC5A, gas ? lit : rest));
+    if (pad->pressed) {
+        const float scale = pad->radiusX > 0.0f ? at[2] / pad->radiusX : 1.0f;
+        DrawTurned(s_dot, at[0] + (pad->currentX - pad->anchorX) * scale, at[1] + (pad->currentY - pad->anchorY) * scale,
+                   0.24f * at[2], 0.0f, 0xB0FFFFFF);
+    }
 }
 
 static void DrawSpriteQuad(GfxTexture *texture, float cx, float cy, float rx, float ry, DWORD color)
@@ -208,7 +242,11 @@ void TouchOverlay_RecordFrame(int contentW, int contentH, bool stretch)
                                pad->pressed ? 0xE0FFFFFF : 0x90FFFFFF);
             continue;
         }
-        if (pad->kind <= 1) {
+        if (pad->kind == 11) {
+            DrawSectors(pad, anchor);
+            continue;
+        }
+        if (pad->kind <= 1 || pad->kind == 10) {
             DrawRailPad(pad, anchor);
             continue;
         }

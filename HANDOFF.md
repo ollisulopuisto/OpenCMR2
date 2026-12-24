@@ -1,3 +1,18 @@
+# iPad: one thumb only steers, the other has the gas with four sectors (24 December 2026)
+
+The owner's design, after two directions on both rails turned out difficult. TOUCH_MODE_SECTORS, the new standard (input.touch_mode 2;
+Options > Touch controls > Pad style: sectors, rails, buttons. The rails of the same day stay as they were).
+- Right thumb: dragged left or right from wherever it lands, the car steers that way. Up and down mean nothing. Gentle at first and
+  growing all the way: 5 mm 10 %, 10 mm 38 %, 15 mm 77 %, 17.5 mm full lock (14 / 22 short / long), the same on the rails. The S-curve
+  below levelled off near lock and felt dead there. A steering wheel to be turned round was built first and dropped after one drive: it was reached for, over the rev counter.
+- Left thumb: gas while it is down. Around where it landed: down only brake, left gas + brake, right gas + handbrake, up only handbrake.
+  A sector begins 9 mm out, ends 7 mm in, and its border holds for 8 degrees. Everything is on or off: no part throttle.
+- Both are drawn always, faint, where the thumb was last held (20 drawn frames; a tap that skips the start does not count), also over a
+  pause and into the next stage. Before that the rail is just above the rev counter.
+Tests: touch_layout, input_actions (the standard reaches the game), touch_overlay_frame (what is lit).
+VERIFIED in the iPad simulator, Sweden 1. UNVERIFIED: feel on the iPad. Landing on the way to the brake gives a moment of gas.
+SEEN ONCE, NOT REPRODUCED: fog_beam_render failed in one full test run on the Mac, then passed over 70 times.
+
 # iPad: pads stay where the thumb landed, gentler steering (24 December 2026)
 
 Asked for by the owner after driving with the rails: a pad that followed a sliding thumb spoiled the muscle memory, and steering was too

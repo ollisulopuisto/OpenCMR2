@@ -117,6 +117,23 @@ int main()
     held = Pad(1, 420, 1000, -1); Frame(true);
     CHECK(afterWorld[5].alpha > 180 && afterWorld[6].alpha < 50);
     held = Pad(0, 600, 1130, 0);
+    // Steering alone is a rail without the brake's arrow. The pedals: four sectors, the gas and, held, the thumb.
+    held = Pad(10, 600, 1100, 0); Frame(true);
+    CHECK(afterWorld.size() == 6 && near(500 - afterWorld[1].x0, afterWorld[3].x1 - 500) && middle(afterWorld[5], 600, 1100));
+    const unsigned bright = afterWorld[1].alpha;
+    held.pressed = 0; held.currentX = 500; Frame(true);           // at rest: the rail alone, fainter
+    CHECK(afterWorld.size() == 4 && afterWorld[1].alpha + 40 < bright);
+    held = Pad(11, 500, 1100, 0); held.pressed = 0; Frame(true);
+    CHECK(afterWorld.size() == 6);
+    for (int i = 1; i <= 5; i++) CHECK(afterWorld[i].alpha < 60);
+    // Which are lit: sectors right, down, left, up, then the gas.
+    const bool lit[5][5] = {{0, 0, 0, 0, 1}, {0, 1, 0, 0, 0}, {0, 0, 1, 0, 1}, {0, 0, 0, 1, 0}, {1, 0, 0, 0, 1}};
+    for (int sector = 0; sector < 5; sector++) {
+        held = Pad(11, 520, 1120, 0); held.sector = sector; Frame(true);
+        CHECK(afterWorld.size() == 7 && middle(afterWorld[6], 520, 1120));
+        for (int i = 0; i < 5; i++) CHECK((afterWorld[i + 1].alpha > 180) == lit[sector][i]);
+    }
+    held = Pad(0, 600, 1130, 0);
     // Not on menus and movies, not on the menu frame after a race frame, and back with the next race frame.
     // The menus still learn where the picture is: their gestures need it.
     pictureW = pictureH = 0;
