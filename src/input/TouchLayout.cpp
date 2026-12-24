@@ -54,8 +54,8 @@ int TouchControls::Buttons(ButtonView out[BUTTON_COUNT]) const
 {
     if (!m_config.buttons || out == NULL)
         return 0;
-    // Pause above the driving thumb and camera above the braking one, in the
-    // corners; the gears in reach of the braking thumb.
+    // Pause above the steering thumb and camera above the pedal one, in the
+    // corners; the gears in reach of the pedal thumb.
     float inset = m_config.buttonReach;
     float left = m_x0 + inset / m_unitsX, right = m_x1 - inset / m_unitsX;
     float top = m_y0 + inset / m_unitsY;
@@ -93,7 +93,7 @@ TouchControls::Role TouchControls::RoleFor(float x, float y) const
         bool leftHalf = x < 0.5f;
         if (m_config.hand == TOUCH_HAND_LEFT)
             leftHalf = !leftHalf;
-        return leftHalf ? ROLE_DRIVE : ROLE_BRAKE_CIRCLE;
+        return leftHalf ? ROLE_DRIVE : ROLE_PEDALS;
     }
     // Classic fixed pads (placeholder regions pending the settled design):
     // steering pad on the driving side's lower half, accelerate/brake/
@@ -155,7 +155,7 @@ void TouchControls::PointerDown(int id, float x, float y)
     slot->anchorY = y;
     slot->x = x;
     slot->y = y;
-    slot->brakeState = BRAKE_NEUTRAL;
+    slot->handbrake = false;
     slot->role = RoleFor(x, y);
 }
 
@@ -166,9 +166,7 @@ void TouchControls::PointerMove(int id, float x, float y)
             continue;
         p.x = x;
         p.y = y;
-        if (p.role == ROLE_BRAKE_CIRCLE)
-            UpdateBrakeState(p);
-        else if (p.role == ROLE_DRIVE)
+        if (p.role == ROLE_DRIVE || p.role == ROLE_PEDALS)
             FollowThumb(p);
         return;
     }
@@ -181,7 +179,7 @@ void TouchControls::PointerUp(int id)
             continue;
         p.id = -1;
         p.role = ROLE_NONE;
-        p.brakeState = BRAKE_NEUTRAL;
+        p.handbrake = false;
         return;
     }
 }
@@ -190,52 +188,24 @@ void TouchControls::PointerUp(int id)
 // back works at once, however far the thumb slid.
 void TouchControls::FollowThumb(Pointer &p) const
 {
-    float reachX = m_config.steerFullDeflection / m_unitsX;
-    p.anchorX = p.x - ClampSym(p.x - p.anchorX, reachX);
-    if (m_config.mode == TOUCH_MODE_FLOATING) {
-        float reachY = m_config.driveFullDeflection / m_unitsY;
-        p.anchorY = p.y - ClampSym(p.y - p.anchorY, reachY);
+    float dx = (p.x - p.anchorX) * m_unitsX, dy = (p.y - p.anchorY) * m_unitsY;
+    if (p.role == ROLE_DRIVE) {
+        dx = ClampSym(dx, m_config.steerFullDeflection);
+        // Up means nothing to this thumb, so the brake starts from its highest point.
+        float full = m_config.steerBrakeDeadZone + m_config.driveFullDeflection;
+        dy = dy < 0.0f ? 0.0f : dy > full ? full : dy;
+    } else {
+        dy = ClampSym(dy, m_config.driveDeadZone + m_config.driveFullDeflection);
+        float size = dx < 0.0f ? -dx : dx;
+        if (size >= m_config.handbrakeOn)
+            p.handbrake = true;
+        else if (size <= m_config.handbrakeOff)
+            p.handbrake = false;
+        dx = ClampSym(dx, m_config.handbrakeOn);
     }
-}
-
-void TouchControls::UpdateBrakeState(Pointer &p) const
-{
-    // Relative, direction-based states (y down): pull down to brake,
-    // farther for both, push up for the handbrake. Once activated the
-    // state is sticky through the center, so reversing out of braking
-    // becomes the handbrake without a neutral stop; the small neutral
-    // radius only debounces a fresh touch-down. A single move event can
-    // cross more than one threshold, so the states settle in a loop.
-    float dy = (p.y - p.anchorY) * m_unitsY;
-    for (int steps = 0; steps < 3; steps++) {
-        BrakeState before = p.brakeState;
-        switch (p.brakeState) {
-    case BRAKE_NEUTRAL:
-        if (dy > m_config.neutralRadius)
-            p.brakeState = BRAKE_BRAKING;
-        else if (dy < -m_config.neutralRadius)
-            p.brakeState = BRAKE_HANDBRAKE;
-        break;
-    case BRAKE_BRAKING:
-        if (dy > m_config.bothDeflection)
-            p.brakeState = BRAKE_BOTH;
-        else if (dy < -m_config.handbrakeDeflection)
-            p.brakeState = BRAKE_HANDBRAKE;
-        break;
-    case BRAKE_BOTH:
-        if (dy < -m_config.handbrakeDeflection)
-            p.brakeState = BRAKE_HANDBRAKE;
-        else if (dy < m_config.bothDeflection - m_config.neutralRadius)
-            p.brakeState = BRAKE_BRAKING;
-        break;
-    case BRAKE_HANDBRAKE:
-        if (dy > m_config.neutralRadius)
-            p.brakeState = BRAKE_BRAKING;
-        break;
-        }
-        if (p.brakeState == before)
-            break;
-    }
+    p.anchorX = p.x - dx / m_unitsX;
+    if (m_config.mode == TOUCH_MODE_FLOATING)
+        p.anchorY = p.y - dy / m_unitsY;
 }
 
 const TouchControls::Pointer *TouchControls::Newest(Role role) const
@@ -250,36 +220,34 @@ const TouchControls::Pointer *TouchControls::Newest(Role role) const
 TouchInput TouchControls::Input() const
 {
     TouchInput out;
-    // Steering ownership: the most recent driving pointer (placeholder,
+    // Steering ownership: the most recent steering pointer (placeholder,
     // unsettled design). Accelerate/brake/handbrake aggregate across every
     // pointer: a held brake keeps braking while ANY pointer holds it, so
     // releasing one brake source never cancels another (settled invariant).
     const Pointer *driver = Newest(ROLE_DRIVE);
     if (driver != NULL) {
         float dx = (driver->x - driver->anchorX) * m_unitsX;
-        out.steer = Gradual(dx, m_config.steerDeadZone, m_config.steerFullDeflection);
-        if (m_config.mode == TOUCH_MODE_FLOATING) {
-            float dy = Gradual((driver->y - driver->anchorY) * m_unitsY, m_config.driveDeadZone,
-                               m_config.driveFullDeflection);
-            if (dy < 0.0f)
-                out.accelerate = -dy;
-            else
-                out.brake = dy;
-        }
+        float x = Gradual(dx, m_config.steerDeadZone, m_config.steerFullDeflection);
+        // Finer around the middle, still the full lock at the end.
+        out.steer = x * (1.0f - m_config.steerEase + m_config.steerEase * (x < 0.0f ? -x : x));
     }
     for (const Pointer &p : m_pointers) {
         if (p.id == -1)
             continue;
         switch (p.role) {
-        case ROLE_BRAKE_CIRCLE: {
-            float dy = (p.y - p.anchorY) * m_unitsY;
-            if (p.brakeState == BRAKE_BRAKING || p.brakeState == BRAKE_BOTH) {
-                float amount = Clamp01(dy / m_config.bothDeflection);
-                if (amount > out.brake)
-                    out.brake = amount;
+        case ROLE_DRIVE:
+        case ROLE_PEDALS: {
+            if (m_config.mode != TOUCH_MODE_FLOATING)
+                break;
+            float dead = p.role == ROLE_DRIVE ? m_config.steerBrakeDeadZone : m_config.driveDeadZone;
+            float dy = Gradual((p.y - p.anchorY) * m_unitsY, dead, dead + m_config.driveFullDeflection);
+            if (dy > out.brake)
+                out.brake = dy;
+            if (p.role == ROLE_PEDALS) {
+                if (-dy > out.accelerate)
+                    out.accelerate = -dy;
+                out.handbrake = out.handbrake || p.handbrake;
             }
-            if (p.brakeState == BRAKE_BOTH || p.brakeState == BRAKE_HANDBRAKE)
-                out.handbrake = true;
             break;
         }
         case ROLE_BUTTON_ACCEL:
@@ -320,10 +288,10 @@ TouchPad TouchControls::DrivePad() const
     return pad;
 }
 
-TouchPad TouchControls::BrakePad() const
+TouchPad TouchControls::PedalPad() const
 {
     TouchPad pad;
-    const Pointer *p = Newest(ROLE_BRAKE_CIRCLE);
+    const Pointer *p = Newest(ROLE_PEDALS);
     if (p != NULL) {
         pad.active = true;
         pad.anchorX = p->anchorX;
