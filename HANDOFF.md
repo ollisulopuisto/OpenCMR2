@@ -114,6 +114,12 @@ Also looked at, with forced weather: heavy rain (Subaru), heavy rain with a crac
 and 22:00 on France 1 (Subaru). Not checked: OpenGL on screen, frame times.
 Split screen (arcade 1, two players set up as the menu does, chase views) and a six-car arcade race also ran with the new look:
 nothing wrong seen. Not seen: rain or a cockpit in split screen, damage from a real crash.
+# No dust cloud in rain (24 December 2026)
+
+video.dust_plume trailed a dry cloud in heavy rain. DustPlume_RisesInRain thins the puffs with view 0's rain strength (the
+original thins its own wheel particles the same way), none from half strength up; chips and mud are unchanged, snowfall has no
+effect. tests/particle_draw.cpp drives CarEffect_UpdateWheelSurfaceParticles. The mud on the bodywork (body_dirt) is unchanged.
+Forced weather was looked at natively with a temporary hook: heavy rain and snow, cockpit and outside, no other fault seen.
 # Every stage photographed; headlights from behind no longer drawn in the sky (24 December 2026)
 
 --capture-stage reached stages 0-5 only, so the earlier "all 48 stages" survey had missed stages 7-10 of each country, the special
