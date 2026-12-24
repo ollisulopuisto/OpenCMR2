@@ -1,3 +1,14 @@
+# Leaves and bushes seen close up lose their pixel steps (24 December 2026)
+
+Fourth point of the owner's France 1 picture: the zigzag was not the grass but the outline of a bush. The original cut-outs are fully
+there or fully clear per pixel, and the doubled pictures keep those corners. game/CutoutEdge.h redraws the outline of the largest picture
+when it is loaded (France1Textures_Apply): blurred copy, cut at the level that keeps the covered share. --smooth-cutouts 0|1,
+video.smooth_cutouts, on by default with the full look on Mac, Windows and iPad. Needs the prepared textures (--textures=uprez); prepared
+files are unchanged. Every stage with verified cut-outs gets it, pictures with soft edges of their own are skipped.
+VERIFIED natively (France 1, 24 places, same places with and without): 25 pictures smoothed, close bushes rounded, frame times alike.
+Tests: cutout_edge (steps, cover, colour, thin branches, untouched pictures), enhancements, tuned_defaults.
+UNVERIFIED: other countries by eye. SEEN, NOT CHANGED: a thin light line where a near bush overlaps another one (there before too).
+
 # iPad: every menu answers taps, a swipe from the left edge goes back, rails instead of circles (24 December 2026)
 
 Asked for by the owner after driving on the iPad; the look of the pads was agreed on sketches.
