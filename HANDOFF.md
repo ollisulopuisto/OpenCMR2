@@ -98,6 +98,14 @@ tests/fog_beam_scene_matrix.cpp (red before). Known and unchanged: a beam starti
 camera is still dropped by the older run clamp.
 Tours of Kenya 1, Sweden 3, Greece 4, France 2, UK 4, Italy 4 (12 pictures each): no holes in road or ground.
 
+# Every stage photographed; headlights from behind no longer drawn in the sky (24 December 2026)
+
+--capture-stage reached stages 0-5 only, so the earlier "all 48 stages" survey had missed stages 7-10 of each country, the special
+stages and the arcade circuits. It now takes 0-7:0-10, 8:10-11 (Japan) and 9:0-7 (arcade). All 46 others toured, 9 pictures each,
+macOS Metal, 3D look on: no holes in road or ground seen, 3D trees and crowds present. Between the pictures nothing was checked.
+Japan 12 is a 488 unit strip to a palace gate with nothing beside it; same in the original graphics.
+Found: Kenya 8's start showed two cones of light in the sky, the headlights of the car parked 19 units behind the camera.
+FogBeamProjection.h now fades lamps from 4 to 8 units behind the camera (tests/fog_beam_scene_matrix.cpp).
 # Desktop look on by default on macOS and Windows (23 December 2026)
 
 Owner decision: the visual upgrades already used in the owner's own launch line are defaults on macOS and
@@ -182,7 +190,7 @@ and logged ("vertex buffers: stage needs more than the original 100"). Headless 
 the owner's detail settings: original roads and --roads round never need more; crest rounding does on 19
 (FIN01/02/04-09, AUS03/04/07, ITA02/05/07/09/10, UK06/09/10), at most 130. At the default detail nothing
 overflows, so a survey must use high detail. Native: Finland 1 tour, 12 pictures, clean. The other 18 stages
-were not looked at. Arcade and challenge stages were not surveyed.
+were not looked at. Arcade and challenge stages: see the entry on photographing every stage.
 
 # Stage tour capture: pictures of any stage (23 December 2026)
 

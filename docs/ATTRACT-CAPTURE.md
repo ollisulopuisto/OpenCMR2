@@ -6,7 +6,7 @@
 --attract-capture DIR     output folder (must exist)
 --capture-interval SEC    stage-clock seconds between shots, 1..60, default 5
 --capture-count N         number of shots, 1..120, default 7 (= 0, 5 ... 30 s)
---capture-stage C:S       drive country C (0 Finland .. 7 UK), stage S instead of the first demo setup
+--capture-stage C:S       drive country C (0 Finland .. 7 UK), stage S (0..9) instead of the first demo setup; S 10: the special stage of Greece, Sweden, Kenya and UK; 8:10 and 8:11: Japan; 9:0..9:7: the arcade circuits
 --capture-repeat N        play the demo N times (1..20) in one launch, back through the main menu
 --capture-tour N          pictures along the route of the stage instead of the demo drive (see below), 1..200
 ```
