@@ -98,6 +98,15 @@ tests/fog_beam_scene_matrix.cpp (red before). Known and unchanged: a beam starti
 camera is still dropped by the older run clamp.
 Tours of Kenya 1, Sweden 3, Greece 4, France 2, UK 4, Italy 4 (12 pictures each): no holes in road or ground.
 
+# France 1's round trees and Finland 1's firs no longer look turned on a lathe (24 December 2026)
+
+Owner report on France 1 ("still kinda edgy"). tre_md1, tre_md4 (frahit) and tre_fir1 (finhit), the three first reviewed mappings,
+kept the first generation's shell under --all-trees: a stack of discs with the leaves smeared round it. They are now volume trees like
+the others (convert.py; 2,864 -> 292, 2,992 -> 172, 3,632 -> 156 triangles). Without --all-trees the reviewed shell is unchanged.
+Scenery packs are rebuilt at the next start. Looked at: old and new from four angles; France 1 at 160 points, three spots compared.
+Not looked at in the game: Finland 1.
+Still open from the same report: rock banks keep their flat faces and sharp top edge, some inside corners of bends stay angular
+(turns over 60 degrees are left alone), zigzag grass edge under roadside trees.
 # iPad: a name can be typed by tapping the letters (24 December 2026)
 
 Owner report: the name screen only gave AAA and "end" could not be reached. A tap pressed Return on the selected letter, wherever
