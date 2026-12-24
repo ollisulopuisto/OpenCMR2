@@ -103,6 +103,63 @@ void TouchOverlay_FillArrowBGRA(unsigned char *out, int size)
     }
 }
 
+// Coverage of a shape given by its signed distance in half-sizes (inside negative), over about a texel.
+static float Cover(float distance, int size) { float c = 0.5f - distance * size * 0.5f; return c < 0.0f ? 0.0f : c > 1.0f ? 1.0f : c; }
+
+template <class Pixel> static void EachPixel(unsigned char *out, int size, Pixel pixel)
+{
+    for (int y = 0; y < size; y++) {
+        for (int x = 0; x < size; x++) {
+            float rgba[4] = {1.0f, 1.0f, 1.0f, 0.0f};
+            pixel((x + 0.5f) / size * 2.0f - 1.0f, (y + 0.5f) / size * 2.0f - 1.0f, rgba);
+            unsigned char *px = out + (y * size + x) * 4;
+            px[0] = (unsigned char)(rgba[2] * 255.0f + 0.5f);
+            px[1] = (unsigned char)(rgba[1] * 255.0f + 0.5f);
+            px[2] = (unsigned char)(rgba[0] * 255.0f + 0.5f);
+            px[3] = (unsigned char)(rgba[3] * 255.0f + 0.5f);
+        }
+    }
+}
+
+void TouchOverlay_FillWheelBGRA(unsigned char *out, int size)
+{
+    EachPixel(out, size, [size](float x, float y, float *rgba) {
+        const float r = sqrtf(x * x + y * y), rim = fabsf(r - 0.86f);
+        float body = Cover(rim - 0.12f, size), line = Cover(rim - 0.12f, size) - Cover(rim - 0.095f, size);
+        float hub = Cover(r - 0.24f, size);
+        body = fmaxf(body, hub);
+        line = fmaxf(line, hub - Cover(r - 0.215f, size));
+        if (r < 0.80f) { // spokes left, right and down
+            float spoke = fmaxf(Cover(fabsf(y) - 0.075f, size), y > 0.0f ? Cover(fabsf(x) - 0.075f, size) : 0.0f);
+            body = fmaxf(body, spoke);
+        }
+        const float mark = Cover(sqrtf(x * x + (y + 0.86f) * (y + 0.86f)) - 0.075f, size);
+        rgba[0] = fmaxf(0.06f + 0.94f * line, mark * 0.95f);
+        rgba[1] = (0.07f + 0.93f * line) * (1.0f - mark) + 0.25f * mark;
+        rgba[2] = (0.09f + 0.91f * line) * (1.0f - mark) + 0.20f * mark;
+        rgba[3] = fmaxf(fmaxf(0.55f * body, 0.85f * line), mark);
+    });
+}
+
+void TouchOverlay_FillSectorBGRA(unsigned char *out, int size)
+{
+    EachPixel(out, size, [size](float x, float y, float *rgba) {
+        const float r = sqrtf(x * x + y * y);
+        // Outer and inner edge, and the two diagonals with a gap to the neighbours.
+        const float d = fmaxf(fmaxf(r - 0.97f, 0.44f - r), (fabsf(y) - x) * 0.70711f + 0.02f);
+        const float inside = Cover(d, size), edge = inside - Cover(d + 0.025f, size);
+        rgba[3] = 0.62f * inside + 0.38f * edge;
+    });
+}
+
+void TouchOverlay_FillDiscBGRA(unsigned char *out, int size)
+{
+    EachPixel(out, size, [size](float x, float y, float *rgba) {
+        const float d = sqrtf(x * x + y * y) - 0.97f, inside = Cover(d, size), edge = inside - Cover(d + 0.06f, size);
+        rgba[3] = 0.62f * inside + 0.38f * edge;
+    });
+}
+
 static bool InBox(float x, float y, float x0, float y0, float x1, float y1)
 {
     return x >= x0 && x <= x1 && y >= y0 && y <= y1;

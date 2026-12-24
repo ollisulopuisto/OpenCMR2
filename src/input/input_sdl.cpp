@@ -176,20 +176,21 @@ void LoadTouchConfig()
 {
     TouchConfig config;
     // The frontend touch menu writes ints; the original strings stay accepted.
-    const char *mode = Platform_GetSetting("input.touch_mode", "floating");
-    config.mode = (strcmp(mode, "classic") == 0 || strcmp(mode, "1") == 0) ? TOUCH_MODE_CLASSIC : TOUCH_MODE_FLOATING;
+    const char *mode = Platform_GetSetting("input.touch_mode", "wheel");
+    config.mode = (strcmp(mode, "classic") == 0 || strcmp(mode, "1") == 0) ? TOUCH_MODE_CLASSIC
+                  : (strcmp(mode, "floating") == 0 || strcmp(mode, "0") == 0) ? TOUCH_MODE_FLOATING : TOUCH_MODE_WHEEL;
     const char *hand = Platform_GetSetting("input.touch_handed", "left");
     config.hand = (strcmp(hand, "left") == 0 || strcmp(hand, "1") == 0) ? TOUCH_HAND_LEFT : TOUCH_HAND_RIGHT;
     // Pause, camera and gears: a tablet has no keys for them.
     const char *buttons = Platform_GetSetting("input.touch_buttons", "auto");
     config.buttons = strcmp(buttons, "auto") == 0 ? IosTouchNavigation()
                                                   : strcmp(buttons, "on") == 0 || strcmp(buttons, "1") == 0;
-    // How far the steering thumb goes for full lock: 16, 20 or 25 mm on an 11-inch iPad.
+    // How far the steering thumb goes for full lock: 70, 90 or 120 degrees round the wheel, on the rail 16, 20 or 25 mm on an 11-inch iPad.
     const char *travel = Platform_GetSetting("input.touch_travel", "medium");
     if (strcmp(travel, "short") == 0 || strcmp(travel, "0") == 0)
-        config.steerFullDeflection = 0.10f;
+        config.steerFullDeflection = 0.10f, config.wheelFull = 70.0f;
     else if (strcmp(travel, "long") == 0 || strcmp(travel, "2") == 0)
-        config.steerFullDeflection = 0.16f;
+        config.steerFullDeflection = 0.16f, config.wheelFull = 120.0f;
     const char *response = Platform_GetSetting("input.touch_response", "direct");
     s_touchEased = strcmp(response, "eased") == 0 || strcmp(response, "1") == 0;
     s_touchControls.SetConfig(config);
@@ -323,6 +324,18 @@ int Input_GetTouchPads(TouchPadView *pads, int maxPads, int *windowW, int *windo
         int count = s_touchControls.ClassicRegions(regions);
         for (int i = 0; i < count && n < maxPads; i++)
             FillRegionView(regions[i], (float)w, (float)h, &pads[n++]);
+        return n;
+    }
+    if (s_touchControls.Config().mode == TOUCH_MODE_WHEEL) {
+        const TouchPad wheel[2] = {s_touchControls.WheelPad(), s_touchControls.SectorPad()};
+        for (int i = 0; i < 2 && n < maxPads; i++) {
+            TouchPad shown = wheel[i];
+            shown.active = true;
+            FillPadView(shown, (float)w, (float)h, basis, 10 + i, &pads[n]);
+            pads[n].pressed = wheel[i].active ? 1 : 0;
+            pads[n].angle = wheel[i].angle;
+            pads[n++].sector = wheel[i].sector;
+        }
         return n;
     }
     if (n < maxPads)

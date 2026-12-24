@@ -14,6 +14,7 @@ static GfxTexture *s_ring;
 static GfxTexture *s_dot;
 static GfxTexture *s_rail[2];
 static GfxTexture *s_arrow;
+static GfxTexture *s_wheel, *s_sector, *s_disc;
 static GfxTexture *s_button[4];
 
 static void FillPause(unsigned char *out, int size) { TouchOverlay_FillButtonBGRA(out, size, 0); }
@@ -116,6 +117,45 @@ static void DrawRailPad(const TouchPadView *pad, const float anchor[4])
     DrawStrip(s_dot, left, right, knob, 0.0f, 1.0f, 0xD0FFFFFF);
 }
 
+// A square sprite turned clockwise by `degrees`.
+static void DrawTurned(GfxTexture *texture, float cx, float cy, float half, float degrees, DWORD color)
+{
+    const float a = degrees / 57.29578f, dx = cosf(a) * half, dy = sinf(a) * half;
+    const float from[2] = {cx - dx, cy - dy}, to[2] = {cx + dx, cy + dy};
+    DrawStrip(texture, from, to, half, 0.0f, 1.0f, color);
+}
+
+static void DrawWheel(const TouchPadView *pad, const float at[4])
+{
+    if (s_wheel == NULL)
+        s_wheel = MakeTexture(TouchOverlay_FillWheelBGRA, 256);
+    if (s_wheel != NULL)
+        DrawTurned(s_wheel, at[0], at[1], at[2] * 1.16f, pad->angle, pad->pressed ? 0xF0FFFFFF : 0x80FFFFFF);
+}
+
+// The gas in the middle and a sector on each side. What is on is bright: the middle too when the sector keeps the gas.
+static void DrawSectors(const TouchPadView *pad, const float at[4])
+{
+    if (s_sector == NULL)
+        s_sector = MakeTexture(TouchOverlay_FillSectorBGRA, 256);
+    if (s_disc == NULL)
+        s_disc = MakeTexture(TouchOverlay_FillDiscBGRA, 128);
+    if (s_sector == NULL || s_disc == NULL)
+        return;
+    const float rest = pad->pressed ? 0.22f : 0.14f, lit = 0.85f;
+    static const struct { int sector; float degrees; DWORD rgb; } sides[4] = {
+        {4, 0.0f, 0xFFB428}, {1, 90.0f, 0xF04038}, {2, 180.0f, 0xF04038}, {3, 270.0f, 0xFFB428}};
+    for (const auto &side : sides)
+        DrawTurned(s_sector, at[0], at[1], at[2], side.degrees, Alpha(side.rgb, pad->pressed && pad->sector == side.sector ? lit : rest));
+    const bool gas = pad->pressed && pad->sector != 1 && pad->sector != 3;
+    DrawTurned(s_disc, at[0], at[1], at[2] * 0.40f, 0.0f, Alpha(0x50DC5A, gas ? lit : rest));
+    if (pad->pressed) {
+        const float scale = pad->radiusX > 0.0f ? at[2] / pad->radiusX : 1.0f;
+        DrawTurned(s_dot, at[0] + (pad->currentX - pad->anchorX) * scale, at[1] + (pad->currentY - pad->anchorY) * scale,
+                   0.24f * at[2], 0.0f, 0xB0FFFFFF);
+    }
+}
+
 static void DrawSpriteQuad(GfxTexture *texture, float cx, float cy, float rx, float ry, DWORD color)
 {
     GfxTLVertex v[4];
@@ -196,6 +236,10 @@ void TouchOverlay_RecordFrame(int contentW, int contentH, bool stretch)
         int currentClamped =
             TouchOverlay_MapPadToContent(pad->currentX, pad->currentY, pad->radiusX * 0.4f, pad->radiusY * 0.4f,
                                          windowW, windowH, contentW, contentH, stretch, current);
+        if (pad->kind == 10) {
+            DrawWheel(pad, anchor);
+            continue;
+        }
         if (hide && (anchorClamped || currentClamped))
             continue;
         if (pad->kind >= 6 && pad->kind <= 9) {
@@ -206,6 +250,10 @@ void TouchOverlay_RecordFrame(int contentW, int contentH, bool stretch)
             if (texture != NULL)
                 DrawSpriteQuad(texture, anchor[0], anchor[1], anchor[2], anchor[3],
                                pad->pressed ? 0xE0FFFFFF : 0x90FFFFFF);
+            continue;
+        }
+        if (pad->kind == 11) {
+            DrawSectors(pad, anchor);
             continue;
         }
         if (pad->kind <= 1) {

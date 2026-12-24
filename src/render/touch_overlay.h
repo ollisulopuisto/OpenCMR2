@@ -24,6 +24,13 @@ void TouchOverlay_FillRailBGRA(unsigned char *out, int height, bool pedals);
 // A block arrow pointing to the right, filling the square.
 void TouchOverlay_FillArrowBGRA(unsigned char *out, int size);
 
+// The steering wheel: rim, three spokes, a red mark at the top. Its rim's middle is at 1 / 1.16 of the half-size.
+void TouchOverlay_FillWheelBGRA(unsigned char *out, int size);
+// A quarter of a ring, the one to the right of the middle, white with a brighter edge; the inner edge at 0.44 of the half-size.
+void TouchOverlay_FillSectorBGRA(unsigned char *out, int size);
+// A whole disc with a brighter edge.
+void TouchOverlay_FillDiscBGRA(unsigned char *out, int size);
+
 // A small button: a dark see-through disc, so that it shows on snow too, with
 // a white sign. icon: 0 pause, 1 camera, 2 gear up, 3 gear down (TouchPadView
 // kinds 6 to 9).

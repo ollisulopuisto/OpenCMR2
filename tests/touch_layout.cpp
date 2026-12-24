@@ -139,6 +139,110 @@ int PadsStayWhereTheThumbsLanded()
     return 0;
 }
 
+// Around the wheel's middle: degrees clockwise from its top, millimetres from the middle.
+struct Rim { float x, y; };
+Rim On(const TouchControls &t, float degrees, float mm = 19.5f)
+{
+    const TouchPad wheel = t.WheelPad();
+    const float a = (degrees - 90) / 57.29578f;
+    return {wheel.anchorX + std::cos(a) * mm * kMm / kPadW, wheel.anchorY + std::sin(a) * mm * kMm / kPadH};
+}
+TouchControls WheelTablet(TouchHand hand = TOUCH_HAND_LEFT)
+{
+    TouchConfig cfg;
+    cfg.mode = TOUCH_MODE_WHEEL;
+    cfg.hand = hand;
+    return Tablet(cfg);
+}
+
+int WheelTurnsWhereverItIsTaken()
+{
+    for (TouchHand hand : {TOUCH_HAND_LEFT, TOUCH_HAND_RIGHT}) {
+        TouchControls t = WheelTablet(hand);
+        const TouchPad rest = t.WheelPad();
+        CHECK(!rest.active && (hand == TOUCH_HAND_LEFT ? rest.anchorX > 0.7f : rest.anchorX < 0.3f));
+        // The whole wheel is on the screen.
+        CHECK(rest.anchorX * kPadW + 23 * kMm < kPadW && rest.anchorX * kPadW > 23 * kMm && rest.anchorY * kPadH + 23 * kMm < kPadH);
+        for (float taken : {0.0f, 90.0f, 200.0f, 300.0f}) {
+            auto turn = [&](float to) { // there in steps, as a thumb goes
+                for (int k = 1; k <= 8; k++) { Rim r = On(t, taken + to * k / 8); t.PointerMove(1, r.x, r.y); }
+                return t.Input().steer;
+            };
+            Rim r = On(t, taken);
+            t.PointerDown(1, r.x, r.y);
+            CHECK(Near(t.Input().steer, 0.0f));
+            const float full = turn(91);
+            CHECK(Near(full, 1.0f));
+            CHECK(std::fabs(t.WheelPad().angle - 90) < 0.1f);
+            // Back at the same place it is as before: it does not slip.
+            for (float back : {-91.0f}) {
+                for (int k = 1; k <= 16; k++) { Rim q = On(t, taken + 91 + (back - 91) * k / 16); t.PointerMove(1, q.x, q.y); }
+                CHECK(Near(t.Input().steer, -1.0f));
+            }
+            for (int k = 1; k <= 16; k++) { Rim q = On(t, taken - 91 + 91.0f * k / 16); t.PointerMove(1, q.x, q.y); }
+            CHECK(Near(t.Input().steer, 0.0f));
+            t.PointerUp(1);
+            CHECK(Near(t.Input().steer, 0.0f) && Near(t.WheelPad().angle, 0.0f) && Near(t.WheelPad().anchorX, rest.anchorX));
+            CHECK(Near(t.Input().accelerate, 0.0f) && Near(t.Input().brake, 0.0f));
+        }
+    }
+    // Gentle at first; the thumb's distance from the middle does not matter out at the rim.
+    TouchControls t = WheelTablet();
+    auto at = [&](float degrees, float mm) {
+        Rim r = On(t, 0, mm); t.PointerDown(1, r.x, r.y);
+        for (int k = 1; k <= 8; k++) { Rim q = On(t, degrees * k / 8, mm); t.PointerMove(1, q.x, q.y); }
+        const float steer = t.Input().steer; t.PointerUp(1); return steer;
+    };
+    CHECK(at(20, 19.5f) > 0.02f && at(20, 19.5f) < 0.12f && at(45, 19.5f) > 0.3f && at(45, 19.5f) < 0.55f);
+    CHECK(std::fabs(at(40, 14) - at(40, 28)) < 1e-3f);
+    // Near the middle a small slip is no full lock.
+    Rim hub = On(t, 0, 1.0f); t.PointerDown(1, hub.x, hub.y);
+    hub = On(t, 120, 1.0f); t.PointerMove(1, hub.x, hub.y);
+    CHECK(std::fabs(t.Input().steer) < 0.05f);
+    return 0;
+}
+
+int GasWithFourSectors()
+{
+    struct { float x, y; float gas, brake; bool hand; } sides[] = {
+        {0, 1, 0, 1, false}, {-1, 0, 1, 1, false}, {0, -1, 0, 0, true}, {1, 0, 1, 0, true}};
+    TouchControls t = WheelTablet();
+    CHECK(Near(t.Input().accelerate, 0.0f));
+    auto is = [&](float gas, float brake, bool hand) {
+        const TouchInput in = t.Input();
+        return Near(in.accelerate, gas) && Near(in.brake, brake) && in.handbrake == hand && Near(in.steer, 0.0f);
+    };
+    for (auto &side : sides) {
+        t.PointerDown(1, 0.2f, 0.6f);
+        CHECK(is(1, 0, false));                                             // thumb down: gas
+        Thumb(t, 1, 0.2f, 0.6f, 6 * side.x, 6 * side.y); CHECK(is(1, 0, false));   // a trembling thumb stays there
+        for (float mm : {10.0f, 20.0f, 45.0f}) {                             // however far out, and askew
+            for (float askew : {-0.7f, 0.0f, 0.7f}) {
+                Thumb(t, 1, 0.2f, 0.6f, mm * (side.x + askew * side.y), mm * (side.y + askew * side.x));
+                CHECK(is(side.gas, side.brake, side.hand));
+            }
+        }
+        CHECK(Near(t.SectorPad().anchorX, 0.2f) && Near(t.SectorPad().anchorY, 0.6f));
+        Thumb(t, 1, 0.2f, 0.6f, 7.5f * side.x, 7.5f * side.y); CHECK(is(side.gas, side.brake, side.hand)); // no flutter at its inner edge
+        Thumb(t, 1, 0.2f, 0.6f, 4 * side.x, 4 * side.y); CHECK(is(1, 0, false));
+        t.PointerUp(1);
+        CHECK(is(0, 0, false));                                             // off the screen: neutral
+    }
+    // Straight from brake to gas and brake; the border holds on for a few degrees either way.
+    auto at = [&](float degrees) { const float a = degrees / 57.29578f; Thumb(t, 1, 0.2f, 0.6f, 15 * std::cos(a), 15 * std::sin(a)); };
+    t.PointerDown(1, 0.2f, 0.6f);
+    at(90);  CHECK(is(0, 1, false));
+    at(140); CHECK(is(0, 1, false));
+    at(146); CHECK(is(1, 1, false));
+    at(130); CHECK(is(1, 1, false));
+    at(120); CHECK(is(0, 1, false));
+    // With the wheel at the same time.
+    Rim r = On(t, 0); t.PointerDown(2, r.x, r.y);
+    for (int k = 1; k <= 8; k++) { Rim q = On(t, -91.0f * k / 8); t.PointerMove(2, q.x, q.y); }
+    CHECK(Near(t.Input().steer, -1.0f) && Near(t.Input().brake, 1.0f));
+    return 0;
+}
+
 int SmallButtons()
 {
     TouchConfig cfg;
@@ -318,6 +422,8 @@ int main()
     if (int r = LeftHandedClassicMirrorsRegions()) return r;
     if (int r = ClassicRegionsExposeGeometry()) return r;
     if (int r = PadsStayWhereTheThumbsLanded()) return r;
+    if (int r = WheelTurnsWhereverItIsTaken()) return r;
+    if (int r = GasWithFourSectors()) return r;
     if (int r = SmallButtons()) return r;
     printf("touch layout ok\n");
     return 0;
