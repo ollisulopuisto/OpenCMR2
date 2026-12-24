@@ -9,6 +9,10 @@ DWORD CInput::m_menuSoundVolume=0, CInput::m_menuChangeSound=0, CInput::m_menuSe
 int Sound_PlaySampleWithParameters(unsigned short,int,int,int,int,int) { return 0; }
 static int cancellations;
 extern "C" void Input_CancelTouchNavigation(void) { ++cancellations; }
+// No menu is drawn here, so there are no rows to tap: a tap selects, as on a screen without any.
+class Graphics; Graphics *g_pGraphics;
+extern "C" void Input_WantTouchTaps(void) {}
+extern "C" BOOL Input_TakeTouchTap(float *, float *) { return FALSE; }
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"line %d: %s\n",__LINE__,#x); std::exit(1); } } while (0)
 static unsigned Bits(TouchNavigation::Action action) {
     return action == TouchNavigation::None ? 0 : 1u << (action-1);

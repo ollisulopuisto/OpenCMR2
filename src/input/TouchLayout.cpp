@@ -284,6 +284,11 @@ TouchPad TouchControls::DrivePad() const
         pad.currentX = p->x;
         pad.currentY = p->y;
         pad.radius = m_config.circleRadius;
+        pad.travel = m_config.steerFullDeflection;
+        pad.cross = Gradual((p->y - p->anchorY) * m_unitsY, m_config.steerBrakeDeadZone,
+                            m_config.steerBrakeDeadZone + m_config.driveFullDeflection);
+        if (pad.cross < 0.0f)
+            pad.cross = 0.0f;
     }
     return pad;
 }
@@ -299,6 +304,8 @@ TouchPad TouchControls::PedalPad() const
         pad.currentX = p->x;
         pad.currentY = p->y;
         pad.radius = m_config.circleRadius;
+        pad.travel = m_config.driveDeadZone + m_config.driveFullDeflection;
+        pad.cross = !p->handbrake ? 0.0f : p->x < p->anchorX ? -1.0f : 1.0f;
     }
     return pad;
 }

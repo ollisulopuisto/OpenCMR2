@@ -835,6 +835,14 @@ void CheckTouchDrivingActions()
     Input_ReloadBindings();
     Sys_SetOption("input.touch_controls", 1);
     Sys_SetOption("input.touch_mode", 0);
+    // Without a choice made, the right thumb steers.
+    Input_ReloadTouchConfig();
+    memset(s_keys, 0, sizeof(s_keys));
+    Input_TouchEvent(0, 122, 0.8f, 0.6f);
+    Input_TouchEvent(1, 122, 0.9f, 0.6f);
+    Input_Update();
+    Check(Input_GetAction(0, INPUT_STEER_RIGHT) == INPUT_FULL && Input_GetAction(0, INPUT_HANDBRAKE) == 0, "the right thumb steers");
+    Input_TouchEvent(2, 122, 0.9f, 0.6f);
     Sys_SetOption("input.touch_handed", 0);
     Sys_SetOption("input.touch_buttons", 1);
     Input_ReloadTouchConfig();

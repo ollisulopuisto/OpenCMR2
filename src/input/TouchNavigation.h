@@ -64,9 +64,11 @@ public:
                 repeated = false;
                 direction = None;
                 started = now;
+                fromEdge = x * width <= kEdge * (width < height ? width : height);
             }
             fingers.emplace(id, Finger{x, y});
-            if (outside) cancelled = true;
+            if (outside && !(fromEdge && fingers.size() == 1)) cancelled = true;
+            outsideStart = outside;
             if ((int)fingers.size() > peak) peak = (int)fingers.size();
             if (peak > 2) cancelled = true;
             return None;
@@ -87,14 +89,16 @@ public:
             // direction in all axes, as chosen by Olli for this sketch.
             direction = std::fabs(dx) >= std::fabs(dy)
                 ? (dx < 0 ? Right : Left) : (dy < 0 ? Down : Up);
+            // From the left edge inwards: back, as elsewhere on an iPad.
+            if (fromEdge && direction == Left) direction = Back;
             directionAt = now;
         }
         if (type != 2) return None;
         fingers.erase(found);
         if (!fingers.empty()) return None;
         if (cancelled || now < started || repeated) return None;
-        if (peak == 1 && direction != None) return direction; // however slow
-        if (now - started > 700) return None;
+        if (peak == 1 && direction != None) return outsideStart && direction != Back ? None : direction; // however slow
+        if (now - started > 700 || (outsideStart && peak == 1)) return None;
         if (peak == 2) return moved ? None : Back;
         return moved ? None : Confirm;
     }
@@ -102,15 +106,16 @@ public:
     // and long lists keep moving at the game's own repeat rate.
     Action Held(uint64_t now)
     {
-        if (cancelled || peak != 1 || fingers.size() != 1 || direction == None || now < directionAt + 350)
+        if (cancelled || peak != 1 || fingers.size() != 1 || direction == None || direction == Back || outsideStart || now < directionAt + 350)
             return None;
         repeated = true;
         return direction;
     }
 private:
+    static constexpr float kEdge = 0.05f;   // of the short edge: 8 mm on an 11-inch iPad
     struct Finger { float x, y; };
     std::map<long long, Finger> fingers;
-    bool cancelled = false, moved = false, repeated = false;
+    bool cancelled = false, moved = false, repeated = false, fromEdge = false, outsideStart = false;
     int peak = 0;
     Action direction = None;
     uint64_t started = 0, directionAt = 0;

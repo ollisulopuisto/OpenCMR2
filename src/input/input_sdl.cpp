@@ -178,7 +178,7 @@ void LoadTouchConfig()
     // The frontend touch menu writes ints; the original strings stay accepted.
     const char *mode = Platform_GetSetting("input.touch_mode", "floating");
     config.mode = (strcmp(mode, "classic") == 0 || strcmp(mode, "1") == 0) ? TOUCH_MODE_CLASSIC : TOUCH_MODE_FLOATING;
-    const char *hand = Platform_GetSetting("input.touch_handed", "right");
+    const char *hand = Platform_GetSetting("input.touch_handed", "left");
     config.hand = (strcmp(hand, "left") == 0 || strcmp(hand, "1") == 0) ? TOUCH_HAND_LEFT : TOUCH_HAND_RIGHT;
     // Pause, camera and gears: a tablet has no keys for them.
     const char *buttons = Platform_GetSetting("input.touch_buttons", "auto");
@@ -273,6 +273,8 @@ static void FillPadView(const TouchPad &pad, float w, float h, float basis, int 
     // TouchConfig radii are fractions of the smaller window dimension.
     out->radiusX = pad.radius * basis;
     out->radiusY = pad.radius * basis;
+    out->travel = pad.travel * basis;
+    out->cross = pad.cross;
 }
 
 static void FillRegionView(const TouchControls::TouchRegion &r, float w, float h, TouchPadView *out)
