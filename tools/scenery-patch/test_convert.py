@@ -176,7 +176,7 @@ class Tests(unittest.TestCase):
                 a={'path':str(source),'archive':'frahit.bfl','texture':name+'.dds'}
                 raised=patcher.spectator_raised(a,Path(name))
                 if name in patcher.RAISED_REVIEWED:
-                    self.assertEqual(raised,str(Path(name)/'raised.tga'))
+                    self.assertEqual(raised,name+'/raised.tga')
                     self.assertEqual(Image.open(patcher.root/raised).size,(256,256))
                 else:self.assertIsNone(raised)
             self.assertIsNone(patcher.spectator_raised({'path':str(source),'archive':'grehit.bfl','texture':'spe_07.dds'},Path('x')))
