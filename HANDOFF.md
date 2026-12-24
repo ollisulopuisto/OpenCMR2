@@ -166,7 +166,8 @@ Checked: tests/cockpit_draw.cpp (fails without the change); France 1 old and new
 With the glass out of the way the own headlight beams showed as a hard white patch at the foot of the windscreen; lamps up to 4
 units ahead now fade in like a bonnet camera's (FogBeamProjection.h, tests/fog_beam_scene_matrix.cpp).
 Also looked at, with forced weather: heavy rain (Subaru), heavy rain with a cracked windscreen (Focus), heavy snow (Lancer)
-and 22:00 on France 1 (Subaru). Not checked: OpenGL on screen, frame times.
+and 22:00 on France 1 (Subaru). Not checked: OpenGL on screen. Cost on the M2, France 1, Subaru cockpit, two
+runs each: median frame 11.05 -> 11.45 ms (87 -> 83 fps).
 Split screen (arcade 1, two players set up as the menu does, chase views) and a six-car arcade race also ran with the new look:
 nothing wrong seen. Not seen: rain or a cockpit in split screen, heavy damage. With a temporary
 shove the Subaru rolled on France 1 and arcade 1, chase and cockpit views: cabin whole, but too little damage to crack the glass.
