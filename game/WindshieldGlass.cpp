@@ -498,17 +498,11 @@ int WindshieldGlass_SetupCar(int car)
         WgDiagnoseInterior(g_carInteriorRoots[car], pCar->pBodyNode, car, &front, stats);
         Sys_Log("windshield glass: diag car %d lods=%d underBody=%d blendMeshes=%d semiParts=%d",
                 car, stats[0], stats[1], stats[2], stats[3]);
-        if (Sys_GetOption("video.windshield_crack_overlay", 0) != 0) {
-            // The interior model has no glass pane to retexture (the Subaru cockpit
-            // is open at the windscreen). Keep the resolved front window and its
-            // damage textures: WindshieldGlass_DrawCrackOverlay draws them on the
-            // projected window quad instead.
-            g_wgFailReason[car] = "overlay pending";
-            return g_wgInfo[car].window;
-        }
-        g_wgInfo[car].resolved = -1;
-        g_wgFailReason[car] = "no interior glass part";
-        return -1;
+        // The interior model has no glass pane to retexture (the Subaru cockpit is open at the windscreen). Keep the
+        // resolved front window whatever video.windshield_crack_overlay says: the dirt lies on it too, and the crack pane
+        // (WindshieldGlass_DrawCrackPane) checks the option itself.
+        g_wgFailReason[car] = "overlay pending";
+        return g_wgInfo[car].window;
     }
     Sys_Log("windshield glass: car %d selected %d interior glass parts", car, g_wgGlassPartCount[car]);
     return g_wgInfo[car].window;

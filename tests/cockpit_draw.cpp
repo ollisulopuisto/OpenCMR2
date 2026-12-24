@@ -210,6 +210,17 @@ int main()
     CHECK(capture->draws.empty());
     for (MeshTriangle &t : exterior.triangles) t.field_0x2c = 0;
 
+    // Set up with the cracks option off, the same cockpit still gets its dirt and only loses the cracks.
+    WindshieldGlass_ResetCache();
+    CHECK(WindshieldGlass_SetupCar(0) == 0);
+    Windshield_Reset(&g_windshieldMaps[0], 1);
+    memset(g_windshieldMaps[0].dirt, 120, sizeof g_windshieldMaps[0].dirt);
+    for (MeshTriangle &t : exterior.triangles) if (t.flags & 0x400) t.field_0x2c = 3;
+    Windshield_DrawCrackPane(0);
+    capture->Take();
+    CHECK(capture->draws.size() == 1 && TextureOf(capture->draws[0]) == TextureOf(dirt) && capture->draws[0].vertices.size() == 6);
+    for (MeshTriangle &t : exterior.triangles) t.field_0x2c = 0;
+
     // A car without a body mesh gives the dirt nothing to lie on, and it does not fall back to a layer on the screen.
     memset(g_windshieldMaps[0].dirt, 120, sizeof g_windshieldMaps[0].dirt);
     parts.geometry.meshes[0] = nullptr;

@@ -115,6 +115,10 @@ and 22:00 on France 1 (Subaru). Not checked: OpenGL on screen, frame times.
 Split screen (arcade 1, two players set up as the menu does, chase views) and a six-car arcade race also ran with the new look:
 nothing wrong seen. Not seen: rain or a cockpit in split screen, heavy damage. With a temporary
 shove the Subaru rolled on France 1 and arcade 1, chase and cockpit views: cabin whole, but too little damage to crack the glass.
+# Windscreen dirt no longer depends on the cracks option (24 December 2026)
+
+With video.windshield_crack_overlay 0 a cockpit without its own glass part (all shipped ones) gave its windscreen up at set-up, so
+the dirt and its wiping went too. The window is now kept; the crack pane checks the option itself. tests/cockpit_draw.cpp.
 # No dust cloud in rain (24 December 2026)
 
 video.dust_plume trailed a dry cloud in heavy rain. DustPlume_RisesInRain thins the puffs with view 0's rain strength (the
