@@ -4,50 +4,7 @@
 //
 // The rule checked: fog, depth blur, tunnel vision and the speed streak belong to the 3D world of a race. The
 // same frame marked as a menu (Gfx_SetRaceWorld FALSE) and everything drawn after the world stay as they were.
-#include "render/gfx_internal.h"
-#include "platform/platform.h"
-#include <SDL3/SDL.h>
-#include <cmath>
-#include <cstdarg>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <map>
-#include <string>
-#include <vector>
-
-static SDL_Window *window;
-static const char *renderer = "sdl_gpu";
-static std::map<std::string, int> options;
-
-extern "C" int Sys_GetOption(const char *name, int fallback)
-{
-    auto it = options.find(name);
-    return it == options.end() ? fallback : it->second;
-}
-int Platform_GetSettingInt(const char *name, int fallback) { return Sys_GetOption(name, fallback); }
-const char *Platform_GetSetting(const char *name, const char *fallback) { return strcmp(name, "video.graphics_api") ? fallback : renderer; }
-SDL_Window *Platform_GetWindow(void) { return window; }
-extern "C" void Sys_Log(const char *format, ...)
-{
-    va_list a;
-    va_start(a, format);
-    vfprintf(stderr, format, a);
-    va_end(a);
-    fputc('\n', stderr);
-}
-extern "C" void Sys_GetDesktopSize(int *w, int *h) { *w = 640; *h = 480; }
-extern "C" unsigned int Sys_GetTicks() { return (unsigned int)SDL_GetTicks(); }
-extern "C" double Sys_GetTicksPrecise(void) { return SDL_GetTicksNS() * 1e-6; }
-
-static const int W = 320, H = 200;
-static const float kNear = 1.0f, kFar = 1000.0f;
-typedef std::vector<DWORD> Picture;   // 0xAARRGGBB, top row first
-static int failures;
-static void Check(bool ok, const char *what)
-{
-    if (!ok) { fprintf(stderr, "FAIL (%s): %s\n", renderer, what); failures++; }
-}
+#include "race_frame_harness.h"
 
 static void Quad(float x0, float x1, float z, DWORD colour)   // full height at view depth z; x -1..1 is the width of the picture
 {
@@ -71,26 +28,7 @@ static void Hud()   // a yellow box in the middle, drawn after the world like th
 
 static void Frame(bool race, bool stripes)
 {
-    GfxMatrix identity = {}, projection = {};
-    identity._11 = identity._22 = identity._33 = identity._44 = 1;
-    projection._11 = projection._22 = 1;
-    projection._33 = kFar / (kFar - kNear);
-    projection._34 = 1;
-    projection._43 = -kNear * kFar / (kFar - kNear);
-    Gfx_SetRaceWorld(race);
-    Gfx_SetTransform(GFX_TRANSFORM_WORLD, &identity);
-    Gfx_SetTransform(GFX_TRANSFORM_VIEW, &identity);
-    Gfx_SetTransform(GFX_TRANSFORM_PROJECTION, &projection);
-    Gfx_SetLighting(FALSE);
-    Gfx_SetCullMode(GFX_CULL_NONE);
-    Gfx_SetDepthTest(TRUE);
-    Gfx_SetDepthWrite(TRUE);
-    Gfx_SetStageColorOp(0, GFX_TOP_SELECTARG2);
-    Gfx_SetStageColorArg2(0, GFX_TA_DIFFUSE);
-    Gfx_SetStageAlphaOp(0, GFX_TOP_SELECTARG2);
-    Gfx_SetStageAlphaArg2(0, GFX_TA_DIFFUSE);
-    Gfx_SetStageColorOp(1, GFX_TOP_DISABLE);
-    Gfx_Clear(GFX_CLEAR_TARGET | GFX_CLEAR_ZBUFFER, 0xff000000, 1.0f);
+    BeginWorld(race, 0xff000000);
     if (stripes)
         for (int i = 0; i < 20; i++) Quad(-1 + i * .1f, -1 + (i + 1) * .1f, 800, i & 1 ? 0xffd02020 : 0xff2040a0);
     else
@@ -104,18 +42,7 @@ static void Frame(bool race, bool stripes)
 static bool easing;
 static Picture Draw(bool race, bool stripes)
 {
-    Picture out((size_t)W * H);
-    BOOL ready = FALSE;
-    const int settle = easing ? 10 : 0;
-    for (int i = 0; i < settle + 8; i++) {
-        Frame(race, stripes);
-        ready = Gfx_ReadBackBuffer(0, 0, W, H, &out[0]);
-        Gfx_Present(FALSE);
-        SDL_Delay(i < settle ? 120 : 5);
-    }
-    for (int i = 0; i < 200 && !ready; i++) { SDL_Delay(5); ready = Gfx_ReadBackBuffer(0, 0, W, H, &out[0]); }
-    Check(ready, "picture read back");
-    return out;
+    return easing ? ReadFrames([&] { Frame(race, stripes); }, 10, 120) : ReadFrames([&] { Frame(race, stripes); });
 }
 
 static bool IsHud(int x, int y) { return x >= 150 && x < 170 && y >= 90 && y < 110; }
@@ -144,15 +71,7 @@ static void RaceOnly(const char *effect, const Picture &plain, bool stripes, int
 
 int main(int argc, char **argv)
 {
-    if (argc > 1) renderer = argv[1];
-    if (!SDL_Init(SDL_INIT_VIDEO)) { fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); return 1; }
-    const SDL_WindowFlags flags = SDL_WINDOW_HIDDEN | (SDL_WindowFlags)Gfx_PrepareWindow();
-    window = SDL_CreateWindow("race frame effects", W, H, flags);
-    if (!window) { fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError()); return 1; }
-    if (!Gfx_SetVideoMode(W, H, FALSE)) {
-        fprintf(stderr, "no %s device\n", renderer);
-        return getenv("OPENCMR2_REQUIRE_GPU_TESTS") || strcmp(renderer, "sdl_gpu") ? 1 : 77;
-    }
+    if (int code = OpenRenderer(argc, argv, "race frame effects")) return code;
 
     const Picture stripes = Draw(false, true), flat = Draw(false, false);
     Check(Changed(Draw(true, true), stripes, false) == 0, "with every effect off a race frame is the plain picture");
@@ -196,9 +115,5 @@ int main(int argc, char **argv)
     easing = false;
 
     Check(Changed(Draw(true, true), stripes, false) == 0, "every effect switched off again: the plain picture");
-    Gfx_Shutdown();
-    SDL_DestroyWindow(window);
-    SDL_Quit();
-    if (!failures) printf("race frame effects (%s) ok\n", renderer);
-    return failures ? 1 : 0;
+    return CloseRenderer("race frame effects");
 }
