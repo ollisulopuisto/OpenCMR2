@@ -47,8 +47,8 @@ void CurvedRoad_Begin(GenericFile *a,const char*stage){
   // --roads round: generic load-time rounding of this stage's own render
   // model (RoadRounding.h), and --road-crest-rounding on top of it or alone
   // (RoadCrest.h). Visual only: contact/FIN/route never replaced.
-  const bool round=Sys_GetOption("video.road_round",0)!=0,crest=Sys_GetOption("video.road_crest_rounding",0)!=0;
-  if(!round&&!crest)return;
+  const bool round=Sys_GetOption("video.road_round",0)!=0,crest=Sys_GetOption("video.road_crest_rounding",0)!=0,banks=Sys_GetOption("video.bank_rounding",0)!=0;
+  if(!round&&!crest&&!banks)return;
   DWORD n=0;auto*p=(const uint8_t*)CGenericFileLoader::FindFile(a,const_cast<char*>("temp.c3d"),nullptr,&n,0);
   std::vector<uint8_t> out;RoadRounding::Stats st;RoadRounding::Options opt;
   // Shoulder/verge/grass edges next to the road are rounded too; variation
@@ -58,11 +58,11 @@ void CurvedRoad_Begin(GenericFile *a,const char*stage){
   const bool rounded=round&&RoadRounding::Apply(p,n,stage,out,&st,opt);
   if(round&&!rounded)Sys_Log("roads: round: %s has no road outline to round (or unsupported layout); original outline kept",stage?stage:"?");
   bool crested=false;
-  if(crest){
+  if(crest||banks){
    const char*id=stage;for(const char*c=stage;c&&*c;c++)if(*c=='\\'||*c=='/')id=c+1;
    DWORD rn=0;const auto*route=(const uint8_t*)CGenericFileLoader::FindFile(a,const_cast<char*>((std::string(id?id:"")+".cat").c_str()),nullptr,&rn,0);
    std::vector<uint8_t> model=rounded?out:std::vector<uint8_t>(p,p+n);
-   crested=RoadCrest_Load(p,n,stage,route,rn,model);if(crested)out.swap(model);
+   crested=RoadCrest_Load(p,n,stage,route,rn,model,crest,banks);if(crested)out.swap(model);
    if(crested)for(const char*name:{"temp.obj","temp.sht"}){DWORD sn=0;const auto*file=(const uint8_t*)CGenericFileLoader::FindFile(a,const_cast<char*>(name),nullptr,&sn,0);RoadCrest_AddScenery(file,sn);}
   }
   if(!rounded&&!crested)return;

@@ -24,6 +24,9 @@ struct Options{
  double maxOffset=0.10; // hard cap on the vertical offset (metres)
  double verge=3.0;      // fade to zero over this much verge beside the road
  double tolerance=0.01; // the drawn facets follow the smooth surface this closely (metres)
+ double bankTolerance=0.04; // banks likewise; loosened first, up to bankGiveUp, when a model would get too large
+ double bankGiveUp=0.35;
+ size_t maxTriangles=100000; // of the whole model; the file counts them in 32 bits, the cap is for draw cost and memory
 };
 struct Stats{int trianglesBefore=0,trianglesAfter=0,addedVertices=0,movedVertices=0,coarseMeshes=0;double maxOffset=0,length=0,active=0;};
 
@@ -138,6 +141,8 @@ public:
   return best<1e29?out:0;}
  // The whole field at road level, nothing on another level (bridges).
  double Fixed(double x,double y,double z)const{double h=0,d=Raw(x,z,&h);return d==0?0:d*(1-detail::Smooth01((std::fabs(y-h)-2)/3));}
+ // The offset in two shares the cuts follow to a tolerance each: the road's own, and the banks' (BankRounding::Ground).
+ struct Shares{double road,bank;};Shares Split(double x,double y,double z)const{return {Fixed(x,y,z),0};}bool Banks()const{return false;}
 };
 
 // The offsets the drawn ground really has: its moved triangles with the offset
@@ -210,13 +215,13 @@ inline CarOffsets PlaceCar(const Surface&s,const CarPose&p,double travel=0.07){
 // Moves the ground of a render model by the field. Facets are cut (longest
 // edge first, both sides of an edge alike, so no cracks) until they follow the
 // smooth surface. False (out untouched) for other layouts or when nothing moves.
-inline bool Displace(const uint8_t*in,size_t n,const Field&field,std::vector<uint8_t>&out,Stats*stats=nullptr,Options opt={},Surface*surface=nullptr){
+template<class Offsets> bool Displace(const uint8_t*in,size_t n,const Offsets&field,std::vector<uint8_t>&out,Stats*stats=nullptr,Options opt={},Surface*surface=nullptr){
  using namespace detail;Model m;if(!field.Ready()||!m.Parse(in,n))return false;Stats sst;
  struct Vtx{double x,y,z;};struct Corner{int weld;uint32_t local;uint8_t col[4];};struct Tri{Corner c[3];uint32_t rec;int mesh;};
- std::vector<double> tol(m.nm,opt.tolerance);
+ std::vector<double> tol(m.nm,opt.tolerance),bankTol(m.nm,field.Banks()?opt.bankTolerance:1e9);
  std::vector<Tri> tris;std::vector<Vtx> weld;std::vector<std::vector<uint8_t>> mv(m.nm),ml(m.nm);std::vector<std::vector<int>> localWeld(m.nm);
  bool fits=false;
- for(int attempt=0;attempt<12&&!fits;attempt++){
+ for(int attempt=0;attempt<20&&!fits;attempt++){
   tris.clear();weld.clear();std::map<std::tuple<long long,long long,long long>,int> index;
   for(int mi=0;mi<m.nm;mi++){auto&M=m.mesh[mi];mv[mi].assign(in+m.vs+size_t(M.v0)*48,in+m.vs+size_t(M.v0+M.vc)*48);ml[mi].assign(in+m.ls+size_t(M.v0)*4,in+m.ls+size_t(M.v0+M.vc)*4);localWeld[mi].assign(M.vc,-1);
    for(uint32_t i=0;i<M.vc;i++){const uint8_t*v=&mv[mi][size_t(i)*48];float x=F32(v),y=F32(v+4),z=F32(v+8);if(!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(z))return false;
@@ -224,17 +229,17 @@ inline bool Displace(const uint8_t*in,size_t n,const Field&field,std::vector<uin
    for(uint32_t t=0;t<M.tc;t++){Tri T;T.rec=M.t0+t;T.mesh=mi;const uint8_t*r=in+m.ts+size_t(T.rec)*76;for(int k=0;k<3;k++){uint32_t id=U16(r+64+k*2);if(id>=M.vc)return false;T.c[k].local=id;T.c[k].weld=localWeld[mi][id];memcpy(T.c[k].col,r+52+k*4,4);}tris.push_back(T);}}
   auto ekey=[](int a,int b){return a<b?(uint64_t(a)<<32)|uint32_t(b):(uint64_t(b)<<32)|uint32_t(a);};
   std::vector<double> offs;auto offsetOf=[&](int w){while(offs.size()<weld.size()){auto&v=weld[offs.size()];offs.push_back(field.Fixed(v.x,v.y,v.z));}return offs[w];};
-  std::unordered_map<uint64_t,double> err; // how far the smooth surface leaves the straight edge
-  auto edgeError=[&](int a,int b){auto it=err.emplace(ekey(a,b),0.0);if(!it.second)return it.first->second;const Vtx A=weld[std::min(a,b)],B=weld[std::max(a,b)];double len=std::hypot(B.x-A.x,B.z-A.z);if(len<1.0||len>400)return 0.0;
-   double da=offsetOf(std::min(a,b)),db=offsetOf(std::max(a,b)),e=0;int k=std::max(2,(int)std::ceil(len/0.5));for(int i=1;i<k;i++){double s=double(i)/k;e=std::max(e,std::fabs(field.Fixed(A.x+(B.x-A.x)*s,A.y+(B.y-A.y)*s,A.z+(B.z-A.z)*s)-da*(1-s)-db*s));}
+  struct Err{double road=0,bank=0;};std::unordered_map<uint64_t,Err> err; // how far the smooth surface leaves the straight edge
+  auto edgeError=[&](int a,int b){auto it=err.emplace(ekey(a,b),Err());if(!it.second)return it.first->second;const Vtx A=weld[std::min(a,b)],B=weld[std::max(a,b)];double len=std::hypot(B.x-A.x,B.z-A.z);if(len<1.0||len>400)return Err();
+   const auto da=field.Split(A.x,A.y,A.z),db=field.Split(B.x,B.y,B.z);Err e;int k=std::max(2,(int)std::ceil(len/0.5));for(int i=1;i<k;i++){double s=double(i)/k;const auto o=field.Split(A.x+(B.x-A.x)*s,A.y+(B.y-A.y)*s,A.z+(B.z-A.z)*s);e.road=std::max(e.road,std::fabs(o.road-da.road*(1-s)-db.road*s));e.bank=std::max(e.bank,std::fabs(o.bank-da.bank*(1-s)-db.bank*s));}
    return err[ekey(a,b)]=e;};
   auto longest=[&](const Tri&T){int best=0;double bl=-1;uint64_t bk=0;for(int k=0;k<3;k++){auto&A=weld[T.c[k].weld],&B=weld[T.c[(k+1)%3].weld];double l=(B.x-A.x)*(B.x-A.x)+(B.y-A.y)*(B.y-A.y)+(B.z-A.z)*(B.z-A.z);uint64_t key=ekey(T.c[k].weld,T.c[(k+1)%3].weld);if(l>bl||(l==bl&&key<bk)){bl=l;bk=key;best=k;}}return best;};
   std::unordered_map<uint64_t,int> mid;std::map<std::tuple<int,uint32_t,uint32_t>,uint32_t> midLocal;
   fits=true;
   for(int round=0;round<8;round++){
    std::unordered_map<uint64_t,char> mark;
-   {std::unordered_map<uint64_t,double> need;for(auto&T:tris)for(int k=0;k<3;k++){auto&v=need[ekey(T.c[k].weld,T.c[(k+1)%3].weld)];v=std::max(v,tol[T.mesh]);}
-    for(auto&e:need)if(edgeError(int(e.first>>32),int(uint32_t(e.first)))>e.second)mark[e.first]=1;}
+   {std::unordered_map<uint64_t,Err> need;for(auto&T:tris)for(int k=0;k<3;k++){Err&v=need[ekey(T.c[k].weld,T.c[(k+1)%3].weld)];v.road=std::max(v.road,tol[T.mesh]);v.bank=std::max(v.bank,bankTol[T.mesh]);}
+    for(auto&e:need){const Err o=edgeError(int(e.first>>32),int(uint32_t(e.first)));if(o.road>e.second.road||o.bank>e.second.bank)mark[e.first]=1;}}
    if(mark.empty())break;
    for(bool again=true;again;){again=false;for(auto&T:tris){bool any=false;for(int k=0;k<3;k++)any=any||mark.count(ekey(T.c[k].weld,T.c[(k+1)%3].weld));if(!any)continue;int l=longest(T);if(mark.emplace(ekey(T.c[l].weld,T.c[(l+1)%3].weld),1).second)again=true;}}
    auto middle=[&](const Tri&T,const Corner&a,const Corner&b){Corner c;auto it=mid.emplace(ekey(a.weld,b.weld),(int)weld.size());if(it.second){Vtx A=weld[a.weld],B=weld[b.weld];weld.push_back({(double)(float)((A.x+B.x)/2),(double)(float)((A.y+B.y)/2),(double)(float)((A.z+B.z)/2)});}
@@ -251,9 +256,12 @@ inline bool Displace(const uint8_t*in,size_t n,const Field&field,std::vector<uin
     auto half=[&](const Corner&p,const Corner&q,const Corner&o){Tri U=T;if(mark.count(ekey(p.weld,q.weld))){const Corner h=middle(T,p,q);U.c[0]=p;U.c[1]=h;U.c[2]=o;next.push_back(U);U.c[0]=h;U.c[1]=q;U.c[2]=o;next.push_back(U);}else{U.c[0]=p;U.c[1]=q;U.c[2]=o;next.push_back(U);}};
     half(B,C,M);half(C,A,M);}
    tris.swap(next);
-   if(tris.size()>250000)break;}
-  for(int mi=0;mi<m.nm;mi++)if(mv[mi].size()/48>=1995){tol[mi]*=1.6;fits=false;if(tol[mi]>opt.tolerance*200)return false;}
-  if(tris.size()>65000){for(auto&t:tol)t*=1.4;fits=false;}
+   if(tris.size()>opt.maxTriangles*2)break;}
+  // Points along an edge go with the square root of its tolerance: aim for the size that fits instead of creeping up to it
+  // (half as boldly for the road, whose curves are worth the extra tries).
+  auto looser=[](double over){return std::max(1.3,std::min(6.0,over*over*1.1));};
+  for(int mi=0;mi<m.nm;mi++)if(mv[mi].size()/48>=1995){fits=false;const double by=looser(double(mv[mi].size()/48-m.mesh[mi].vc)/std::max(100.0,1995.0-m.mesh[mi].vc));if(bankTol[mi]<opt.bankGiveUp){bankTol[mi]*=by;continue;}tol[mi]*=std::max(1.2,std::sqrt(by));if(tol[mi]>opt.tolerance*200)return false;}
+  if(tris.size()>opt.maxTriangles){fits=false;const double by=looser(double(tris.size()-m.nt)/std::max(1000.0,double(opt.maxTriangles)-m.nt));bool banks=false;for(auto&t:bankTol)if(t<opt.bankGiveUp){t*=by;banks=true;}if(!banks)for(auto&t:tol)t*=std::max(1.2,std::sqrt(by));}
   if(!fits)continue;
   // Move every vertex; copies of one position move alike.
   for(int mi=0;mi<m.nm;mi++)for(size_t i=0;i<localWeld[mi].size();i++){double d=offsetOf(localWeld[mi][i]);if(d==0)continue;uint8_t*v=&mv[mi][i*48];PutF32(v+4,(float)(weld[localWeld[mi][i]].y+d));sst.movedVertices++;sst.maxOffset=std::max(sst.maxOffset,std::fabs(d));}
