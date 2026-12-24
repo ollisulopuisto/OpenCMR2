@@ -51,9 +51,10 @@ int main(){
   CHECK(StageGates::StageFeatures(s,true,row->c3d[0])==StageGates::kGenericStrips);
   CHECK(StageGates::StageFeatures(s,false,row->c3d[0])==0&&StageGates::StageFeatures(s,true,"f07641014a56442aae606f6148d5f9575005e1fd460c562ef751f79db42e2aed")==0);
  }
- // fin01/fra01 keep only their own rows. gre01 keeps its reviewed brush walls and adds the
+ // fin01 keeps only its own rows; fra01 uses the shared body, as nearly every stage does. gre01 keeps its reviewed brush walls and adds the
  // generic body for the strips those leave (SceneryPack.cpp gives the reviewed paths priority).
- for(const char*s:{"fin01","fra01"})CHECK(!(StageGates::FindTextureStage(s,true)->features&StageGates::kGenericStrips));
+ CHECK(!(StageGates::FindTextureStage("fin01",true)->features&StageGates::kGenericStrips));
+ CHECK((StageGates::FindTextureStage("fra01",true)->features&(StageGates::kGenericStrips|StageGates::kFixedStrips))==StageGates::kGenericStrips);
  {const auto*g=StageGates::FindTextureStage("gre01",true);CHECK((g->features&(StageGates::kBrushWalls|StageGates::kGenericStrips))==(StageGates::kBrushWalls|StageGates::kGenericStrips));
   CHECK(StageGates::StageFeatures("gre01",true,g->c3d[0])&StageGates::kGenericStrips);CHECK(!(StageGates::StageFeatures("gre01",false,g->c3d[0])&StageGates::kGenericStrips));}
  // The attract demo passes the stage path, not the bare code.
@@ -68,7 +69,7 @@ int main(){
  using namespace StageGates;
  const char*fraHi="a78fbf25efcecb20a0cd7360c2bfc28e24ba040a028f6225a0d1f690f9eed8d0",*finHi="ecfd29aac42deb799d798fa8ce2a5db840147f77a3d49c80276f93d0e8a3157b",*greHi="f07641014a56442aae606f6148d5f9575005e1fd460c562ef751f79db42e2aed";
  CHECK(StageFeatures("fra01",false,fraHi)==kTextures);
- CHECK(StageFeatures("fra01",true,fraHi)==(kTextures|kFixedStrips));
+ CHECK(StageFeatures("fra01",true,fraHi)==(kTextures|kGenericStrips));
  CHECK(StageFeatures("fin01",true,finHi)==(kTextures|kFixedStrips|kStripHedge|kTreeRows));
  CHECK(StageFeatures("FIN01",true,"b613c03d3c3cd7e0e6cf14c99be09e9ace96863af520e350f0cf215176a89c35")==(kTextures|kFixedStrips|kStripHedge|kTreeRows));
  CHECK(StageFeatures("gre01",true,greHi)==(kTextures|kFixedStrips|kBrushWalls|kGenericStrips));
