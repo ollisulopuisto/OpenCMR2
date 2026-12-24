@@ -69,7 +69,7 @@ void Input_SetTouchMovieRect(int x, int y, int width, int height, int screenWidt
 typedef struct TouchPadView {
     int active;
     int pressed;              /* a live pointer holds this pad */
-    int kind;                 /* 0 floating drive, 1 floating brake circle,
+    int kind;                 /* 0 steering rail, 1 pedal rail,
                                  2 classic steering pad, 3 classic accelerate,
                                  4 classic brake, 5 classic handbrake,
                                  6 pause, 7 camera, 8 gear up, 9 gear down */
@@ -77,6 +77,8 @@ typedef struct TouchPadView {
                                  region center for the fixed classic pads */
     float currentX, currentY; /* live finger position (center when idle) */
     float radiusX, radiusY;   /* drawn circle radius */
+    float travel;             /* kinds 0 and 1: from the middle to full along the rail */
+    float cross;              /* kind 0: brake 0..1; kind 1: handbrake pulled left -1 or right +1 */
 } TouchPadView;
 
 /* Nonzero when the shared touch layer feeds driving input (respects the
@@ -84,7 +86,7 @@ typedef struct TouchPadView {
 int Input_TouchOverlayActive(void);
 
 /* Re-reads the input.touch_* settings (the frontend touch menu writes them
- * as ints: mode 0 floating/1 classic, handed 0 right/1 left, controls
+ * as ints: mode 0 floating/1 classic, handed 0 right/1 left (default: steers with the right thumb), controls
  * 0 auto/1 on/2 off, bar policy 0 clamp/1 hide; the original string values
  * stay accepted). */
 void Input_ReloadTouchConfig(void);

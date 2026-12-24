@@ -1,3 +1,4 @@
+#include "MenuTouch.h"
 #include "port/sys.h"
 #include <string.h>
 #include "FrontendDraw.h"
@@ -191,6 +192,7 @@ void FrontendDraw_DrawProfileMenu(Menu *pMenu)
     Font_DrawText(1, CFrontend::GetTextString(pMenu->field_0x4), x, 10,
                   (int *)g_colourWhite0x00524968, 10);
     for (i = 0; i < pMenu->itemCount; i++) {
+        MenuTouch_Row(pMenu, i);
         FrontendDraw_ItemLabel(CFrontend::GetTextString(pMenu->items[i].id), x, (i * 5 + 0x19) * 4, 10,
                                i, pMenu);
     }
@@ -276,6 +278,7 @@ void FrontendDraw_Carousel(Menu *pMenu, char active, char *help)
         CFrontend::GetTextString(pMenu->items[pMenu->cursor].id);
         x0 = (int)(g_pGraphics->resX * 102) / 640 + p->offset;
     }
+    MenuTouch_Row(pMenu, pMenu->cursor);
     if (p->offset == 0 && active != 0)
         Font_DrawText(2, CFrontend::GetTextString(pMenu->items[pMenu->cursor].id), x0, CAROUSEL_Y(),
                       (int *)g_colourWhite0x00524968, 0x11);
@@ -307,6 +310,7 @@ void FrontendDraw_Carousel(Menu *pMenu, char active, char *help)
         i++;
         if (i >= pMenu->itemCount)
             i = 0;
+        MenuTouch_Row(pMenu, i);
         if (pMenu->items[i].enabled)
             Font_DrawText(2, CFrontend::GetTextString(pMenu->items[i].id), x, CAROUSEL_Y(), (int *)pSep, 0x11);
         else
@@ -335,6 +339,7 @@ void FrontendDraw_Carousel(Menu *pMenu, char active, char *help)
     }
     for (w = Font_GetTextWidth(2, (BYTE *)CFrontend::GetTextString(pMenu->items[i].id)) + x; w > 0;
          w = Font_GetTextWidth(2, (BYTE *)CFrontend::GetTextString(pMenu->items[i].id)) + x) {
+        MenuTouch_Row(pMenu, i);
         if (pMenu->items[i].enabled)
             Font_DrawText(2, CFrontend::GetTextString(pMenu->items[i].id), x, CAROUSEL_Y(), (int *)pColour, 0x11);
         else
@@ -427,6 +432,7 @@ void FrontendDraw_MenuList(Menu *pMenu, char *title, int y, int xOffset, int fir
         dst.y = (int)(g_pGraphics->resY * 20) / 480 + top + ROW_H() * row - CFrontend::m_pAr640ATexture->height / 2;
         if (title == NULL || row != 0) {
             if (pMenu->items[curFirst].visible) {
+                if (active != 0) MenuTouch_Row(pMenu, curFirst);
                 if (pMenu->cursor == curFirst && active != 0) {
                     pColour = g_colourWhite0x00524968;
                     Sprite_Queue((SpriteRect *)&CFrontend::m_pAr640ATexture->field_0x11c, &dst, CFrontend::m_pAr640ATexture, 1, 0, NULL, NULL, pColour, 8);
@@ -597,6 +603,7 @@ void FrontendDraw_ScrollerRow(MenuScroller *p, char active)
         x0 = (int)(g_pGraphics->resX * 102) / 640 + p->offset;
     }
     SCROLLER_TEXT(pMenu->cursor);
+    MenuTouch_Row(pMenu, pMenu->cursor);
     if (p->offset == 0 && active != 0)
         Font_DrawText(2, CFrontend::m_stringDest, x0, CAROUSEL_Y(), (int *)g_colourWhite0x00524968, 0x11);
     else
@@ -627,6 +634,7 @@ void FrontendDraw_ScrollerRow(MenuScroller *p, char active)
         if (i >= pMenu->itemCount)
             i = 0;
         SCROLLER_TEXT(i);
+        MenuTouch_Row(pMenu, i);
         if (!pMenu->items[i].enabled) {
             Font_DrawText(2, CFrontend::m_stringDest, x, CAROUSEL_Y(), (int *)g_colourDim0x00524970, 0x11);
         } else {
@@ -661,6 +669,7 @@ void FrontendDraw_ScrollerRow(MenuScroller *p, char active)
     }
     while (p->widths[i] + p->spacing + x > 0) {
         SCROLLER_TEXT(i);
+        MenuTouch_Row(pMenu, i);
         if (!pMenu->items[i].enabled) {
             Font_DrawText(2, CFrontend::m_stringDest, x, CAROUSEL_Y(), (int *)g_colourDim0x00524970, 0x11);
         } else {

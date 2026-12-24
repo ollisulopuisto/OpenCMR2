@@ -17,6 +17,13 @@
 void TouchOverlay_FillRingBGRA(unsigned char *out, int size);
 void TouchOverlay_FillDotBGRA(unsigned char *out, int size);
 
+// The floating pads: a rail along the thumb's main direction, and an arrow on the knob for the other one, which works
+// wherever the knob is. Rail: twice as wide as high (width = 2 * height), its two round ends side by side; whatever is
+// between them is the middle column stretched. pedals: the signs are green at the first end and red at the other.
+void TouchOverlay_FillRailBGRA(unsigned char *out, int height, bool pedals);
+// A block arrow pointing to the right, filling the square.
+void TouchOverlay_FillArrowBGRA(unsigned char *out, int size);
+
 // A small button: a dark see-through disc, so that it shows on snow too, with
 // a white sign. icon: 0 pause, 1 camera, 2 gear up, 3 gear down (TouchPadView
 // kinds 6 to 9).

@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include "MenuTouch.h"
 #include "FloatToInt.h"
 #include "RaceCallbackStorage.h"
 #include "NetworkLeaderboards.h"
@@ -1013,6 +1014,7 @@ void StageUI_UpdatePauseMenu(void)
         Input_MergeAssignedJoystickButtons(0, pDev);
         next = Menu_Update(g_pPauseMenu, pDev->pressed);
     } else {
+        MenuTouch_Cancel();   // PORT: nor a tap
         next = Menu_Update(g_pPauseMenu, 0);
     }
     if (next != 0) {

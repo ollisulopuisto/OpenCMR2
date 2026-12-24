@@ -12,6 +12,7 @@ inline int OptionMenu_AddPackedScreenRectangleWords(int *pWords)
 #include "GameInfo.h"
 #include "FloatToInt.h"
 #include "Menu.h"
+#include "MenuTouch.h"
 #include "Graphics.h"
 #include "Input.h"
 #include "Frontend.h"
@@ -4904,6 +4905,7 @@ void InRaceMenu_DrawOptionList(Menu *pMenu)
                     string1 = CFrontend::GetTextString(pItem->id);
                     string2 = CFrontend::GetTextString(pItem->id + 1);
                 }
+                MenuTouch_Row(pMenu, i);
                 if (pMenu->cursor == i) {
                     Font_DrawText(1, string1, (int)(g_pGraphics->resX * 0x86) / 0x280, y,
                                   &g_inRaceMenuSelectedColour, 0x11);
@@ -4952,6 +4954,7 @@ void InRaceMenu_DrawMenuRows(Menu *pMenu)
     y = (int)(g_pGraphics->resY * 0xaa) / 0x1e0;
     pItem = pMenu->items;
     for (i = 0; i < pMenu->itemCount; i++, pItem++) {
+        MenuTouch_Row(pMenu, i);
         rect[1] = (short)(y - (int)(g_pGraphics->resY * 0xd) / 0x1e0);
         string1 = pItem->text;
         string2 = string1;
@@ -5011,6 +5014,7 @@ void InRaceMenu_DrawNetworkPlayerList(Menu *pMenu)
     g_inRaceMenuScratchRect[2] = g_inRaceMenuUpArrowTexture->width;
     g_inRaceMenuScratchRect[3] = g_inRaceMenuUpArrowTexture->height;
     for (i = 0; i < pMenu->itemCount; i++) {
+        MenuTouch_Row(pMenu, i);
         MenuItem *pItem = &pMenu->items[i];
         if (pItem->visible) {
             g_inRaceMenuScratchRect[1] = (short)((int)(g_pGraphics->resY * 0xaa) / 0x1e0
@@ -5094,6 +5098,7 @@ void InRaceMenu_DrawPlayerClassRows(Menu *pMenu)
     rect[3] = g_inRaceMenuUpArrowTexture->height;
     pItem = pMenu->items;
     for (i = 0; i < pMenu->itemCount; i++, pItem++) {
+        MenuTouch_Row(pMenu, i);
         pColour = pMenu->cursor == i ? &g_inRaceMenuSelectedColour : &g_inRaceMenuUnselectedColour;
         type = pItem->value;
         if (type >= 0) {
@@ -8755,6 +8760,7 @@ void InRaceMenu_DrawLabelAndValueRows(Menu *pMenu)
     g_inRaceMenuScratchRect[1] = (short)((int)(g_pGraphics->resY * 0xaa) / 0x1e0
                                  - (int)(g_pGraphics->resY * 0xd) / 0x1e0);
     for (i = 0; i < pMenu->itemCount; i++) {
+        MenuTouch_Row(pMenu, i);
         pItem = &pMenu->items[i];
         if (pItem->visible) {
             str1 = CFrontend::GetTextString(pItem->id);
@@ -8870,6 +8876,7 @@ void InRaceMenu_DrawSliderRows(Menu *pMenu)
     if (pMenu->itemCount > 0) {
         pItem = pMenu->items;
         do {
+            MenuTouch_Row(pMenu, i);
             pColour = pMenu->cursor == i ? &g_inRaceMenuSelectedColour : &g_inRaceMenuUnselectedColour;
             switch (pItem->value) {
             case 6: {
@@ -8901,6 +8908,8 @@ void InRaceMenu_DrawSliderRows(Menu *pMenu)
                                  + (int)(pItem->min * g_pGraphics->resX * 10) / 0x280);
                 bar[3] = (short)((int)(g_pGraphics->resY * 0x10) / 0x1e0);
                 DrawRectOutline(bar, (BYTE *)pColour);
+                // PORT: the handle is 23 wide and starts 2 in
+                MenuTouch_Bar(bar[0] + (int)g_pGraphics->resX * 13 / 640, bar[0] + (int)g_pGraphics->resX * (13 + 10 * (pItem->min - 1)) / 640);
                 bar[0] = (short)((int)(g_pGraphics->resX * 2) / 0x280
                                  + (int)(g_pGraphics->resX * 5) / 0x280 + maxWidth
                                  + (int)(g_pGraphics->resX * 0x86) / 0x280
@@ -8971,6 +8980,7 @@ void InRaceMenu_DrawCarSetupChoices(Menu *pMenu)
     if (pMenu->itemCount > 0) {
         pItem = pMenu->items;
         do {
+            MenuTouch_Row(pMenu, i);
             pColour = pMenu->cursor == i ? &g_inRaceMenuSelectedColour : &g_inRaceMenuUnselectedColour;
             switch (pItem->value) {
             case 0:
@@ -9400,6 +9410,11 @@ void OptionMenu_DrawGameInfoLayout(Menu *pMenu, int param_2)
     if (!(char)param_2)
         pColour = &g_optionTextColours[2];
     Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)&g_gameInfoBackgroundColour, 3);
+    // PORT: the setup's bar; its handle is 0x12 wide and runs over 0x135 (0x1c is the left end)
+    MenuTouch_Row(pMenu, 0);
+    MenuTouch_Text(g_gameInfoDrawRect[0], g_gameInfoDrawRect[1] + g_gameInfoDrawRect[3] / 2, 0);
+    MenuTouch_Bar(g_gameInfoDrawRect[0] + (int)g_pGraphics->resX * 9 / 640, g_gameInfoDrawRect[0] + (int)g_pGraphics->resX * (9 + 0x135) / 640);
+    MenuTouch_Row(NULL, 0);
     if ((char)param_2 != '\0' && (CMain::GetFrameDelta() / 0x14 & 1) == 0) {
         g_gameInfoDrawRect[0] -= 3;
         g_gameInfoDrawRect[2] += 6;
@@ -9760,6 +9775,7 @@ void OptionMenu_DrawValueSelectionRows(Menu *pMenu)
         }
         sprintf(CFrontend::m_stringDest, CRegKey::m_regKeyPathFormatValue,
                 CFrontend::GetTextString(i + 0x100));
+        MenuTouch_Row(pMenu, i);
         if (i == sel) {
             ((void (__stdcall *)(int, int, int, char *, int, short, int *, int *, unsigned int))OptionMenu_DrawTransitionText)(7, 0, 0, CFrontend::m_stringDest,
                          (int)g_pGraphics->resX * 0x14 / 0x280 + x0,
@@ -10176,6 +10192,7 @@ void OptionMenu_DrawResultsOptions(int param_1)
             a--;
         if (CGameInfo::GetConfiguredGameMode() != 0 && i == 3)
             b--;
+        MenuTouch_Tab(OptionMenu_GetControlSetupMenu(), i);
         if (a == i)
             OptionMenu_DrawTransitionText(6, 0, 0,
                          CFrontend::GetTextString(OptionMenu_GetControlSetupMenu()->items[i].id),
@@ -10198,6 +10215,7 @@ void OptionMenu_DrawResultsOptions(int param_1)
         x += 2 + Font_GetTextWidth(0, (BYTE *)g_countryCarSetupBlock.space);
         i++;
     }
+    MenuTouch_Row(NULL, 0);   // PORT: the names behind the tabs belong to none
     x = g_optionLayoutXScale * (int)g_pGraphics->resX / 0x280;
     sprintf(CFrontend::m_stringDest, g_classRowHeaderFormat, CFrontend::GetTextString(0x4a),
             CGameInfo::GetActiveOptionSlot() + 1);

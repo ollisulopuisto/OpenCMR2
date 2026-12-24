@@ -1,3 +1,4 @@
+#include "MenuTouch.h"
 #include "port/sys.h"
 #include <stddef.h>
 #include <stdarg.h>
@@ -2452,6 +2453,7 @@ void GameMenu_DrawStandingsMenuItems(Menu *pMenu)
             rect[1] = (short)(((int)(g_pGraphics->resY * 0xde) / 0x1e0 +
                                ((int)(g_pGraphics->resY * 0x36) / 0x1e0) * i) -
                               (int)(g_pGraphics->resY * 0xd) / 0x1e0);
+            MenuTouch_Row(pMenu, i);
             if (pMenu->cursor == i) {
                 GAMEMENUS_DRAW_STANDINGS_ROW(g_menuFrameColour, InRaceMenu_GetUpArrowTexture)
             } else {
@@ -2989,6 +2991,7 @@ void GameMenu_DrawNetworkTimeTrialResults(Menu *pMenu)
             rect[1] = (short)(((int)(g_pGraphics->resY * 0xde) / 0x1e0 +
                                ((int)(g_pGraphics->resY * 0x36) / 0x1e0) * i) -
                               (int)(g_pGraphics->resY * 0xd) / 0x1e0);
+            MenuTouch_Row(pMenu, i);
             if (pMenu->cursor == i) {
                 GAMEMENUS_DRAW_STANDINGS_ROW(g_menuFrameColour, InRaceMenu_GetUpArrowTexture)
             } else {

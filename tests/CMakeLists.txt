@@ -87,7 +87,7 @@ add_test(NAME service_park_weather COMMAND service_park_weather_test)
 add_executable(touch_navigation_test touch_navigation.cpp)
 target_include_directories(touch_navigation_test PRIVATE ${PROJECT_SOURCE_DIR}/src/input)
 add_test(NAME touch_navigation COMMAND touch_navigation_test)
-add_executable(touch_navigation_menu_test touch_navigation_menu.cpp ${PROJECT_SOURCE_DIR}/game/Menu.cpp)
+add_executable(touch_navigation_menu_test touch_navigation_menu.cpp ${PROJECT_SOURCE_DIR}/game/Menu.cpp ${PROJECT_SOURCE_DIR}/game/MenuTouch.cpp)
 target_include_directories(touch_navigation_menu_test PRIVATE ${PROJECT_SOURCE_DIR}/src/input ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/game ${PROJECT_SOURCE_DIR}/src/port/compat)
 target_compile_options(touch_navigation_menu_test PRIVATE
     "SHELL:-include ${PROJECT_SOURCE_DIR}/src/port/types.h"
@@ -325,6 +325,9 @@ add_test(NAME race_fresh_start COMMAND race_fresh_start_test)
 add_executable(touch_name_entry_test touch_name_entry.cpp)
 target_link_libraries(touch_name_entry_test PRIVATE opencmr2_platform)
 add_test(NAME touch_name_entry COMMAND touch_name_entry_test)
+add_executable(touch_menus_test touch_menus.cpp)
+target_link_libraries(touch_menus_test PRIVATE opencmr2_platform)
+add_test(NAME touch_menus COMMAND touch_menus_test)
 
 add_executable(cockpit_draw_test cockpit_draw.cpp)
 target_link_libraries(cockpit_draw_test PRIVATE opencmr2_platform)

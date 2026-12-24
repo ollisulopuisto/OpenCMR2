@@ -1,3 +1,22 @@
+# iPad: every menu answers taps, a swipe from the left edge goes back, rails instead of circles (24 December 2026)
+
+Asked for by the owner after driving on the iPad; the look of the pads was agreed on sketches.
+- game/MenuTouch.*: while a menu is drawn its rows are noted (MenuTouch_Row in each row loop, texts from Font_DrawText). A tap is turned
+  into the presses a swipe would give, one per frame, so no page has a second way in. Plain row: select. Choices side by side: the word
+  under the finger, on the name the next one. Bar in the pause menu: where the finger is. Beside a list: nothing (it used to select).
+  On a page with its choices in one line at the bottom the picture still selects the choice shown. Pages without rows: as before.
+- TouchNavigation: a finger that starts within 5% of the left edge (or in the black bar there) and goes right means back. Two fingers still do.
+- Pads: a rail along the main direction, a knob, and an arrow on the knob for the other direction, faint until used. Steering is now
+  with the RIGHT thumb by default, pedals left (Options > Touch controls > Steering thumb).
+- Service area (Set Up, Repair, Race, Quit): tap a tab to open it; in its list one tap chooses, a second does it. The setup's bar is set by
+  a tap on it, a tap elsewhere applies it. Main menu Quit now closes the app on the iPad; it used to leave a black screen.
+VERIFIED in the iPad simulator with the game's data: main menu, options, sound, name and birth date, car, gearbox, country, stage, weather,
+service area, pause menu, back swipe, quit, and the pads with both thumbs. NOT verified: on a real iPad (feel, frame rate).
+Tests: touch_menus (42 real pages: every usable row is tapped; lists, line, words, bar, both ways back), touch_navigation, touch_layout,
+touch_overlay(_frame), input_actions (default side).
+NOT COVERED by touch_menus: pages that draw a car, map or loading picture (main menu, language, difficulty, rally choice, palette). They
+draw their rows with the two shared line helpers, which are tested. Pages of more than seven settings: the next page only by swiping.
+
 # Tests that run the game's code, second round (24 December 2026)
 
 Made-up scenes, no game data; each check was seen failing with the game code broken on purpose.

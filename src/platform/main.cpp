@@ -9,6 +9,7 @@
 #include "platform/key_remapping.h"
 #include <cstring>
 #include <cstdio>
+#include <cstdlib>
 #include "build_identity.h"
 
 // On Android, SDLActivity calls SDL_main, which SDL_main.h renames main to.
@@ -35,5 +36,9 @@ int main(int argc, char **argv)
     unsigned int code = CMain::Initialize(Sys_GetCommandLine());
     Diagnostics::StopProfile();
     Platform_Shutdown();
+#if defined(TARGET_OS_IOS) && TARGET_OS_IOS
+    // SDL keeps the app's own loop running after main returns: Quit left a black screen that had to be swiped away.
+    std::exit((int)code);
+#endif
     return (int)code;
 }

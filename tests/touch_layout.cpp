@@ -202,6 +202,14 @@ int AllFourInputsCombine()
     Thumb(t, 2, 0.8f, 0.6f, 9.0f, -10.0f);
     TouchInput in = t.Input();
     CHECK(Near(in.steer, -1.0f) && Near(in.brake, 1.0f) && Near(in.accelerate, 1.0f) && in.handbrake);
+    // What the pads show: the arrow in use, and to which side the handbrake is pulled.
+    CHECK(Near(t.DrivePad().cross, 1.0f) && Near(t.PedalPad().cross, 1.0f));
+    CHECK(Near(t.DrivePad().travel, t.Config().steerFullDeflection));
+    Thumb(t, 1, 0.2f, 0.6f, -13.0f, 0.0f);
+    Thumb(t, 2, 0.8f, 0.6f, 0.0f, -10.0f);
+    CHECK(Near(t.DrivePad().cross, 0.0f) && Near(t.PedalPad().cross, 0.0f));
+    Thumb(t, 2, 0.8f, 0.6f, -9.0f, -10.0f);
+    CHECK(Near(t.PedalPad().cross, -1.0f));
     return 0;
 }
 
