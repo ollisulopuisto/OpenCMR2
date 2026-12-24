@@ -220,6 +220,18 @@ int main()
         }
     }
 
+    // A number in the text: left half less, right half more, and neither goes round.
+    page = "number";
+    Menu &sound = g_menu0x0081fa78;
+    Open(&sound);
+    int nx, ny;
+    CHECK(MenuTouch_FindText(&sound, 1, 0, &nx, &ny) && sound.items[1].min == 11);
+    sound.items[1].max = 9;
+    Tap(nx + 15, ny, 30); CHECK(sound.cursor == 1 && sound.items[1].max == 10);
+    Tap(nx + 15, ny, 30); CHECK(sound.items[1].max == 10);
+    Tap(nx - 15, ny, 30); CHECK(sound.items[1].max == 9);
+    Tap(300, ny, 30); CHECK(sound.items[1].max == 10);
+
     // A bar, as the volumes in the pause menu have: straight to where the finger is.
     page = "bar";
     static Menu bar;

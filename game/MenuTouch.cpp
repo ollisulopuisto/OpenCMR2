@@ -60,7 +60,11 @@ void Start(Menu *menu, const Row &row, int x)
     if (!HasValue(item)) return;
     const int count = item.min;
     const bool words = (int)row.texts.size() == count + 1, bar = row.barTo > row.barFrom;
-    if (x <= row.texts[0].right + ScaleX(4) || (row.texts.size() == 1 && !bar)) {
+    if (row.texts.size() == 1 && !bar && count > 5 && !item.action) {
+        s_value = item.max + (x < (row.texts[0].left + row.texts[0].right) / 2 ? -1 : 1);
+        if (s_value < 0) s_value = 0;
+        if (s_value >= count) s_value = count - 1;
+    } else if (x <= row.texts[0].right + ScaleX(4) || (row.texts.size() == 1 && !bar)) {
         if (item.action) return;                   // its name confirms the choice shown
         if (!bar) s_value = (item.max + 1) % count;
     } else if (bar) {

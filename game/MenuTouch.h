@@ -7,6 +7,7 @@
 //   a row with a bar: go there and set it where the finger is
 //   a row with one value beside its name: right of the value's middle more, left of it less
 //   a row whose name and value are one text: the next value, after the last the first
+//   the same with more than five values ("Music Volume 70"): its left half less, its right half more
 struct Menu;
 
 void MenuTouch_BeginDraw(Menu *pMenu);
