@@ -105,8 +105,20 @@ kept the first generation's shell under --all-trees: a stack of discs with the l
 the others (convert.py; 2,864 -> 292, 2,992 -> 172, 3,632 -> 156 triangles). Without --all-trees the reviewed shell is unchanged.
 Scenery packs are rebuilt at the next start. Looked at: old and new from four angles; France 1 at 160 points, three spots compared.
 Not looked at in the game: Finland 1.
-Still open from the same report: rock banks keep their flat faces and sharp top edge, some inside corners of bends stay angular
+Still open from the same report: some inside corners of bends stay angular
 (turns over 60 degrees are left alone), zigzag grass edge under roadside trees.
+# Banks beside the road are rounded (24 December 2026)
+
+--bank-rounding 0|1 (video.bank_rounding), on by default on macOS and Windows. Visual only. game/BankRounding.h turns every original
+ground triangle within about 45 m of the road into a cubic height patch: corners stay, a bank leaves the verge and meets the field
+above at their slope (soft foot, round top), nothing moves on the road or its edge, at walls, open edges or folds over 80 degrees.
+At most 0.4 m on steep banks, a few centimetres on ground flat enough to drive on. Drawn through RoadCrest::Displace, so trees, baked
+shadows, marks and cars follow; tests/road_crest_parity.py covers it. Cuts follow banks to 4 cm and crests still to 1 cm; when a
+model gets too large the banks are loosened first.
+The 65,000 triangle cap of Displace was caution, not a limit of the format (32-bit count): now 100,000, which also gives France 1's
+crests their full smoothness (50,927 -> 74,850 triangles without banks). With banks: France 1 83,953, eight stages measured 64,537 to
+90,411. Extra load time on the M2: 0.1 to 1.5 s (Greece 4 and UK 3 the slowest). Tests: tests/bank_rounding.cpp.
+Looked at: France 1, 54 points. Not looked at: other stages with banks on, driving up a bank, FPS.
 # Windows: prepared 3D trees and spectators were rejected for their path separators (24 December 2026)
 
 convert.py wrote manifest paths with the system's separator; the game refuses a backslash (SafePath), so no tree or spectator of a pack
