@@ -98,6 +98,10 @@ tests/fog_beam_scene_matrix.cpp (red before). Known and unchanged: a beam starti
 camera is still dropped by the older run clamp.
 Tours of Kenya 1, Sweden 3, Greece 4, France 2, UK 4, Italy 4 (12 pictures each): no holes in road or ground.
 
+# Windscreen dirt no longer depends on the cracks option (24 December 2026)
+
+With video.windshield_crack_overlay 0 a cockpit without its own glass part (all shipped ones) gave its windscreen up at set-up, so
+the dirt and its wiping went too. The window is now kept; the crack pane checks the option itself. tests/cockpit_draw.cpp.
 # No dust cloud in rain (24 December 2026)
 
 video.dust_plume trailed a dry cloud in heavy rain. DustPlume_RisesInRain thins the puffs with view 0's rain strength (the
