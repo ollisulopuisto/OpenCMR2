@@ -29,23 +29,20 @@ void Thumb(TouchControls &t, int id, float x, float y, float dx, float dy)
     t.PointerMove(id, x + dx * kMm / kPadW, y + dy * kMm / kPadH);
 }
 
-int SteeringIsShortAndGradual()
+int SteeringIsGentleAtBothEnds()
 {
     TouchControls t = Tablet();
     t.PointerDown(1, 0.2f, 0.6f);
-    CHECK(Near(t.Input().steer, 0.0f));
-    Thumb(t, 1, 0.2f, 0.6f, 0.8f, 0.0f);          // a trembling thumb drives straight
-    CHECK(Near(t.Input().steer, 0.0f));
-    Thumb(t, 1, 0.2f, 0.6f, 3.0f, 0.0f);          // a little is a little, and more is more
-    float little = t.Input().steer;
-    Thumb(t, 1, 0.2f, 0.6f, 7.0f, 0.0f);
-    float more = t.Input().steer;
-    CHECK(little > 0.08f && little < 0.25f && more > little + 0.2f && more < 0.7f);
-    Thumb(t, 1, 0.2f, 0.6f, 12.5f, 0.0f);         // full lock within 12.5 mm, inside the drawn circle
-    CHECK(Near(t.Input().steer, 1.0f));
-    CHECK(t.Config().steerFullDeflection < t.Config().circleRadius);
-    Thumb(t, 1, 0.2f, 0.6f, -12.5f, 0.0f);
-    CHECK(Near(t.Input().steer, -1.0f));
+    auto at = [&](float mm) { Thumb(t, 1, 0.2f, 0.6f, mm, 0.0f); return t.Input().steer; };
+    CHECK(Near(t.Input().steer, 0.0f) && Near(at(0.8f), 0.0f));   // a trembling thumb drives straight
+    // A quarter of the way hardly steers, the middle does most of it, and it levels off towards full lock at 20 mm.
+    CHECK(at(5) > 0.03f && at(5) < 0.12f);
+    CHECK(at(10) > 0.3f && at(10) < 0.5f);
+    CHECK(at(10) - at(5) > 3 * at(5) && at(15) - at(10) > at(20.5f) - at(15));
+    CHECK(Near(at(20.5f), 1.0f) && Near(at(40), 1.0f) && at(19) > 0.95f);
+    float last = 0;
+    for (float mm = 1; mm <= 21; mm += 0.5f) { CHECK(at(mm) >= last && at(mm) - last < 0.06f); last = at(mm); }
+    CHECK(Near(at(-7), -at(7)) && Near(at(-20.5f), -1.0f));
     CHECK(Near(t.Input().accelerate, 0.0f) && Near(t.Input().brake, 0.0f));
     t.PointerUp(1);
     CHECK(Near(t.Input().steer, 0.0f));
@@ -56,19 +53,20 @@ int SteeringThumbBrakesDownAndNeverAccelerates()
 {
     TouchControls t = Tablet();
     t.PointerDown(1, 0.2f, 0.6f);
-    Thumb(t, 1, 0.2f, 0.6f, 12.0f, 4.0f);         // a thumb sweeping sideways sinks a little: no brake
+    Thumb(t, 1, 0.2f, 0.6f, 20.0f, 4.0f);         // a thumb sweeping sideways sinks a little: no brake
     CHECK(t.Input().steer > 0.9f && Near(t.Input().brake, 0.0f));
-    Thumb(t, 1, 0.2f, 0.6f, 12.0f, 9.0f);         // pulled down: brakes and keeps steering
+    Thumb(t, 1, 0.2f, 0.6f, 20.0f, 9.0f);         // pulled down: brakes and keeps steering
     CHECK(t.Input().steer > 0.9f && t.Input().brake > 0.3f && t.Input().brake < 1.0f);
-    Thumb(t, 1, 0.2f, 0.6f, 12.0f, 14.0f);
+    Thumb(t, 1, 0.2f, 0.6f, 20.0f, 14.0f);
     CHECK(Near(t.Input().brake, 1.0f));
-    Thumb(t, 1, 0.2f, 0.6f, 0.0f, 40.0f);         // slid far down: 5 mm back already eases the brake
-    Thumb(t, 1, 0.2f, 0.6f, 0.0f, 35.0f);
+    Thumb(t, 1, 0.2f, 0.6f, 0.0f, 40.0f);         // slid far down: full until it is back near where it landed
+    CHECK(Near(t.Input().brake, 1.0f));
+    Thumb(t, 1, 0.2f, 0.6f, 0.0f, 9.0f);
     CHECK(t.Input().brake > 0.0f && t.Input().brake < 0.6f);
     Thumb(t, 1, 0.2f, 0.6f, 0.0f, -20.0f);        // up is nothing here
     CHECK(Near(t.Input().accelerate, 0.0f) && Near(t.Input().brake, 0.0f));
-    Thumb(t, 1, 0.2f, 0.6f, 0.0f, -8.0f);         // and the brake counts from the highest point
-    CHECK(t.Input().brake > 0.5f);
+    Thumb(t, 1, 0.2f, 0.6f, 0.0f, -8.0f);         // nor on the way back down
+    CHECK(Near(t.Input().brake, 0.0f));
     return 0;
 }
 
@@ -83,9 +81,9 @@ int PedalThumbAcceleratesUpAndBrakesDown()
     CHECK(Near(t.Input().accelerate, 1.0f));
     Thumb(t, 1, 0.8f, 0.6f, 0.0f, -40.0f);        // slid far: still full...
     CHECK(Near(t.Input().accelerate, 1.0f));
-    Thumb(t, 1, 0.8f, 0.6f, 0.0f, -34.0f);        // ...and 6 mm back lifts off at once
+    Thumb(t, 1, 0.8f, 0.6f, 0.0f, -5.0f);         // ...and half where half always is
     CHECK(t.Input().accelerate < 0.5f);
-    Thumb(t, 1, 0.8f, 0.6f, 0.0f, -20.0f);        // farther down is the brake
+    Thumb(t, 1, 0.8f, 0.6f, 0.0f, 10.0f);         // below where it landed is the brake
     CHECK(Near(t.Input().accelerate, 0.0f) && Near(t.Input().brake, 1.0f));
     CHECK(Near(t.Input().steer, 0.0f) && !t.Input().handbrake);
     t.PointerUp(1);
@@ -106,7 +104,7 @@ int PedalThumbPullsTheHandbrakeSideways()
         CHECK(t.Input().handbrake);
         Thumb(t, 1, 0.8f, 0.6f, 30.0f * side, -10.0f);
         CHECK(t.Input().handbrake);
-        Thumb(t, 1, 0.8f, 0.6f, 26.0f * side, -10.0f); // 4 mm back lets go, however far it slid
+        Thumb(t, 1, 0.8f, 0.6f, 4.0f * side, -10.0f); // back near the rail lets go
         CHECK(!t.Input().handbrake && Near(t.Input().accelerate, 1.0f));
         Thumb(t, 1, 0.8f, 0.6f, 40.0f * side, -10.0f);
         CHECK(t.Input().handbrake);
@@ -118,16 +116,26 @@ int PedalThumbPullsTheHandbrakeSideways()
     return 0;
 }
 
-int CircleFollowsTheThumb()
+// However far the thumbs slide, the same place on the screen gives the same input until they lift.
+int PadsStayWhereTheThumbsLanded()
 {
     TouchControls t = Tablet();
     t.PointerDown(1, 0.2f, 0.6f);
-    Thumb(t, 1, 0.2f, 0.6f, 40.0f, 0.0f);         // slid far past the edge
-    CHECK(Near(t.Input().steer, 1.0f));
-    Thumb(t, 1, 0.2f, 0.6f, 37.0f, 0.0f);         // 3 mm back eases at once
-    CHECK(t.Input().steer < 0.85f);
-    Thumb(t, 1, 0.2f, 0.6f, 26.0f, 0.0f);         // 14 mm back steers the other way
-    CHECK(t.Input().steer < 0.0f);
+    t.PointerDown(2, 0.8f, 0.6f);
+    auto place = [&](float x, float y) { Thumb(t, 1, 0.2f, 0.6f, x, y); Thumb(t, 2, 0.8f, 0.6f, x, y); return t.Input(); };
+    for (float x : {8.0f, -8.0f}) for (float y : {6.0f, -6.0f}) {
+        const TouchInput before = place(x, y);
+        place(45 * (x > 0 ? 1 : -1), 45 * (y > 0 ? 1 : -1));
+        const TouchInput after = place(x, y);
+        CHECK(Near(before.steer, after.steer) && Near(before.brake, after.brake) && Near(before.accelerate, after.accelerate));
+        CHECK(before.handbrake == after.handbrake);
+        CHECK(Near(t.DrivePad().anchorX, 0.2f) && Near(t.DrivePad().anchorY, 0.6f) && Near(t.PedalPad().anchorX, 0.8f) && Near(t.PedalPad().anchorY, 0.6f));
+    }
+    const TouchInput middle = place(0, 0);
+    CHECK(Near(middle.steer, 0.0f) && Near(middle.brake, 0.0f) && Near(middle.accelerate, 0.0f) && !middle.handbrake);
+    t.PointerUp(1);
+    t.PointerDown(1, 0.3f, 0.7f);                 // a new touch, a new place
+    CHECK(Near(t.DrivePad().anchorX, 0.3f) && Near(t.Input().steer, 0.0f));
     return 0;
 }
 
@@ -198,14 +206,14 @@ int AllFourInputsCombine()
     TouchControls t = Tablet();
     t.PointerDown(1, 0.2f, 0.6f);
     t.PointerDown(2, 0.8f, 0.6f);
-    Thumb(t, 1, 0.2f, 0.6f, -13.0f, 14.0f);
+    Thumb(t, 1, 0.2f, 0.6f, -21.0f, 14.0f);
     Thumb(t, 2, 0.8f, 0.6f, 9.0f, -10.0f);
     TouchInput in = t.Input();
     CHECK(Near(in.steer, -1.0f) && Near(in.brake, 1.0f) && Near(in.accelerate, 1.0f) && in.handbrake);
     // What the pads show: the arrow in use, and to which side the handbrake is pulled.
     CHECK(Near(t.DrivePad().cross, 1.0f) && Near(t.PedalPad().cross, 1.0f));
     CHECK(Near(t.DrivePad().travel, t.Config().steerFullDeflection));
-    Thumb(t, 1, 0.2f, 0.6f, -13.0f, 0.0f);
+    Thumb(t, 1, 0.2f, 0.6f, -21.0f, 0.0f);
     Thumb(t, 2, 0.8f, 0.6f, 0.0f, -10.0f);
     CHECK(Near(t.DrivePad().cross, 0.0f) && Near(t.PedalPad().cross, 0.0f));
     Thumb(t, 2, 0.8f, 0.6f, -9.0f, -10.0f);
@@ -219,7 +227,7 @@ int HandednessMirrors()
     cfg.hand = TOUCH_HAND_LEFT;
     TouchControls t = Tablet(cfg);
     t.PointerDown(1, 0.8f, 0.6f);                 // the right thumb steers for a left-handed layout
-    Thumb(t, 1, 0.8f, 0.6f, 12.5f, 0.0f);
+    Thumb(t, 1, 0.8f, 0.6f, 20.5f, 0.0f);
     CHECK(Near(t.Input().steer, 1.0f));
     t.PointerDown(2, 0.2f, 0.6f);                 // the left one has the pedals
     Thumb(t, 2, 0.2f, 0.6f, 8.0f, -10.0f);
@@ -299,7 +307,7 @@ int ClassicRegionsExposeGeometry()
 
 int main()
 {
-    if (int r = SteeringIsShortAndGradual()) return r;
+    if (int r = SteeringIsGentleAtBothEnds()) return r;
     if (int r = SteeringThumbBrakesDownAndNeverAccelerates()) return r;
     if (int r = PedalThumbAcceleratesUpAndBrakesDown()) return r;
     if (int r = PedalThumbPullsTheHandbrakeSideways()) return r;
@@ -309,7 +317,7 @@ int main()
     if (int r = ClassicModeStaysAvailable()) return r;
     if (int r = LeftHandedClassicMirrorsRegions()) return r;
     if (int r = ClassicRegionsExposeGeometry()) return r;
-    if (int r = CircleFollowsTheThumb()) return r;
+    if (int r = PadsStayWhereTheThumbsLanded()) return r;
     if (int r = SmallButtons()) return r;
     printf("touch layout ok\n");
     return 0;

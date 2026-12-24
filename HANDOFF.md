@@ -1,3 +1,13 @@
+# iPad: pads stay where the thumb landed, gentler steering (24 December 2026)
+
+Asked for by the owner after driving with the rails: a pad that followed a sliding thumb spoiled the muscle memory, and steering was too
+sensitive. TouchLayout: no more following, a pad keeps its place until the thumb lifts, so a place on the screen always gives the same
+input. Steering is an S-curve (steerGentle) over 20 mm instead of 12: 5 mm gives 7 % (was 29), 10 mm 39 %, 15 mm 79 %, 20 mm full lock.
+Options > Touch controls > Steering travel is now 16 / 20 / 25 mm, medium by default; a travel chosen earlier keeps its name.
+Tests: touch_layout (curve, pads stay put), input_actions. UNVERIFIED: feel on the iPad. A thumb landing nearer than 20 mm to the
+screen's edge cannot reach full lock towards it.
+OPEN, owner's words: two directions in both pads turned out to be difficult; needs a new idea, sketches first.
+
 # Leaves and bushes seen close up lose their pixel steps (24 December 2026)
 
 Fourth point of the owner's France 1 picture: the zigzag was not the grass but the outline of a bush. The original cut-outs are fully

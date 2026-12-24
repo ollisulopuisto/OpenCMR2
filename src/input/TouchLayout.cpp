@@ -1,6 +1,7 @@
 #include "TouchLayout.h"
 
 #include <cstddef>
+#include <math.h>
 
 namespace {
 
@@ -166,8 +167,8 @@ void TouchControls::PointerMove(int id, float x, float y)
             continue;
         p.x = x;
         p.y = y;
-        if (p.role == ROLE_DRIVE || p.role == ROLE_PEDALS)
-            FollowThumb(p);
+        if (p.role == ROLE_PEDALS)
+            UpdateHandbrake(p);
         return;
     }
 }
@@ -184,28 +185,14 @@ void TouchControls::PointerUp(int id)
     }
 }
 
-// Past full deflection the circle comes along, each axis on its own: turning
-// back works at once, however far the thumb slid.
-void TouchControls::FollowThumb(Pointer &p) const
+// The pad stays where the thumb landed. The handbrake lets go a little nearer than it came on, so it does not flutter.
+void TouchControls::UpdateHandbrake(Pointer &p) const
 {
-    float dx = (p.x - p.anchorX) * m_unitsX, dy = (p.y - p.anchorY) * m_unitsY;
-    if (p.role == ROLE_DRIVE) {
-        dx = ClampSym(dx, m_config.steerFullDeflection);
-        // Up means nothing to this thumb, so the brake starts from its highest point.
-        float full = m_config.steerBrakeDeadZone + m_config.driveFullDeflection;
-        dy = dy < 0.0f ? 0.0f : dy > full ? full : dy;
-    } else {
-        dy = ClampSym(dy, m_config.driveDeadZone + m_config.driveFullDeflection);
-        float size = dx < 0.0f ? -dx : dx;
-        if (size >= m_config.handbrakeOn)
-            p.handbrake = true;
-        else if (size <= m_config.handbrakeOff)
-            p.handbrake = false;
-        dx = ClampSym(dx, m_config.handbrakeOn);
-    }
-    p.anchorX = p.x - dx / m_unitsX;
-    if (m_config.mode == TOUCH_MODE_FLOATING)
-        p.anchorY = p.y - dy / m_unitsY;
+    float dx = (p.x - p.anchorX) * m_unitsX, size = dx < 0.0f ? -dx : dx;
+    if (size >= m_config.handbrakeOn)
+        p.handbrake = true;
+    else if (size <= m_config.handbrakeOff)
+        p.handbrake = false;
 }
 
 const TouchControls::Pointer *TouchControls::Newest(Role role) const
@@ -228,8 +215,10 @@ TouchInput TouchControls::Input() const
     if (driver != NULL) {
         float dx = (driver->x - driver->anchorX) * m_unitsX;
         float x = Gradual(dx, m_config.steerDeadZone, m_config.steerFullDeflection);
-        // Finer around the middle, still the full lock at the end.
-        out.steer = x * (1.0f - m_config.steerEase + m_config.steerEase * (x < 0.0f ? -x : x));
+        // Little at first, most in the middle, little again towards full lock.
+        float t = powf(x < 0.0f ? -x : x, m_config.steerGentle);
+        t = t * t * (3.0f - 2.0f * t);
+        out.steer = x < 0.0f ? -t : t;
     }
     for (const Pointer &p : m_pointers) {
         if (p.id == -1)

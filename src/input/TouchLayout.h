@@ -27,9 +27,10 @@
  *  - all four inputs (steer, accelerate, brake, handbrake) combine freely;
  *  - the layout mirrors for left-handed use;
  *  - the classic pads stay available as a selectable mode;
- *  - steering, throttle and brake are gradual with a small dead zone, the
- *    travel is short, and a pad follows a thumb that slides past its
- *    edge, so changing direction is immediate;
+ *  - steering, throttle and brake are gradual with a small dead zone;
+ *    steering follows an S-curve: little at first, little again near lock;
+ *  - a pad stays where the thumb landed until it lifts (user, 2026-12-24:
+ *    one that followed a sliding thumb spoiled the muscle memory);
  *  - small pause and camera buttons sit in the picture's top corners, gear
  *    buttons beside the pedal thumb with a manual gearbox.
  *
@@ -58,9 +59,9 @@ struct TouchConfig {
     // Fractions of the window's short edge on both axes, so a millimetre
     // counts the same either way: 0.0064 is 1 mm on an 11-inch iPad.
     float circleRadius = 0.09f;         // size of the drawn pad, floating mode
-    float steerFullDeflection = 0.075f; // |dx| for full steering lock (12 mm)
+    float steerFullDeflection = 0.13f;  // |dx| for full steering lock (20 mm)
     float steerDeadZone = 0.006f;       // |dx| that does not steer yet (1 mm)
-    float steerEase = 0.35f;            // 0 = lock follows the thumb evenly; more = finer around the middle
+    float steerGentle = 1.15f;          // the S-curve's start: 1 = as gentle as its end; more = gentler
     float steerBrakeDeadZone = 0.028f;  // steering thumb: a sweeping thumb drops a few mm without braking
     float driveFullDeflection = 0.055f; // |dy| for full accelerate/brake beyond the dead zone's edge
     float driveDeadZone = 0.008f;       // pedal thumb: |dy| that neither accelerates nor brakes yet
@@ -158,7 +159,7 @@ private:
     };
 
     Role RoleFor(float x, float y) const;
-    void FollowThumb(Pointer &p) const;
+    void UpdateHandbrake(Pointer &p) const;
     const Pointer *Newest(Role role) const;
 
     TouchConfig m_config;
