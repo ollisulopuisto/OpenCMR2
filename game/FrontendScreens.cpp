@@ -1,3 +1,4 @@
+#include "MenuTouch.h"
 #include "render/effect_settings.h"
 #include "SettingsPage.h"
 #include "EffectAmounts.h"
@@ -34,6 +35,7 @@
 #include "StageInfo.h"
 #include "AttractCapture.h"
 #include "ReplayExport.h"
+#include "NameGrid.h"
 
 extern int g_unk0x00819744;
 
@@ -623,6 +625,7 @@ void FrontendMenu_DrawAdvancedGraphicsOptions(Menu *pMenu)
     Sprite_FillRect(&g_pGraphics->field309_0x150, g_frontendDrawRect, pLineColour, 1);
     pItem = pMenu->items + first;
     for (i = first; i < end; i++) {
+        MenuTouch_Row(pMenu, i);
         x = (int)(g_pGraphics->resX * 122) / 640;
         rect[1] = y + (int)(g_pGraphics->resY * 2) / 480 + (int)(g_pGraphics->resY * 18) / 480 +
                   ((int)(g_pGraphics->resY * 36) / 480 * (i-first) -
@@ -3678,6 +3681,21 @@ char g_upperChars0x0052542c[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 void *RallyData_GetAssignedCategoryRecord(unsigned int param1);
 void RallyData_CopyCategoryRecordName(BYTE index, char *name);
 
+// OpenCMR2: a finger on a letter picks that letter, as the arrows and Return would.
+static void FrontendProfile_PickTappedLetter(Menu *pMenu)
+{
+    float x, y;
+    int row, column;
+
+    Input_WantTouchTaps();
+    if (!Input_TakeTouchTap(&x, &y) || !NameGrid_CellAt(x, y, &row, &column))
+        return;
+    pMenu->cursor = (char)row;
+    pMenu->items[row].max = column;
+    g_unk0x0081986c = 0;    // no jump to "end" before the letter is taken
+    Input_PressTouchSelect();
+}
+
 // Name entry of the category record: typed letters also move the cursor of
 // the three letter rows (a-j, k-t, u-z plus '.', space, delete and OK).
 // FUNCTION: CMR2 0x004f11d0
@@ -3688,6 +3706,7 @@ void FrontendMenu_UpdateProfileRenameEntry(Menu *pMenu)
 
     if (!g_unk0x00819038)
         return;
+    FrontendProfile_PickTappedLetter(pMenu);
     strcpy(CFrontend::m_stringDest, (char *)RallyData_GetAssignedCategoryRecord(FrontendProfile_GetCurrentPlayer()));
     if (Input_PopQueuedCharacter(&key)) {
         if (key != 8) {
@@ -5902,6 +5921,7 @@ void FrontendMenu_DrawCheats(Menu *pMenu)
         pItem = &pMenu->items[i];
         icon[1] = (int)(g_pGraphics->resY * 20) / 480 + y0 + (int)(g_pGraphics->resY * 36) / 480 * (short)i
                   - CFrontend::m_pAr640ATexture->height / 2;
+        MenuTouch_Row(pMenu, i);
         if (pMenu->cursor == i) {
             pRow = g_colourWhite0x00524968;
             Sprite_Queue((SpriteRect *)&CFrontend::m_pAr640ATexture->field_0x11c, (SpriteRect *)icon, CFrontend::m_pAr640ATexture, 1, 0, NULL, NULL, pRow, 8);
@@ -7279,6 +7299,7 @@ void FrontendMenu_DrawGameOptions(Menu *pMenu)
     g_frontendDrawRect[1]++;
     Sprite_FillRect(&g_pGraphics->field309_0x150, g_frontendDrawRect, pColour, 1);
     for (i = 0; i < pMenu->itemCount; i++) {
+        MenuTouch_Row(pMenu, i);
         dst.y = (int)(g_pGraphics->resY * 20) / 480 +
                 (top + ((int)(g_pGraphics->resY * 36) / 480 * i - CFrontend::m_pAr640ATexture->height / 2));
         if (pMenu->cursor == i) {
@@ -7418,6 +7439,7 @@ void FrontendMenu_DrawMultiplayerRaceSettings(Menu *pMenu)
     g_frontendDrawRect[1]++;
     Sprite_FillRect(&g_pGraphics->field309_0x150, g_frontendDrawRect, pColour, 1);
     for (i = 0; i < pMenu->itemCount; i++) {
+        MenuTouch_Row(pMenu, i);
         icon[1] = (int)(g_pGraphics->resY * 20) / 480 + y0 + (int)(g_pGraphics->resY * 36) / 480 * (short)i
                   - CFrontend::m_pAr640ATexture->height / 2;
         if (pMenu->cursor == i) {
@@ -7701,6 +7723,7 @@ void FrontendMenu_DrawQuickRaceSettings(Menu *pMenu)
 
     QUICKRACE_FRAME()
     for (i = 0; i < pMenu->itemCount; i++) {
+        MenuTouch_Row(pMenu, i);
         QUICKRACE_ROW_ICON(i)
         switch (pMenu->items[i].value) {
         case 0:
@@ -7744,6 +7767,7 @@ void FrontendMenu_DrawQuickRaceAdvancedSettings(Menu *pMenu)
 
     QUICKRACE_FRAME()
     for (i = 0; i < pMenu->itemCount; i++) {
+        MenuTouch_Row(pMenu, i);
         QUICKRACE_ROW_ICON(i)
         switch (pMenu->items[i].value) {
         case 3:
@@ -7949,6 +7973,7 @@ void FrontendMenu_DrawDisplayDevice(Menu *pMenu)
     g_frontendDrawRect[1]++;
     Sprite_FillRect(&g_pGraphics->field309_0x150, g_frontendDrawRect, pColour, 1);
     for (i = 0; i < pMenu->itemCount; i++) {
+        MenuTouch_Row(pMenu, i);
         icon[1] = (int)(g_pGraphics->resY * 2) / 480 + (int)(g_pGraphics->resY * 18) / 480 + y0
                   + ((short)((int)(g_pGraphics->resY * 36) / 480) * (short)i - CFrontend::m_pAr640ATexture->height / 2);
         if (pMenu->cursor == i) {
@@ -9082,6 +9107,7 @@ void FrontendMenu_DrawArcadeChampionshipTransmission(Menu *pMenu)
             rect[1] = (short)((int)(g_pGraphics->resY * 0x14) / 0x1e0 + baseY +
                 ((int)(g_pGraphics->resY * 0x24) / 0x1e0) * count -
                 CFrontend::m_pAr640ATexture->height / 2);
+            MenuTouch_Row(pMenu, count);
             if (pMenu->cursor == count) {
                 pColour = (int *)g_colourWhite0x00524968;
                 Sprite_Queue((SpriteRect *)&CFrontend::m_pAr640ATexture->field_0x11c, (SpriteRect *)rect, CFrontend::m_pAr640ATexture, 1, 0, NULL, NULL,
@@ -9181,6 +9207,7 @@ void FrontendMenu_DrawSoundOptions(Menu *pMenu)
             rect[1] = (short)((int)(g_pGraphics->resY * 2) / 0x1e0 + (int)(g_pGraphics->resY * 0x12) / 0x1e0 + baseY +
                 ((int)(g_pGraphics->resY * 0x24) / 0x1e0) * count -
                 CFrontend::m_pAr640ATexture->height / 2);
+            MenuTouch_Row(pMenu, count);
             if (pMenu->cursor == count) {
                 pColour = (int *)g_colourWhite0x00524968;
                 Sprite_Queue((SpriteRect *)&CFrontend::m_pAr640ATexture->field_0x11c, (SpriteRect *)rect,
@@ -9772,6 +9799,7 @@ void FrontendMenu_DrawNetworkCarSetup(Menu *pMenu)
             rect[1] = (short)((int)(g_pGraphics->resY * 2) / 0x1e0 + (int)(g_pGraphics->resY * 0x12) / 0x1e0 + baseY +
                 ((int)(g_pGraphics->resY * 0x24) / 0x1e0) * count -
                 CFrontend::m_pAr640ATexture->height / 2);
+            MenuTouch_Row(pMenu, count);
             if (pMenu->cursor == count) {
                 pColour = (int *)g_colourWhite0x00524968;
                 Sprite_Queue((SpriteRect *)&CFrontend::m_pAr640ATexture->field_0x11c, (SpriteRect *)rect,
@@ -9969,6 +9997,7 @@ void FrontendMenu_UpdateProfileNameEntry(Menu *pMenu)
     int key;
     int len;
 
+    FrontendProfile_PickTappedLetter(pMenu);
     strcpy(CFrontend::m_stringDest, (char *)RallyData_GetRecord(FrontendProfile_GetCurrentPlayer()));
     if (Input_PopQueuedCharacter(&key)) {
         if (key != 8) {
@@ -10065,6 +10094,7 @@ void FrontendMenu_DrawProfileDateEntry(Menu *pMenu)
     Sprite_FillRect(&g_pGraphics->field309_0x150, g_frontendDrawRect, (BYTE *)pColour, 1);
     pItem = pMenu->items;
     for (count = 0; count < pMenu->itemCount; count++, pItem++) {
+        MenuTouch_Row(pMenu, count);
         rect[1] = (short)((int)(g_pGraphics->resY * 0x14) / 0x1e0 + baseY +
                           (int)(g_pGraphics->resY * 0x24) / 0x1e0 * count -
                           CFrontend::m_pAr640ATexture->height / 2);
@@ -11070,6 +11100,7 @@ void FrontendMenu_DrawNetworkStageSetup(Menu *pMenu)
         do {
             rect.y = (int)(g_pGraphics->resY * 2) / 0x1e0 + (int)(g_pGraphics->resY * 0x12) / 0x1e0 + top +
                      ((int)(g_pGraphics->resY * 0x24) / 0x1e0 * i - CFrontend::m_pAr640ATexture->height / 2);
+            MenuTouch_Row(pMenu, i);
             if (pMenu->cursor == i) {
                 pColour = g_colourWhite0x00524968;
                 Sprite_Queue((SpriteRect *)&CFrontend::m_pAr640ATexture->field_0x11c, &rect,
@@ -11454,6 +11485,7 @@ void FrontendMenu_DrawGraphicsOptions(Menu *pMenu)
             x = (int)(g_pGraphics->resX * 0x7a) / 640;
             icon[1] = (int)(g_pGraphics->resY * 2) / 480 + (int)(g_pGraphics->resY * 18) / 480 + y0 +
                       ((int)(g_pGraphics->resY * 36) / 480 * i - CFrontend::m_pAr640ATexture->height / 2);
+            MenuTouch_Row(pMenu, i);
             if (pMenu->cursor == i) {
                 pColour = g_colourWhite0x00524968;
                 pSelected = g_colourWhite0x00524968;
@@ -11655,6 +11687,7 @@ void FrontendMenu_DrawNetworkSessionDetails(Menu *pMenu)
             rect.y = (int)(g_pGraphics->resY * 2) / 0x1e0 + (int)(g_pGraphics->resY * 0x12) / 0x1e0 + top +
                      ((int)(g_pGraphics->resY * 0x24) / 0x1e0 * i -
                       CFrontend::m_pAr640ATexture->height / 2);
+            MenuTouch_Row(pMenu, i);
             if (pMenu->cursor == i) {
                 pColour = g_colourWhite0x00524968;
                 Sprite_Queue((SpriteRect *)&CFrontend::m_pAr640ATexture->field_0x11c, &rect,
@@ -11823,6 +11856,7 @@ void FrontendMenu_DrawNetworkPlayerSetup(Menu *pMenu)
             x = (int)(g_pGraphics->resX * 0x7a) / 0x280;
             rect.y = (int)(g_pGraphics->resY * 2) / 0x1e0 + (int)(g_pGraphics->resY * 0x12) / 0x1e0 + top +
                      ((int)(g_pGraphics->resY * 0x24) / 0x1e0 * i - CFrontend::m_pAr640ATexture->height / 2);
+            MenuTouch_Row(pMenu, i);
             if (pMenu->cursor == i) {
                 pColour = g_colourWhite0x00524968;
                 Sprite_Queue((SpriteRect *)&CFrontend::m_pAr640ATexture->field_0x11c, &rect,
@@ -11942,6 +11976,7 @@ void FrontendMenu_DrawNetworkRallySetup(Menu *pMenu)
             x = (int)(g_pGraphics->resX * 0x7a) / 0x280;
             rect[1] = (int)(g_pGraphics->resY * 2) / 0x1e0 + (int)(g_pGraphics->resY * 0x12) / 0x1e0 + top +
                       ((int)(g_pGraphics->resY * 0x24) / 0x1e0 * i - CFrontend::m_pAr640ATexture->height / 2);
+            MenuTouch_Row(pMenu, i);
             if (pMenu->cursor == i) {
                 pColour = g_colourWhite0x00524968;
                 Sprite_Queue((SpriteRect *)&CFrontend::m_pAr640ATexture->field_0x11c, (SpriteRect *)rect,
@@ -12049,6 +12084,7 @@ void FrontendMenu_DrawNetworkExtendedStageSetup(Menu *pMenu)
         do {
             rect.y = (int)(g_pGraphics->resY * 2) / 0x1e0 + (int)(g_pGraphics->resY * 0x12) / 0x1e0 + top +
                      ((int)(g_pGraphics->resY * 0x24) / 0x1e0 * i - CFrontend::m_pAr640ATexture->height / 2);
+            MenuTouch_Row(pMenu, i);
             if (pMenu->cursor == i) {
                 pColour = g_colourWhite0x00524968;
                 Sprite_Queue((SpriteRect *)&CFrontend::m_pAr640ATexture->field_0x11c, &rect, CFrontend::m_pAr640ATexture, 1, 0, 0, NULL, pColour, 8);
@@ -12152,6 +12188,7 @@ void FrontendMenu_DrawChampionshipEntry(Menu *pMenu)
         do {
             rect.y = (int)(g_pGraphics->resY * 20) / 480 + y +
                      ((int)(g_pGraphics->resY * 36) / 480 * i - CFrontend::m_pAr640ATexture->height / 2);
+            MenuTouch_Row(pMenu, i);
             if (pMenu->cursor == i) {
                 pLineColour = g_colourWhite0x00524968;
                 Sprite_Queue((SpriteRect *)&CFrontend::m_pAr640ATexture->field_0x11c, &rect,
@@ -12381,6 +12418,7 @@ void FrontendMenu_DrawNetworkSessionSetup(Menu *pMenu)
                          (g_pGraphics->resY * 0x24) / 0x1e0 * i -
                          CFrontend::m_pAr640ATexture->height / 2);
         next = i + 1;
+        MenuTouch_Row(pMenu, next);
         if (pMenu->cursor == next) {
             pColour = g_colourWhite0x00524968;
             Sprite_Queue((SpriteRect *)&CFrontend::m_pAr640ATexture->field_0x11c, &rect,
@@ -12617,6 +12655,7 @@ void FrontendMenu_DrawScreenOptions(Menu *pMenu)
     Sprite_FillRect(&g_pGraphics->field309_0x150, g_frontendDrawRect, pLineColour, 1);
     pItem = pMenu->items;
     for (i = 0; i < pMenu->itemCount; i++, pItem++) {
+        MenuTouch_Row(pMenu, i);
         rect[1] = y + (int)(g_pGraphics->resY * 2) / 480 + (int)(g_pGraphics->resY * 18) / 480 +
                   ((int)(g_pGraphics->resY * 36) / 480 * i - CFrontend::m_pAr640ATexture->height / 2);
         if (pMenu->cursor == i) {
@@ -13027,6 +13066,7 @@ static void Controls_Draw(Menu *pMenu, int rowHeight, BOOL carousel)
     row = 0;
     pItem = pMenu->items;
     for (i = 0; i < pMenu->itemCount; i++, pItem++) {
+        MenuTouch_Row(pMenu, i);
         if (!pItem->visible)
             continue;
         rect[1] = y + (int)(g_pGraphics->resY * 2) / 480 + step / 2 + (step * row - CFrontend::m_pAr640ATexture->height / 2);

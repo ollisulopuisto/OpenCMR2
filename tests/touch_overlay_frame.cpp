@@ -4,6 +4,8 @@
 #include "port/gfx.h"
 #include "port/input.h"
 #include "render/gfx_internal.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -19,24 +21,30 @@ extern "C" int Sys_GetOption(const char *, int fallback) { return fallback; }
 int Platform_GetSettingInt(const char *, int value) { return value; }
 const char *Platform_GetSetting(const char *, const char *value) { return value; }
 static int pictureW, pictureH;
+static TouchPadView held;
 void Input_SetTouchPicture(int w, int h, BOOL) { pictureW = w; pictureH = h; }
 int Input_TouchOverlayActive(void) { return padsActive; }
-// A held driving circle and an idle pause button on a 2360 x 1640 screen.
+// A held pad and an idle pause button on a 2360 x 1640 screen.
 int Input_GetTouchPads(TouchPadView *pads, int maxPads, int *w, int *h)
 {
-    CHECK(maxPads >= 6);   // two circles or four classic pads, and four buttons
+    CHECK(maxPads >= 6);   // two rails or four classic pads, and four buttons
     *w = 2360; *h = 1640;
     std::memset(pads, 0, sizeof(*pads) * maxPads);
     pads[0].active = 1; pads[0].kind = 6;
     pads[0].anchorX = pads[0].currentX = 107; pads[0].anchorY = pads[0].currentY = 107;
     pads[0].radiusX = pads[0].radiusY = 74;
-    pads[1].active = pads[1].pressed = 1; pads[1].kind = 0;
-    pads[1].anchorX = 500; pads[1].anchorY = 1100; pads[1].currentX = 560; pads[1].currentY = 1000;
-    pads[1].radiusX = pads[1].radiusY = 197;
+    pads[1] = held;
     return 2;
 }
+static TouchPadView Pad(int kind, float x, float y, float cross)
+{
+    TouchPadView p = {};
+    p.active = p.pressed = 1; p.kind = kind; p.anchorX = 500; p.anchorY = 1100; p.currentX = x; p.currentY = y;
+    p.radiusX = p.radiusY = 148; p.travel = 123; p.cross = cross;
+    return p;
+}
 
-struct Quad { float x0, y0, x1, y1; bool blended, depthTest; int texture; };
+struct Quad { float x0, y0, x1, y1; bool blended, depthTest; int texture; unsigned alpha; };
 static std::vector<Quad> afterWorld;
 static int beforeWorld;
 struct CaptureExecutor : GfxExecutor {
@@ -52,7 +60,11 @@ struct CaptureExecutor : GfxExecutor {
             const GfxDrawState &s = frame.states[c.state];
             const GfxTLVertex *v = (const GfxTLVertex *)(frame.vertices.data() + c.firstVertexByte);
             CHECK(c.transformed && c.vertexCount == 4);
-            afterWorld.push_back({v[0].sx, v[0].sy, v[3].sx, v[3].sy, s.alphaBlend != 0, s.depthTest != 0, s.stages[0].texture != nullptr});
+            float x0 = v[0].sx, x1 = x0, y0 = v[0].sy, y1 = y0;
+            for (int i = 1; i < 4; i++) {
+                x0 = std::min(x0, v[i].sx); x1 = std::max(x1, v[i].sx); y0 = std::min(y0, v[i].sy); y1 = std::max(y1, v[i].sy);
+            }
+            afterWorld.push_back({x0, y0, x1, y1, s.alphaBlend != 0, s.depthTest != 0, s.stages[0].texture != nullptr, v[0].color >> 24});
         }
     }
     void DestroyTexture(GfxTexture *) override {}
@@ -76,18 +88,57 @@ static void Frame(bool race)
 int main()
 {
     CHECK(Gfx_SetVideoMode(2360, 1640, FALSE));
+    // Steering right without braking: button, rail in three parts, how far, arrow, knob. On top of the world, blended,
+    // not hidden by its depth.
+    held = Pad(0, 600, 1130, 0);
     Frame(true);
-    // Button; ring and thumb dot of the circle. On top of the world, blended, not hidden by its depth.
-    CHECK(beforeWorld == 0 && afterWorld.size() == 3);
+    CHECK(beforeWorld == 0 && afterWorld.size() == 7);
     for (const Quad &q : afterWorld) CHECK(q.blended && !q.depthTest && q.texture);
-    const Quad &ring = afterWorld[1], &dot = afterWorld[2];
-    CHECK(ring.x0 == 500 - 197 && ring.x1 == 500 + 197 && ring.y0 == 1100 - 197 && ring.y1 == 1100 + 197);
-    CHECK((dot.x0 + dot.x1) / 2 == 560 && (dot.y0 + dot.y1) / 2 == 1000);   // under the thumb
+    auto near = [](float a, float b) { return std::fabs(a - b) < 0.6f; };
+    auto middle = [](const Quad &q, float x, float y) { return std::fabs((q.x0 + q.x1) / 2 - x) < 0.6f && std::fabs((q.y0 + q.y1) / 2 - y) < 0.6f; };
+    // The rail lies across, stays where the thumb landed and reaches past full lock on both sides.
+    CHECK(near(500 - afterWorld[1].x0, afterWorld[3].x1 - 500) && afterWorld[1].x0 < 500 - 123 && near(afterWorld[1].x1, afterWorld[2].x0) && near(afterWorld[2].x1, afterWorld[3].x0));
+    CHECK(near((afterWorld[2].y0 + afterWorld[2].y1) / 2, 1100) && afterWorld[2].y1 - afterWorld[2].y0 < 80);
+    // The arrow points down from the rail where the thumb is along it, faint; the knob is under the thumb.
+    const Quad rest = afterWorld[5];
+    CHECK(near((rest.x0 + rest.x1) / 2, 600) && near(rest.y0, 1100) && rest.y1 > 1200 && rest.alpha < 50);
+    CHECK(middle(afterWorld[6], 600, 1130));
+    // Braking lights it, by how much.
+    held = Pad(0, 600, 1180, .5f); Frame(true); const Quad half = afterWorld[5];
+    held = Pad(0, 600, 1230, 1); Frame(true); const Quad full = afterWorld[5];
+    CHECK(half.alpha > rest.alpha + 40 && full.alpha > half.alpha + 40 && near(full.y0, 1100) && full.y1 > half.y1);
+    // The pedals' rail stands up, with an arrow to either side of the knob; the handbrake lights the one it is pulled to.
+    held = Pad(1, 500, 1000, 0); Frame(true);
+    CHECK(afterWorld.size() == 8 && near(1100 - afterWorld[1].y0, afterWorld[3].y1 - 1100) && afterWorld[2].x1 - afterWorld[2].x0 < 80);
+    CHECK(near(afterWorld[5].x1, 500) && near(afterWorld[6].x0, 500) && near((afterWorld[5].y0 + afterWorld[5].y1) / 2, 1000));
+    CHECK(afterWorld[5].alpha < 50 && afterWorld[5].alpha == afterWorld[6].alpha && middle(afterWorld[7], 500, 1000));
+    held = Pad(1, 580, 1000, 1); Frame(true);
+    CHECK(afterWorld[5].alpha < 50 && afterWorld[6].alpha > 180);
+    held = Pad(1, 420, 1000, -1); Frame(true);
+    CHECK(afterWorld[5].alpha > 180 && afterWorld[6].alpha < 50);
+    held = Pad(0, 600, 1130, 0);
+    // Steering alone is a rail without the brake's arrow. The pedals: four sectors, the gas and, held, the thumb.
+    held = Pad(10, 600, 1100, 0); Frame(true);
+    CHECK(afterWorld.size() == 6 && near(500 - afterWorld[1].x0, afterWorld[3].x1 - 500) && middle(afterWorld[5], 600, 1100));
+    const unsigned bright = afterWorld[1].alpha;
+    held.pressed = 0; held.currentX = 500; Frame(true);           // at rest: the rail alone, fainter
+    CHECK(afterWorld.size() == 4 && afterWorld[1].alpha + 40 < bright);
+    held = Pad(11, 500, 1100, 0); held.pressed = 0; Frame(true);
+    CHECK(afterWorld.size() == 6);
+    for (int i = 1; i <= 5; i++) CHECK(afterWorld[i].alpha < 60);
+    // Which are lit: sectors right, down, left, up, then the gas.
+    const bool lit[5][5] = {{0, 0, 0, 0, 1}, {0, 1, 0, 0, 0}, {0, 0, 1, 0, 1}, {0, 0, 0, 1, 0}, {1, 0, 0, 0, 1}};
+    for (int sector = 0; sector < 5; sector++) {
+        held = Pad(11, 520, 1120, 0); held.sector = sector; Frame(true);
+        CHECK(afterWorld.size() == 7 && middle(afterWorld[6], 520, 1120));
+        for (int i = 0; i < 5; i++) CHECK((afterWorld[i + 1].alpha > 180) == lit[sector][i]);
+    }
+    held = Pad(0, 600, 1130, 0);
     // Not on menus and movies, not on the menu frame after a race frame, and back with the next race frame.
     // The menus still learn where the picture is: their gestures need it.
     pictureW = pictureH = 0;
     Frame(false); CHECK(afterWorld.empty() && pictureW == 2360 && pictureH == 1640);
-    Frame(true); CHECK(afterWorld.size() == 3);
+    Frame(true); CHECK(afterWorld.size() == 7);
     padsActive = 0; Frame(true); CHECK(afterWorld.empty());
     std::puts("touch_overlay_frame ok");
 }

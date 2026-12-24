@@ -1,4 +1,5 @@
 #include "Menu.h"
+#include "MenuTouch.h"
 #include "Input.h"
 #include "Sound.h"
 
@@ -257,8 +258,11 @@ void Menu_CallCallback3(Menu *pMenu)
 // FUNCTION: CMR2 0x004a0550
 void Menu_CallCallback2(Menu *pMenu)
 {
-    if (pMenu != NULL && pMenu->pfnCallback2 != NULL)
+    if (pMenu != NULL && pMenu->pfnCallback2 != NULL) {
+        MenuTouch_BeginDraw(pMenu);   // PORT: rows a tap can hit
         ((void (*)(Menu *))pMenu->pfnCallback2)(pMenu);
+        MenuTouch_EndDraw();
+    }
 }
 
 // Queues the action of the selected item; stops the current joystick
@@ -308,6 +312,7 @@ Menu *Menu_Update(Menu *pMenu, unsigned int input)
     BYTE flags;
     BYTE v;
 
+    input = MenuTouch_Input(pMenu, input);   // PORT: a tapped row
     if (g_unk0x0059fa15 == 0 && (input & 0xc) != 0 && (input & 3) != 0)
         input = 0;
     g_menuLastInput = input;

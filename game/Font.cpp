@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "MenuTouch.h"
 #include "Font.h"
 #include "FileBuffer.h"
 #include "Game.h"
@@ -333,6 +334,7 @@ void Font_DrawText(BYTE index, char *text, short x, short y, int *pColour, unsig
                 width /= 2;
             penX = x - width;
         }
+        MenuTouch_Text(penX, y, Font_GetTextWidth(index, (BYTE *)text));   // PORT: rows a tap can hit
         if (flags & FONT_ORIGIN_MIDDLE)
             y -= pFont->pGlyphs->field_0xa[0];
         if (flags & FONT_ORIGIN_BOTTOM)

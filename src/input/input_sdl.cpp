@@ -155,13 +155,19 @@ bool s_touchReleaseFrame = false;
 TouchPicture s_touchPicture;
 TouchPictureRect s_touchMovieRect;
 bool s_touchSteering = false;           // player one last steered with the pad
+bool s_touchEased = false;              // ...and the wheels ease after the thumb (input.touch_response)
+
+int s_testTabletW = 0, s_testTabletH = 0;
+Uint64 s_tapsWantedUntil = 0;           // Input_WantTouchTaps
+bool s_tapWaiting = false;
+float s_tapX = 0.0f, s_tapY = 0.0f;
 
 bool IosTouchNavigation()
 {
 #ifdef SDL_PLATFORM_IOS
     return true;
 #else
-    return false;
+    return s_testTabletW > 0;
 #endif
 }
 
@@ -170,14 +176,23 @@ void LoadTouchConfig()
 {
     TouchConfig config;
     // The frontend touch menu writes ints; the original strings stay accepted.
-    const char *mode = Platform_GetSetting("input.touch_mode", "floating");
-    config.mode = (strcmp(mode, "classic") == 0 || strcmp(mode, "1") == 0) ? TOUCH_MODE_CLASSIC : TOUCH_MODE_FLOATING;
-    const char *hand = Platform_GetSetting("input.touch_handed", "right");
+    const char *mode = Platform_GetSetting("input.touch_mode", "sectors");
+    config.mode = (strcmp(mode, "classic") == 0 || strcmp(mode, "1") == 0) ? TOUCH_MODE_CLASSIC
+                  : (strcmp(mode, "floating") == 0 || strcmp(mode, "0") == 0) ? TOUCH_MODE_FLOATING : TOUCH_MODE_SECTORS;
+    const char *hand = Platform_GetSetting("input.touch_handed", "left");
     config.hand = (strcmp(hand, "left") == 0 || strcmp(hand, "1") == 0) ? TOUCH_HAND_LEFT : TOUCH_HAND_RIGHT;
     // Pause, camera and gears: a tablet has no keys for them.
     const char *buttons = Platform_GetSetting("input.touch_buttons", "auto");
     config.buttons = strcmp(buttons, "auto") == 0 ? IosTouchNavigation()
                                                   : strcmp(buttons, "on") == 0 || strcmp(buttons, "1") == 0;
+    // How far the steering thumb goes for full lock: 14, 17.5 or 22 mm on an 11-inch iPad.
+    const char *travel = Platform_GetSetting("input.touch_travel", "medium");
+    if (strcmp(travel, "short") == 0 || strcmp(travel, "0") == 0)
+        config.steerFullDeflection = 0.09f;
+    else if (strcmp(travel, "long") == 0 || strcmp(travel, "2") == 0)
+        config.steerFullDeflection = 0.143f;
+    const char *response = Platform_GetSetting("input.touch_response", "direct");
+    s_touchEased = strcmp(response, "eased") == 0 || strcmp(response, "1") == 0;
     s_touchControls.SetConfig(config);
     const char *enable = Platform_GetSetting("input.touch_controls", "auto");
     if (strcmp(enable, "on") == 0 || strcmp(enable, "1") == 0) {
@@ -205,6 +220,14 @@ void LoadTouchConfig()
     Sys_Log("touch config: requested=%s enabled=%d devices=%d mode=%s handed=%s",
             enable, (int)s_touchEnabled, diagnosticCount, mode, hand);
 #endif
+}
+
+// No thumb down, but the pads stay where they were touched last: from stage to stage, and over a pause.
+void FreshTouchControls()
+{
+    TouchControls fresh;
+    fresh.KeepPlaces(s_touchControls);
+    s_touchControls = fresh;
 }
 
 bool TouchActive()
@@ -257,6 +280,8 @@ static void FillPadView(const TouchPad &pad, float w, float h, float basis, int 
     // TouchConfig radii are fractions of the smaller window dimension.
     out->radiusX = pad.radius * basis;
     out->radiusY = pad.radius * basis;
+    out->travel = pad.travel * basis;
+    out->cross = pad.cross;
 }
 
 static void FillRegionView(const TouchControls::TouchRegion &r, float w, float h, TouchPadView *out)
@@ -309,10 +334,22 @@ int Input_GetTouchPads(TouchPadView *pads, int maxPads, int *windowW, int *windo
             FillRegionView(regions[i], (float)w, (float)h, &pads[n++]);
         return n;
     }
+    if (s_touchControls.Config().mode == TOUCH_MODE_SECTORS) {
+        s_touchControls.RememberPlaces();
+        const TouchPad held[2] = {s_touchControls.SteerPad(), s_touchControls.SectorPad()};
+        for (int i = 0; i < 2 && n < maxPads; i++) {
+            TouchPad shown = held[i];
+            shown.active = true;
+            FillPadView(shown, (float)w, (float)h, basis, 10 + i, &pads[n]);
+            pads[n].pressed = held[i].active ? 1 : 0;
+            pads[n++].sector = held[i].sector;
+        }
+        return n;
+    }
     if (n < maxPads)
         FillPadView(s_touchControls.DrivePad(), (float)w, (float)h, basis, 0, &pads[n++]);
     if (n < maxPads)
-        FillPadView(s_touchControls.BrakePad(), (float)w, (float)h, basis, 1, &pads[n++]);
+        FillPadView(s_touchControls.PedalPad(), (float)w, (float)h, basis, 1, &pads[n++]);
     return n;
 }
 
@@ -981,6 +1018,7 @@ void Input_HoldBackKey(SDL_Scancode scancode)
 }
 
 void Platform_SetTestKeyboard(const BYTE *keys) { s_testKeyboard = keys; }
+void Platform_SetTestTabletScreen(int width, int height) { s_testTabletW = width; s_testTabletH = height; }
 void Platform_SetTestNoControllers(bool ignore) { s_testNoControllers = ignore; }
 
 void Input_ReloadBindings(void)
@@ -1060,8 +1098,10 @@ extern "C" BOOL Input_IsSmoothSteering(int player)
     // first that can steer.
     if (player < 0 || player >= INPUT_PLAYERS)
         return FALSE;
+    // The wheels follow the thumb at once: eased, and slowed by the stick's
+    // curve as well, the car answered late (owner, on an iPad).
     if (player == 0 && s_touchSteering)
-        return TRUE; // a thumb on glass jumps as a stick does
+        return s_touchEased;
     const InputDevice *steering = s_players[player].steering;
     for (const InputDevice &device : s_devices)
         if (steering == &device && device.id != 0)
@@ -1196,6 +1236,8 @@ extern "C" void Input_CancelTouchNavigation(void)
     s_touchNavigation.Cancel();
     s_touchPendingKey = s_touchCurrentKey = 0;
     s_touchReleaseFrame = false;
+    s_tapWaiting = false;
+    s_tapsWantedUntil = 0;   // the next screen says so itself
 }
 
 extern "C" void Input_SetTouchMovieRect(int x, int y, int width, int height, int screenWidth, int screenHeight)
@@ -1213,7 +1255,7 @@ extern "C" void Input_ResetTouchNavigation(void)
     Input_CancelTouchNavigation();
     s_touchNavigation.Reset();
     if (IosTouchNavigation()) {
-        s_touchControls = TouchControls();
+        FreshTouchControls();
         s_touchConfigLoaded = false;
     }
 }
@@ -1221,6 +1263,26 @@ extern "C" void Input_ResetTouchNavigation(void)
 extern "C" void Input_SetTouchGears(BOOL manual)
 {
     s_touchControls.SetGears(manual != 0);
+}
+
+extern "C" void Input_WantTouchTaps(void)
+{
+    if (SDL_GetTicks() >= s_tapsWantedUntil) s_tapWaiting = false;   // the screen has just opened
+    s_tapsWantedUntil = SDL_GetTicks() + 250;
+}
+
+extern "C" BOOL Input_TakeTouchTap(float *x, float *y)
+{
+    if (!s_tapWaiting) return FALSE;
+    s_tapWaiting = false;
+    *x = s_tapX;
+    *y = s_tapY;
+    return TRUE;
+}
+
+extern "C" void Input_PressTouchSelect(void)
+{
+    if (s_touchPendingKey == 0) s_touchPendingKey = INPUT_KEY_RETURN;
 }
 
 extern "C" BOOL Input_TouchCameraDown(void)
@@ -1238,7 +1300,7 @@ extern "C" void Input_SetTouchContext(int context)
 {
     if (!IosTouchNavigation() || context == s_touchContext) return;
     Input_CancelTouchNavigation();
-    s_touchControls = TouchControls();
+    FreshTouchControls();
     s_touchConfigLoaded = false;
     s_touchContext = context;
     s_touchMovieRect = TouchPictureRect{};
@@ -1259,7 +1321,8 @@ extern "C" int Input_TouchEvent(int type, long long fingerId, float x, float y)
         return 0;
     if (IosTouchNavigation()) {
         int w = 0, h = 0;
-        if (Platform_GetWindow()) SDL_GetWindowSize(Platform_GetWindow(), &w, &h);
+        if (s_testTabletW > 0) { w = s_testTabletW; h = s_testTabletH; }
+        else if (Platform_GetWindow()) SDL_GetWindowSize(Platform_GetWindow(), &w, &h);
         bool outside = s_touchPicture.Outside(x, y, w, h);
         if (s_touchContext == INPUT_TOUCH_MOVIE)
             outside = s_touchMovieRect.Outside(s_touchPicture, x, y, w, h);
@@ -1270,6 +1333,13 @@ extern "C" int Input_TouchEvent(int type, long long fingerId, float x, float y)
                 return action == TouchNavigation::Confirm ? INPUT_KEY_RETURN : 0;
             const int keys[] = {0, INPUT_KEY_LEFT, INPUT_KEY_RIGHT, INPUT_KEY_UP,
                                 INPUT_KEY_DOWN, INPUT_KEY_RETURN, INPUT_KEY_ESCAPE};
+            if (action == TouchNavigation::Confirm && SDL_GetTicks() < s_tapsWantedUntil) {
+                s_tapX = x;
+                s_tapY = y;
+                s_touchPicture.ToPicture(&s_tapX, &s_tapY, w, h);
+                s_tapWaiting = true;
+                return 0;
+            }
             int key = keys[action];
             if (key && !s_touchPendingKey) s_touchPendingKey = key;
             return key;

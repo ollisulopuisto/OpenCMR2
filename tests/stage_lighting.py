@@ -37,7 +37,7 @@ def run(probe, data, rally, stage):
                    OPENCMR2_HEADLESS="1", OPENCMR2_PROBE_LIGHTING="1",
                    OPENCMR2_PROBE_CURSORS=f"36:{rally},37:{stage}")
         # The digests are the original geometry's; rounded crests (default on macOS and Windows) re-cut the shadows.
-        Path(user, "opencmr2.ini").write_text("[video]\nroad_crest_rounding = 0\n")
+        Path(user, "opencmr2.ini").write_text("[video]\nroad_crest_rounding = 0\nbank_rounding = 0\n")
         result = subprocess.run([probe, data, str(Path(user) / "trace.jsonl"), "60", "60"], env=env,
                                 capture_output=True, text=True, timeout=900)
     for line in result.stderr.splitlines():

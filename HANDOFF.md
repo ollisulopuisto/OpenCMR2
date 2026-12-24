@@ -1,3 +1,58 @@
+# iPad: one thumb only steers, the other has the gas with four sectors (24 December 2026)
+
+The owner's design, after two directions on both rails turned out difficult. TOUCH_MODE_SECTORS, the new standard (input.touch_mode 2;
+Options > Touch controls > Pad style: sectors, rails, buttons. The rails of the same day stay as they were).
+- Right thumb: dragged left or right from wherever it lands, the car steers that way. Up and down mean nothing. Gentle at first and
+  growing all the way: 5 mm 10 %, 10 mm 38 %, 15 mm 77 %, 17.5 mm full lock (14 / 22 short / long), the same on the rails. The S-curve
+  below levelled off near lock and felt dead there. A steering wheel to be turned round was built first and dropped after one drive: it was reached for, over the rev counter.
+- Left thumb: gas while it is down. Around where it landed: down only brake, left gas + brake, right gas + handbrake, up only handbrake.
+  A sector begins 9 mm out, ends 7 mm in, and its border holds for 8 degrees. Everything is on or off: no part throttle.
+- Both are drawn always, faint, where the thumb was last held (20 drawn frames; a tap that skips the start does not count), also over a
+  pause and into the next stage. Before that the rail is just above the rev counter.
+Tests: touch_layout, input_actions (the standard reaches the game), touch_overlay_frame (what is lit).
+VERIFIED in the iPad simulator, Sweden 1. UNVERIFIED: feel on the iPad. Landing on the way to the brake gives a moment of gas.
+SEEN ONCE, NOT REPRODUCED: fog_beam_render failed in one full test run on the Mac, then passed over 70 times.
+
+# iPad: pads stay where the thumb landed, gentler steering (24 December 2026)
+
+Asked for by the owner after driving with the rails: a pad that followed a sliding thumb spoiled the muscle memory, and steering was too
+sensitive. TouchLayout: no more following, a pad keeps its place until the thumb lifts, so a place on the screen always gives the same
+input. Steering is an S-curve (steerGentle) over 20 mm instead of 12: 5 mm gives 7 % (was 29), 10 mm 39 %, 15 mm 79 %, 20 mm full lock.
+Options > Touch controls > Steering travel is now 16 / 20 / 25 mm, medium by default; a travel chosen earlier keeps its name.
+Tests: touch_layout (curve, pads stay put), input_actions. UNVERIFIED: feel on the iPad. A thumb landing nearer than 20 mm to the
+screen's edge cannot reach full lock towards it.
+OPEN, owner's words: two directions in both pads turned out to be difficult; needs a new idea, sketches first.
+
+# Leaves and bushes seen close up lose their pixel steps (24 December 2026)
+
+Fourth point of the owner's France 1 picture: the zigzag was not the grass but the outline of a bush. The original cut-outs are fully
+there or fully clear per pixel, and the doubled pictures keep those corners. game/CutoutEdge.h redraws the outline of the largest picture
+when it is loaded (France1Textures_Apply): blurred copy, cut at the level that keeps the covered share. --smooth-cutouts 0|1,
+video.smooth_cutouts, on by default with the full look on Mac, Windows and iPad. Needs the prepared textures (--textures=uprez); prepared
+files are unchanged. Every stage with verified cut-outs gets it, pictures with soft edges of their own are skipped.
+VERIFIED natively (France 1, 24 places, same places with and without): 25 pictures smoothed, close bushes rounded, frame times alike.
+Tests: cutout_edge (steps, cover, colour, thin branches, untouched pictures), enhancements, tuned_defaults.
+UNVERIFIED: other countries by eye. SEEN, NOT CHANGED: a thin light line where a near bush overlaps another one (there before too).
+
+# iPad: every menu answers taps, a swipe from the left edge goes back, rails instead of circles (24 December 2026)
+
+Asked for by the owner after driving on the iPad; the look of the pads was agreed on sketches.
+- game/MenuTouch.*: while a menu is drawn its rows are noted (MenuTouch_Row in each row loop, texts from Font_DrawText). A tap is turned
+  into the presses a swipe would give, one per frame, so no page has a second way in. Plain row: select. Choices side by side: the word
+  under the finger, on the name the next one. Bar in the pause menu: where the finger is. Beside a list: nothing (it used to select).
+  On a page with its choices in one line at the bottom the picture still selects the choice shown. Pages without rows: as before.
+- TouchNavigation: a finger that starts within 5% of the left edge (or in the black bar there) and goes right means back. Two fingers still do.
+- Pads: a rail along the main direction, a knob, and an arrow on the knob for the other direction, faint until used. Steering is now
+  with the RIGHT thumb by default, pedals left (Options > Touch controls > Steering thumb).
+- Service area (Set Up, Repair, Race, Quit): tap a tab to open it; in its list one tap chooses, a second does it. The setup's bar is set by
+  a tap on it, a tap elsewhere applies it. Main menu Quit now closes the app on the iPad; it used to leave a black screen.
+VERIFIED in the iPad simulator with the game's data: main menu, options, sound, name and birth date, car, gearbox, country, stage, weather,
+service area, pause menu, back swipe, quit, and the pads with both thumbs. NOT verified: on a real iPad (feel, frame rate).
+Tests: touch_menus (42 real pages: every usable row is tapped; lists, line, words, bar, both ways back), touch_navigation, touch_layout,
+touch_overlay(_frame), input_actions (default side).
+NOT COVERED by touch_menus: pages that draw a car, map or loading picture (main menu, language, difficulty, rally choice, palette). They
+draw their rows with the two shared line helpers, which are tested. Pages of more than seven settings: the next page only by swiping.
+
 # Tests that run the game's code, second round (24 December 2026)
 
 Made-up scenes, no game data; each check was seen failing with the game code broken on purpose.
@@ -115,6 +170,53 @@ and 22:00 on France 1 (Subaru). Not checked: OpenGL on screen, frame times.
 Split screen (arcade 1, two players set up as the menu does, chase views) and a six-car arcade race also ran with the new look:
 nothing wrong seen. Not seen: rain or a cockpit in split screen, heavy damage. With a temporary
 shove the Subaru rolled on France 1 and arcade 1, chase and cockpit views: cabin whole, but too little damage to crack the glass.
+# France 1's round trees and Finland 1's firs no longer look turned on a lathe (24 December 2026)
+
+Owner report on France 1 ("still kinda edgy"). tre_md1, tre_md4 (frahit) and tre_fir1 (finhit), the three first reviewed mappings,
+kept the first generation's shell under --all-trees: a stack of discs with the leaves smeared round it. They are now volume trees like
+the others (convert.py; 2,864 -> 292, 2,992 -> 172, 3,632 -> 156 triangles). Without --all-trees the reviewed shell is unchanged.
+Scenery packs are rebuilt at the next start. Looked at: old and new from four angles; France 1 at 160 points, three spots compared.
+Not looked at in the game: Finland 1.
+Still open from the same report: some inside corners of bends stay angular
+(turns over 60 degrees are left alone), zigzag grass edge under roadside trees.
+# Banks beside the road are rounded (24 December 2026)
+
+--bank-rounding 0|1 (video.bank_rounding), on by default on macOS, Windows and iPhone/iPad. Visual only. game/BankRounding.h turns every original
+ground triangle within about 45 m of the road into a cubic height patch: corners stay, a bank leaves the verge and meets the field
+above at their slope (soft foot, round top), nothing moves on the road or its edge, at walls, open edges or folds over 80 degrees.
+At most 0.4 m on steep banks, a few centimetres on ground flat enough to drive on. Drawn through RoadCrest::Displace, so trees, baked
+shadows, marks and cars follow; tests/road_crest_parity.py covers it. Cuts follow banks to 4 cm and crests still to 1 cm; when a
+model gets too large the banks are loosened first.
+The 65,000 triangle cap of Displace was caution, not a limit of the format (32-bit count): now 100,000, which also gives France 1's
+crests their full smoothness (50,927 -> 74,850 triangles without banks). With banks: France 1 83,953, eight stages measured 64,537 to
+90,411. Extra load time on the M2: 0.1 to 1.5 s (Greece 4 and UK 3 the slowest). Tests: tests/bank_rounding.cpp.
+Looked at: France 1 (54 points) and nine points each on Finland 4, Greece 4, Italy 5, UK 3, Australia 5, Sweden 4, Kenya 3 and arcade 1:
+no gaps, walls straight. Frame rate on the M2, France 1 demo, on and off alternating: 107.7-109.6 against 107.7-109.9 fps (one run
+of 64.8 with banks on, while an iPad install ran, was not repeatable). Not looked at: driving up a bank.
+The angular inside corner in the owner's picture was perspective: the original road edge turns 19-23 degrees there, the drawn one 5 at most.
+# Windows: prepared 3D trees and spectators were rejected for their path separators (24 December 2026)
+
+convert.py wrote manifest paths with the system's separator; the game refuses a backslash (SafePath), so no tree or spectator of a pack
+prepared on Windows was used. Second cause after the line ends (PR #485). Paths are now written with forward slashes everywhere;
+test_convert.py checks every manifest path against the game's rule. Found by a new test failing on Windows CI. Still true: nobody
+has seen the game on a real Windows PC.
+# iPad driving: two thumbs, four controls, direct steering (24 December 2026)
+
+Owner, after driving on the iPad: smooth frame rate, controls very sluggish, one hand should steer. New floating layout, their proposal:
+steering thumb left/right = steer, down = brake; pedal thumb up = accelerate, down = brake, sideways either way = handbrake. All four at
+once. TouchLayout.cpp; the old brake circle's states are gone, the classic pads are unchanged.
+The lag had three parts: 17 mm of travel to full lock (now 12), the gamepad stick curve (60% of the travel gives 41% of the lock at
+speed) and eased wheels. Touch now uses the game's direct steering mode (steeringInputMode 2) with a mild curve of its own; physics
+untouched. Options > Touch controls: Steering travel short/medium/long, Steering response direct/eased.
+The visual upgrades of macOS and Windows are now on by default on iPhone/iPad (kDesktopLook). Prepared packs (3D trees) still need a
+computer and are not used there. NOT driven on the iPad yet: feel, frame rate with the new look.
+# iPad: a name can be typed by tapping the letters (24 December 2026)
+
+Owner report: the name screen only gave AAA and "end" could not be reached. A tap pressed Return on the selected letter, wherever
+it landed. The two name screens now ask for taps with their place (Input_WantTouchTaps / Input_TakeTouchTap), look the letter up
+(game/NameGrid.h, the drawing's own spacing) and press Return on it; a tap beside the letters does nothing. Other menus are as before:
+swipe to select, tap anywhere to accept. tests/touch_name_entry.cpp runs real finger events through both screens, with
+Platform_SetTestTabletScreen standing in for the tablet's window. Android has its own text bar and is not affected.
 # Windscreen dirt no longer depends on the cracks option (24 December 2026)
 
 With video.windshield_crack_overlay 0 a cockpit without its own glass part (all shipped ones) gave its windscreen up at set-up, so

@@ -834,24 +834,60 @@ void CheckTouchDrivingActions()
     Platform_SetTestUserDir(dirText.c_str());
     Input_ReloadBindings();
     Sys_SetOption("input.touch_controls", 1);
+    // Nothing chosen: the left thumb gives gas and, pulled down, only the brake.
+    Input_ReloadTouchConfig();
+    memset(s_keys, 0, sizeof(s_keys));
+    Input_TouchEvent(0, 121, 0.2f, 0.5f);
+    Input_Update();
+    Check(Input_GetAction(0, INPUT_THROTTLE) == INPUT_FULL && Input_GetAction(0, INPUT_BRAKE) == 0, "a thumb down is gas");
+    Input_TouchEvent(1, 121, 0.2f, 0.6f);
+    Input_Update();
+    Check(Input_GetAction(0, INPUT_THROTTLE) == 0 && Input_GetAction(0, INPUT_BRAKE) == INPUT_FULL, "pulled down it is the brake");
+    Input_TouchEvent(2, 121, 0.2f, 0.6f);
     Sys_SetOption("input.touch_mode", 0);
+    // Without a choice made, the right thumb steers.
+    Input_ReloadTouchConfig();
+    memset(s_keys, 0, sizeof(s_keys));
+    Input_TouchEvent(0, 122, 0.8f, 0.6f);
+    Input_TouchEvent(1, 122, 0.95f, 0.6f);
+    Input_Update();
+    Check(Input_GetAction(0, INPUT_STEER_RIGHT) == INPUT_FULL && Input_GetAction(0, INPUT_HANDBRAKE) == 0, "the right thumb steers");
+    Input_TouchEvent(2, 122, 0.95f, 0.6f);
     Sys_SetOption("input.touch_handed", 0);
     Sys_SetOption("input.touch_buttons", 1);
     Input_ReloadTouchConfig();
     memset(s_keys, 0, sizeof(s_keys));
-    Input_TouchEvent(0, 123, 0.25f, 0.6f);
-    // Half a push is half an input, taken as a stick's.
-    Input_TouchEvent(1, 123, 0.3125f, 0.539f);
+    // Steering thumb on the left, pedal thumb on the right.
+    Input_TouchEvent(0, 123, 0.2f, 0.6f);
+    Input_TouchEvent(0, 124, 0.8f, 0.6f);
+    Input_TouchEvent(1, 123, 0.2f + 0.065f, 0.6f);
+    Input_TouchEvent(1, 124, 0.8f, 0.6f - 0.0355f);
     Input_Update();
-    Check(abs(Input_GetAction(0, INPUT_STEER_RIGHT) - INPUT_FULL / 2) < INPUT_FULL / 50 &&
-              abs(Input_GetAction(0, INPUT_THROTTLE) - INPUT_FULL / 2) < INPUT_FULL / 50,
+    int steer = Input_GetAction(0, INPUT_STEER_RIGHT), throttle = Input_GetAction(0, INPUT_THROTTLE);
+    Check(steer > INPUT_FULL / 4 && steer < INPUT_FULL * 3 / 4 && abs(throttle - INPUT_FULL / 2) < INPUT_FULL / 50,
           "touch steering and throttle are gradual");
-    Check(Input_IsAnalogSteering(0) && Input_IsAnalogPedals(0) && Input_IsSmoothSteering(0),
-          "the game reads touch as a stick");
-    Input_TouchEvent(1, 123, 0.40f, 0.45f);
+    Check(Input_IsAnalogSteering(0) && Input_IsAnalogPedals(0), "the game reads touch as an axis");
+    Check(!Input_IsSmoothSteering(0), "the wheels follow the thumb at once");
+    Sys_SetOption("input.touch_response", 1);
+    Input_ReloadTouchConfig();
+    Input_TouchEvent(1, 123, 0.2f + 0.065f, 0.6f);
     Input_Update();
-    Check(Input_GetAction(0, INPUT_THROTTLE) == INPUT_FULL, "touch drag reaches gameplay throttle");
-    Check(Input_GetAction(0, INPUT_STEER_RIGHT) == INPUT_FULL, "touch drag reaches gameplay steering");
+    Check(Input_IsSmoothSteering(0), "or ease after it, if asked");
+    Check(Input_GetAction(0, INPUT_STEER_RIGHT) == steer, "with the same travel");
+    Sys_SetOption("input.touch_response", 0);
+    Sys_SetOption("input.touch_travel", 2);
+    Input_ReloadTouchConfig();
+    Input_TouchEvent(1, 123, 0.2f + 0.065f, 0.6f);
+    Input_Update();
+    Check(Input_GetAction(0, INPUT_STEER_RIGHT) < steer && Input_GetAction(0, INPUT_STEER_RIGHT) > 0, "a long travel steers less");
+    Sys_SetOption("input.touch_travel", 0);
+    Input_ReloadTouchConfig();
+    Input_TouchEvent(1, 123, 0.35f, 0.75f);
+    Input_TouchEvent(1, 124, 0.9f, 0.45f);
+    Input_Update();
+    Check(Input_GetAction(0, INPUT_THROTTLE) == INPUT_FULL && Input_GetAction(0, INPUT_STEER_RIGHT) == INPUT_FULL &&
+              Input_GetAction(0, INPUT_BRAKE) == INPUT_FULL && Input_GetAction(0, INPUT_HANDBRAKE) == INPUT_FULL,
+          "throttle, lock, brake and handbrake reach the game together");
     Check(Input_GetAction(1, INPUT_THROTTLE) == 0 && Input_GetAction(1, INPUT_STEER_RIGHT) == 0,
           "touch controls only player one");
 
@@ -864,7 +900,8 @@ void CheckTouchDrivingActions()
     Check(Input_GetAction(0, INPUT_THROTTLE) == INPUT_FULL && Input_GetAction(0, INPUT_STEER_RIGHT) == INPUT_FULL,
           "touch driving ignores physical keyboard remaps");
     Check(Input_GetAction(0, INPUT_CAMERA) == 0, "an arrow remapped to camera does not turn touch into camera");
-    Input_TouchEvent(2, 123, 0.35f, 0.5f);
+    Input_TouchEvent(2, 123, 0.35f, 0.75f);
+    Input_TouchEvent(2, 124, 0.9f, 0.45f);
     Input_Update();
     Check(Input_GetAction(0, INPUT_THROTTLE) == 0 && Input_GetAction(0, INPUT_STEER_RIGHT) == 0,
           "lifting the touch releases gameplay actions");

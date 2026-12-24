@@ -35,6 +35,8 @@ int main(){
  {EnhancementOptions v;std::string b[]={"test","--road-crest-rounding","1"};char*bv[]={b[0].data(),b[1].data(),b[2].data()};int j=1;CHECK(v.Consume(j,3,bv,error)&&error.empty());v.Apply();CHECK(v.overrides["video.road_crest_rounding"]==1);
   b[2]="0";bv[2]=b[2].data();j=1;CHECK(v.Consume(j,3,bv,error)&&error.empty());v.Apply();CHECK(v.overrides["video.road_crest_rounding"]==0);b[2]="2";bv[2]=b[2].data();j=1;CHECK(v.Consume(j,3,bv,error)&&!error.empty());error.clear();
   // Default off: neither the asset upgrades nor round roads turn it on.
+  {EnhancementOptions w;std::string d[]={"test","--bank-rounding","1"};char*dv[]={d[0].data(),d[1].data(),d[2].data()};int i=1;CHECK(w.Consume(i,3,dv,error)&&error.empty()&&w.overrides["video.bank_rounding"]==1);d[2]="2";dv[2]=d[2].data();i=1;CHECK(w.Consume(i,3,dv,error)&&!error.empty());error.clear();}
+  {EnhancementOptions w;std::string d[]={"test","--smooth-cutouts","1"};char*dv[]={d[0].data(),d[1].data(),d[2].data()};int i=1;CHECK(w.Consume(i,3,dv,error)&&error.empty()&&w.overrides["video.smooth_cutouts"]==1);d[2]="2";dv[2]=d[2].data();i=1;CHECK(w.Consume(i,3,dv,error)&&!error.empty());error.clear();}
   EnhancementOptions p;std::string c[]={"test","--asset-upgrades"};char*cv[]={c[0].data(),c[1].data()};j=1;CHECK(p.Consume(j,2,cv,error)&&error.empty());p.Apply();CHECK(!p.overrides.count("video.road_crest_rounding"));}
  {EnhancementOptions v;std::string b[]={"test","--road-round-variation","35"};char*bv[]={b[0].data(),b[1].data(),b[2].data()};int j=1;CHECK(v.Consume(j,3,bv,error)&&error.empty());v.Apply();CHECK(v.overrides["video.road_round_variation"]==35);
   b[2]="101";bv[2]=b[2].data();j=1;EnhancementOptions w;w.Consume(j,3,bv,error);CHECK(!error.empty());error.clear();}

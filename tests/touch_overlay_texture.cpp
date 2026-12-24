@@ -5,6 +5,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 
 static int failures = 0;
 #define CHECK(cond)                                                                                                    \
@@ -41,6 +42,22 @@ int main()
     CHECK(AlphaAt(buf, size, 0.3f, 0.3f) == 255);      // inside the solid core
     CHECK(AlphaAt(buf, size, 0.99f, 0.0f) == 0);       // edge transparent
     CHECK(AlphaAt(buf, size, 0.99f, 0.99f) == 0);      // corner transparent
+
+    // The rail: 128 x 64, dark and see-through inside, a white rim, a sign in each end; the middle column has none.
+    for (bool pedals : {false, true}) {
+        TouchOverlay_FillRailBGRA(buf, 64, pedals);
+        auto at = [&](int x, int y) { return buf + (y * 128 + x) * 4; };
+        CHECK(at(0, 0)[3] == 0 && at(127, 63)[3] == 0);
+        CHECK(at(64, 32)[3] > 80 && at(64, 32)[3] < 120 && at(64, 32)[1] == 0);
+        CHECK(at(64, 2)[3] > 150 && at(64, 2)[1] > 200);
+        const unsigned char *up = at(26, 32), *down = at(101, 32);
+        CHECK(up[3] > 200 && down[3] > 200);
+        if (pedals) CHECK(up[1] > up[2] + 80 && down[2] > down[1] + 80);   // green, red
+        else CHECK(up[0] == 255 && down[2] == 255);
+    }
+    TouchOverlay_FillArrowBGRA(buf, 64);                 // to the right: a shaft, a wider head, a point
+    CHECK(AlphaAt(buf, 64, -0.8f, 0.0f) == 255 && AlphaAt(buf, 64, -0.8f, 0.7f) == 0);
+    CHECK(AlphaAt(buf, 64, 0.36f, 0.7f) == 255 && AlphaAt(buf, 64, 0.9f, 0.4f) == 0);
 
     for (int icon = 0; icon < 4; icon++) {
         TouchOverlay_FillButtonBGRA(buf, size, icon);

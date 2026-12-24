@@ -2,6 +2,7 @@
 // this function without floating-point code earlier in its object file, which
 // MSVC6 lets change register allocation in later functions (see CLAUDE.md).
 // The declarations below are the ones it uses from GameInfo.cpp.
+#include "MenuTouch.h"
 #include "GameInfo.h"
 #include "Menu.h"
 #include "Graphics.h"
@@ -194,6 +195,9 @@ Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)&g_unk
             }
         }
         flag = 0;
+        // PORT: the list shows the values of the tab it belongs to
+        static const int tabs[] = {0, 2, 1, 5, 4};
+        if (param3 >= 0 && param3 < 5) MenuTouch_Choice(OptionMenu_GetControlSetupMenu(), Menu_FindItem(OptionMenu_GetControlSetupMenu(), tabs[param3]), i);
         switch (param3) {
         case 1:
             sprintf(CFrontend::m_stringDest, CRegKey::m_regKeyPathFormatValue,
@@ -398,4 +402,5 @@ OptionMenu_DrawTransitionText(7, 0, 0, CFrontend::m_stringDest,
             Sprite_FillRect(&g_pGraphics->field309_0x150, g_gameInfoDrawRect, (BYTE *)&g_optionTextColours[2], 1);
         }
     }
+    MenuTouch_Row(NULL, 0);
 }

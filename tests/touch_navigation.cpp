@@ -1,6 +1,7 @@
 #include "TouchNavigation.h"
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"line %d: %s\n",__LINE__,#x); std::exit(1); } } while (0)
 using T = TouchNavigation;
 static T::Action swipe(float x, float y) {
@@ -93,5 +94,18 @@ int main() {
     t.Reset();
     t.Event(0,16,.5f,.5f,14000,1200,800);t.Event(1,16,.7f,.5f,14050,1200,800);t.Cancel();
     CHECK(t.Held(15000)==T::None);
+    // From the left edge inwards: back, once, however long the finger stays; also from the black bar beside the picture.
+    for (bool bar : {false, true}) {
+        t.Reset();
+        t.Event(0,20,.02f,.5f,20000,1200,800,bar);t.Event(1,20,.2f,.5f,20050,1200,800);
+        CHECK(t.Held(21000)==T::None);
+        CHECK(t.Event(2,20,.2f,.5f,21010,1200,800)==T::Back);
+        // Along the edge it is an ordinary swipe, in the bar none.
+        t.Event(0,21,.02f,.5f,22000,1200,800,bar);
+        CHECK(t.Event(2,21,.02f,.8f,22050,1200,800)==(bar?T::None:T::Up));
+    }
+    // A little further in it still means left.
+    t.Event(0,22,.06f,.5f,23000,1200,800);
+    CHECK(t.Event(2,22,.3f,.5f,23050,1200,800)==T::Left);
     std::puts("touch_navigation: all checks passed");
 }

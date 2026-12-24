@@ -1,6 +1,7 @@
 #include "port/types.h"
 #include "RoadCrestDraw.h"
 #include "RoadCrest.h"
+#include "BankRounding.h"
 #include "Mesh.h"
 #include "SceneNode.h"
 #include "Car.h"
@@ -22,11 +23,14 @@ int Fixed16(double v){return (int)std::lround(v*65536.0);}
 bool RoadCrest_Active(){return g_surface.Ready();}
 // The stage's car nodes may already be gone here: forget them, never touch them.
 void RoadCrest_Clear(){for(Applied&a:g_applied)a=Applied{};g_surface.Clear();g_footing.Clear();g_meshOffsets.clear();g_loadingScenery=false;}
-bool RoadCrest_Load(const unsigned char*original,size_t size,const char*stage,const unsigned char*route,size_t routeSize,std::vector<unsigned char>&model){
- RoadCrest_Clear();RoadCrest::Field field;RoadCrest::Stats st;std::vector<uint8_t> out;
- if(!field.Build(original,size,stage,RoadCrest::RoutePoints(route,routeSize))||!RoadCrest::Displace(model.data(),model.size(),field,out,&st,{},&g_surface)){
+bool RoadCrest_Load(const unsigned char*original,size_t size,const char*stage,const unsigned char*route,size_t routeSize,std::vector<unsigned char>&model,bool crests,bool bankRounding){
+ RoadCrest_Clear();RoadCrest::Field field;BankRounding::Shape banks;RoadCrest::Stats st;std::vector<uint8_t> out;
+ if(crests&&!field.Build(original,size,stage,RoadCrest::RoutePoints(route,routeSize)))Sys_Log("roads: crests: %s has no route or no road under it",stage?stage:"?");
+ if(bankRounding)banks.Build(original,size,stage);
+ if(!RoadCrest::Displace(model.data(),model.size(),BankRounding::Ground{&field,&banks},out,&st,{},&g_surface)){
   g_surface.Clear();Sys_Log("roads: crests: %s not rounded (no route, no road under it, or unsupported layout)",stage?stage:"?");return false;}
  model.swap(out);
+ if(banks.Ready())Sys_Log("roads: banks: %s VISUAL-ONLY rounded, %d ground triangles, at most %.2fm; ORIGINAL contact",stage,(int)banks.Patches(),banks.Most());
  Sys_Log("roads: crests: %s VISUAL-ONLY rounded, %d vertices moved up to %.3fm (+%d vertices, %d->%d triangles); ORIGINAL contact/route/physics, cars and marks drawn with the same offset",
   stage,st.movedVertices,st.maxOffset,st.addedVertices,st.trianglesBefore,st.trianglesAfter);
  return true;}

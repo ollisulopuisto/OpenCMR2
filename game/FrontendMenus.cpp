@@ -1,3 +1,4 @@
+#include "MenuTouch.h"
 #include "port/sys.h"
 #include "FrontendMenus.h"
 Menu* FrontendMenu_GetEffectAmounts(Menu*);
@@ -1104,6 +1105,7 @@ void FrontendControls_DrawDeviceList(Menu *pMenu)
     line[1]++;
     Sprite_FillRect(&g_pGraphics->field309_0x150, line, pColour, 1);
     for (i = 0; i < pMenu->itemCount; i++) {
+        MenuTouch_Row(pMenu, i);
         pItem = &pMenu->items[i];
         if (pItem->visible) {
             icon[1] = (int)(g_pGraphics->resY * 20) / 480 + y0 + (int)(g_pGraphics->resY * 36) / 480 * row
@@ -1191,6 +1193,7 @@ void FrontendControls_DrawDeviceBindings(Menu *pMenu)
     Sprite_FillRect(&g_pGraphics->field309_0x150, line, pColour, 1);
     row = 0;
     for (i = 0; i < pMenu->itemCount; i++) {
+        MenuTouch_Row(pMenu, i);
         pItem = &pMenu->items[i];
         if (pItem->enabled) {
             icon[1] = (int)(g_pGraphics->resY * 20) / 480 + y0 + (int)(g_pGraphics->resY * 32) / 480 * row
@@ -1362,6 +1365,7 @@ void FrontendControls_DrawCalibration(Menu *pMenu)
     }
     maxWidth += (int)(g_pGraphics->resX * 5) / 640;
     for (i = 0; i < pMenu->itemCount; i++) {
+        MenuTouch_Row(pMenu, i);
         icon[1] = (int)(g_pGraphics->resY * 2) / 480 + (int)(g_pGraphics->resY * 18) / 480 + y0
                   + ((short)((int)(g_pGraphics->resY * 36) / 480) * (short)i - CFrontend::m_pAr640ATexture->height / 2);
         if (pMenu->cursor == i) {
@@ -1479,6 +1483,7 @@ void FrontendControls_DrawPadSettings(Menu *pMenu)
     g_controlsLine[1]++;
     Sprite_FillRect(&g_pGraphics->field309_0x150, g_controlsLine, pColour, 1);
     for (i = 0; i < pMenu->itemCount; i++) {
+        MenuTouch_Row(pMenu, i);
         pItem = &pMenu->items[i];
         icon[1] = (int)(g_pGraphics->resY * 2) / 480 + (int)(g_pGraphics->resY * 18) / 480 + y0
                   + ((short)((int)(g_pGraphics->resY * 36) / 480) * (short)i - CFrontend::m_pAr640ATexture->height / 2);
@@ -1569,6 +1574,7 @@ void FrontendControls_DrawDeviceConfiguration(Menu *pMenu)
     line[1]++;
     Sprite_FillRect(&g_pGraphics->field309_0x150, line, pColour, 1);
     for (i = 0; i < pMenu->itemCount; i++) {
+        MenuTouch_Row(pMenu, i);
         pItem = &pMenu->items[i];
         icon[1] = (int)(g_pGraphics->resY * 20) / 480 + y0 + (int)(g_pGraphics->resY * 36) / 480 * (short)i
                   - CFrontend::m_pAr640ATexture->height / 2;

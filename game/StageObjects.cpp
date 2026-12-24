@@ -62,6 +62,7 @@ short Car_GetOrderCount(void);
 #include "Collision2D.h"
 #include "PauseMenus.h"
 #include "Menu.h"
+#include "MenuTouch.h"
 #include "Glow.h"
 #include "CarExhaust.h"
 #include "LayoutChecks.h"
@@ -5664,6 +5665,7 @@ void StageObject_DrawPauseStageDataPanel(Menu *pMenu)
                   (int *)g_barTextColour, 0x11);
     pItem = pMenu->items;
     for (i = 0; i < pMenu->itemCount; i++, pItem++) {
+        MenuTouch_Row(pMenu, i);
         rect2[1] = (short)((int)(g_pGraphics->resY * i * 0x24) / 0x1e0
                            + (int)(g_pGraphics->resY * 0xd1) / 0x1e0);
         if (pMenu->cursor == i) {
@@ -16387,6 +16389,7 @@ void StageObject_DrawInRacePauseMenu(Menu *pMenu)
     y0 = (int)(g_pGraphics->resY * 0x17c) / 0x1e0;
     pState = RallyData_GetChampionshipState();
     for (i = 0; i < pMenu->itemCount; i++) {
+        MenuTouch_Row(pMenu, i);
         texture = InRaceMenu_GetUpArrowTexture();
         halfHeight = texture->height / 2;
         rect[1] = (short)((int)(g_pGraphics->resY * 0x24) / 0x1e0 * i +
