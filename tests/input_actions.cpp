@@ -839,10 +839,10 @@ void CheckTouchDrivingActions()
     Input_ReloadTouchConfig();
     memset(s_keys, 0, sizeof(s_keys));
     Input_TouchEvent(0, 122, 0.8f, 0.6f);
-    Input_TouchEvent(1, 122, 0.9f, 0.6f);
+    Input_TouchEvent(1, 122, 0.95f, 0.6f);
     Input_Update();
     Check(Input_GetAction(0, INPUT_STEER_RIGHT) == INPUT_FULL && Input_GetAction(0, INPUT_HANDBRAKE) == 0, "the right thumb steers");
-    Input_TouchEvent(2, 122, 0.9f, 0.6f);
+    Input_TouchEvent(2, 122, 0.95f, 0.6f);
     Sys_SetOption("input.touch_handed", 0);
     Sys_SetOption("input.touch_buttons", 1);
     Input_ReloadTouchConfig();
@@ -850,7 +850,7 @@ void CheckTouchDrivingActions()
     // Steering thumb on the left, pedal thumb on the right.
     Input_TouchEvent(0, 123, 0.2f, 0.6f);
     Input_TouchEvent(0, 124, 0.8f, 0.6f);
-    Input_TouchEvent(1, 123, 0.2f + 0.0405f, 0.6f);
+    Input_TouchEvent(1, 123, 0.2f + 0.065f, 0.6f);
     Input_TouchEvent(1, 124, 0.8f, 0.6f - 0.0355f);
     Input_Update();
     int steer = Input_GetAction(0, INPUT_STEER_RIGHT), throttle = Input_GetAction(0, INPUT_THROTTLE);
@@ -860,14 +860,14 @@ void CheckTouchDrivingActions()
     Check(!Input_IsSmoothSteering(0), "the wheels follow the thumb at once");
     Sys_SetOption("input.touch_response", 1);
     Input_ReloadTouchConfig();
-    Input_TouchEvent(1, 123, 0.2f + 0.0405f, 0.6f);
+    Input_TouchEvent(1, 123, 0.2f + 0.065f, 0.6f);
     Input_Update();
     Check(Input_IsSmoothSteering(0), "or ease after it, if asked");
     Check(Input_GetAction(0, INPUT_STEER_RIGHT) == steer, "with the same travel");
     Sys_SetOption("input.touch_response", 0);
     Sys_SetOption("input.touch_travel", 2);
     Input_ReloadTouchConfig();
-    Input_TouchEvent(1, 123, 0.2f + 0.0405f, 0.6f);
+    Input_TouchEvent(1, 123, 0.2f + 0.065f, 0.6f);
     Input_Update();
     Check(Input_GetAction(0, INPUT_STEER_RIGHT) < steer && Input_GetAction(0, INPUT_STEER_RIGHT) > 0, "a long travel steers less");
     Sys_SetOption("input.touch_travel", 0);
