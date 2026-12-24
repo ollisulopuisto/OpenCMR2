@@ -110,7 +110,8 @@ static void putFoliageQuad()
         v[i].x = px[i]; v[i].y = py[i]; v[i].z = 1.2f;   // nearer than the lamp: raw depth ~0.467
         v[i].nz = -1.f;
         v[i].diffuse = 0xffffffff;
-        v[i].u0 = pu[i]; v[i].v0 = pv[i];
+        // Half a pixel along: pixels are sampled on whole numbers (Direct3D's rule), which would be the texels' borders.
+        v[i].u0 = pu[i] + 0.5f / 24.f; v[i].v0 = pv[i];
     }
     Gfx_UnlockVertexBuffer(folVb);
 }
