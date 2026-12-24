@@ -176,7 +176,7 @@ class Tests(unittest.TestCase):
                 a={'path':str(source),'archive':'frahit.bfl','texture':name+'.dds'}
                 raised=patcher.spectator_raised(a,Path(name))
                 if name in patcher.RAISED_REVIEWED:
-                    self.assertEqual(raised,str(Path(name)/'raised.tga'))
+                    self.assertEqual(raised,name+'/raised.tga')
                     self.assertEqual(Image.open(patcher.root/raised).size,(256,256))
                 else:self.assertIsNone(raised)
             self.assertIsNone(patcher.spectator_raised({'path':str(source),'archive':'grehit.bfl','texture':'spe_07.dds'},Path('x')))
@@ -216,6 +216,28 @@ class Tests(unittest.TestCase):
         self.assertTrue(objs[0].read_text().startswith('# opencmr2-source-canvas-1 32 32'))
         coverage=json.loads((self.output/'coverage.json').read_text())
         self.assertEqual(next(x for x in coverage if x['texture']=='tre_md2.dds')['status'],'source-fitted-interpolated')
+
+    def test_all_trees_builds_the_reviewed_trees_the_new_way_too(self):
+        # tre_md1, tre_md4 and tre_fir1 kept the first generation's lathe-turned crown: stacked discs with the leaves smeared
+        # around them, next to volume trees (France 1). Without --all-trees they stay as reviewed.
+        self.run_patch('--all-trees')
+        coverage=json.loads((self.output/'coverage.json').read_text())
+        status=next(x for x in coverage if x['texture']=='tre_md1.dds')['status']
+        self.assertTrue(status.startswith('adaptive-'),status)
+        self.assertEqual(len(list(self.output.glob('trees/*/tre_md1/tree.obj'))),1)
+        self.assertFalse(list(self.output.glob('trees/*/tre_md1/crown.tga')))
+        self.assertIn('\ttre_md1.dds\ttrees/',self.output.joinpath('manifest.tsv').read_text())
+
+    def test_manifest_paths_are_ones_the_game_accepts(self):
+        # SafePath (game/SceneryPackFormat.h) refuses backslashes, drive letters, absolute paths and "..": seen on Windows, where
+        # Path turns into backslashes. Trees and every spectator frame.
+        self.run_patch('--all-trees')
+        rows=[line.split('\t') for line in self.output.joinpath('manifest.tsv').read_text().splitlines()[1:]]
+        self.assertTrue({'tree','spectator'}<={row[0] for row in rows})
+        for row in rows:
+            for path in [row[3]]+(row[4].replace('|',',').split(',') if row[0]=='spectator' else []):
+                self.assertNotRegex(path,r'\\|:|^/|(^|/)\.\.(/|$)')
+                self.assertTrue((self.output/path).is_file(),path)
 
     def test_crossed_candidate(self):
         self.run_patch('--tree-geometry','crossed')

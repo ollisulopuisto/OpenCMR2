@@ -13,7 +13,7 @@ struct SceneNode;
 // Builds the stage's offsets and moves `model` (the render model about to be
 // loaded; `original` is the untouched temp.c3d). False: nothing changed.
 bool RoadCrest_Load(const unsigned char *original, size_t size, const char *stage,
-                    const unsigned char *route, size_t routeSize, std::vector<unsigned char> &model);
+                    const unsigned char *route, size_t routeSize, std::vector<unsigned char> &model, bool crests, bool bankRounding);
 // The stage's temp.obj/temp.sht before they are loaded: finds the feet of cards that would hang over a dip.
 void RoadCrest_AddScenery(const unsigned char *file, size_t size);
 void RoadCrest_Clear();
