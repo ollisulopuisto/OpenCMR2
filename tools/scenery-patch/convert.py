@@ -910,7 +910,7 @@ def main():
  ap.add_argument('--output-dir',type=Path,required=True)
  ap.add_argument('--tree-geometry',choices=['shell','crossed'],default='shell',help='Experimental fixed cutout alternative; neither mode has native visual acceptance')
  ap.add_argument('--animation-gain',type=float,default=1.0,help='Experimental: multiply spectator sway distance and arm swing angle (1.0 to 4.0, default 1.0 = unchanged); not native-verified')
- ap.add_argument('--all-trees',action='store_true',help='Experimental: also convert every other individual tree texture (adaptive crown/stem; not native-verified). Default keeps the 3 reviewed mappings.')
+ ap.add_argument('--all-trees',action='store_true',help='Convert every individual tree texture (adaptive crown/stem). Without it only the 3 reviewed mappings are converted, with their older shell.')
  ap.add_argument('--check-only',action='store_true',help='Verify originals without creating output')
  args=ap.parse_args()
  if not 1.0<=args.animation_gain<=4.0:ap.error("--animation-gain expects 1.0..4.0")
@@ -950,10 +950,10 @@ def main():
     archive,leaf=key.split('/');a={**rec,'archive':archive,'texture':leaf};rel=Path(Path(archive).stem)/Path(leaf).stem
     print(f'Converting assets {i}/{total}: {leaf}',flush=True)
     source=Path(tmp)/archive/leaf;source.parent.mkdir(exist_ok=True);source.write_bytes(data[key]);a['path']=str(source)
-    if rec.get('category')=='individual-tree' and ((archive,Path(leaf).stem) in TREE_CANDIDATES or (args.tree_geometry=='crossed' and (archive,Path(leaf).stem) in CROSSED_CANDIDATES)):
+    if rec.get('category')=='individual-tree' and (((archive,Path(leaf).stem) in TREE_CANDIDATES and (args.tree_geometry=='crossed' or not args.all_trees)) or (args.tree_geometry=='crossed' and (archive,Path(leaf).stem) in CROSSED_CANDIDATES)):
      asset=(crossed_tree if args.tree_geometry=='crossed' else tree)(a,Path('trees')/rel);rows.append('\t'.join(['tree',archive,leaf,asset,'','1']));status='source-fitted-interpolated'
     elif rec.get('category') in ('individual-tree','individual-bush') and args.all_trees:
-     # Every other individual tree: crown/stem split from its own alpha. Sparse crowns use crossed planes, dense ones a silhouette volume.
+     # Every individual tree (the reviewed ones too: their lathe-turned shell smeared the leaves): crown/stem split from its own alpha. Sparse crowns use crossed planes, dense ones a silhouette volume.
      with Image.open(a['path']) as image:decoded=image.convert('RGBA')
      asset,status=convert_card(a,Path('trees')/rel,decoded,bush=rec.get('category')=='individual-bush',archive=archive,stem=Path(leaf).stem,crossed=args.tree_geometry=='crossed')
      # Placement (full canvas, alpha box) lets the runtime accept a billboard that crops only empty texels off the card.

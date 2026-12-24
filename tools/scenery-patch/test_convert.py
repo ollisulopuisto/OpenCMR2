@@ -217,6 +217,17 @@ class Tests(unittest.TestCase):
         coverage=json.loads((self.output/'coverage.json').read_text())
         self.assertEqual(next(x for x in coverage if x['texture']=='tre_md2.dds')['status'],'source-fitted-interpolated')
 
+    def test_all_trees_builds_the_reviewed_trees_the_new_way_too(self):
+        # tre_md1, tre_md4 and tre_fir1 kept the first generation's lathe-turned crown: stacked discs with the leaves smeared
+        # around them, next to volume trees (France 1). Without --all-trees they stay as reviewed.
+        self.run_patch('--all-trees')
+        coverage=json.loads((self.output/'coverage.json').read_text())
+        status=next(x for x in coverage if x['texture']=='tre_md1.dds')['status']
+        self.assertTrue(status.startswith('adaptive-'),status)
+        self.assertEqual(len(list(self.output.glob('trees/*/tre_md1/tree.obj'))),1)
+        self.assertFalse(list(self.output.glob('trees/*/tre_md1/crown.tga')))
+        self.assertIn('\ttre_md1.dds\ttrees/',self.output.joinpath('manifest.tsv').read_text())
+
     def test_crossed_candidate(self):
         self.run_patch('--tree-geometry','crossed')
         metadata=json.loads(next(self.output.glob('trees/*/*/recipe.json')).read_text())
