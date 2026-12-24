@@ -21,7 +21,7 @@ int main()
                             "video.generic_strips", "video.spectator_react", "video.particle_light", "video.road_round"})
         if (TunedDefault_Or(key, 0, true) != 1 || TunedDefault_Or(key, 0, false) != 0) { std::printf("FAIL desktop %s\n", key); ++fails; }
     if (TunedDefault_Or("video.fog_amount", 65, true) != 20 || TunedDefault_Or("video.unlisted_key", 7, true) != 7) { std::puts("FAIL desktop lookup"); ++fails; }
-#if defined(_WIN32) || (defined(__APPLE__) && !TARGET_OS_IPHONE)
+#if defined(_WIN32) || defined(__APPLE__)
     if (!kDesktopLook) { std::puts("FAIL desktop platform"); ++fails; }
 #elif defined(__linux__)   // Android included
     if (kDesktopLook) { std::puts("FAIL not a desktop-look platform"); ++fails; }

@@ -19,6 +19,8 @@ static char s_modeRow[48];
 static char s_handRow[48];
 static char s_padsRow[48];
 static char s_barRow[48];
+static char s_travelRow[48];
+static char s_responseRow[48];
 
 extern Menu g_menu0x0081f118; // main Options menu
 extern void FrontendMenu_ReturnToParent(Menu *pMenu, int param);
@@ -28,8 +30,13 @@ static const char *TouchHandText(int v) { return v == 1 ? "left" : "right"; }
 static const char *TouchPadsText(int v) { return v == 1 ? "on" : v == 2 ? "off" : "auto"; }
 static const char *TouchBarText(int v) { return v == 1 ? "hide" : "clamp"; }
 
+static const char *TouchTravelText(int v) { return v == 1 ? "medium" : v == 2 ? "long" : "short"; }
+static const char *TouchResponseText(int v) { return v == 1 ? "eased" : "direct"; }
+
 static void FrontendMenu_RefreshTouchRows(void)
 {
+    sprintf(s_travelRow, "Steering travel: %s", TouchTravelText(Sys_GetOption("input.touch_travel", 0)));
+    sprintf(s_responseRow, "Steering response: %s", TouchResponseText(Sys_GetOption("input.touch_response", 0)));
     sprintf(s_modeRow, "Pad style: %s", TouchModeText(Sys_GetOption("input.touch_mode", 0)));
     sprintf(s_handRow, "Handedness: %s", TouchHandText(Sys_GetOption("input.touch_handed", 0)));
     sprintf(s_padsRow, "Touch controls: %s", TouchPadsText(Sys_GetOption("input.touch_controls", 0)));
@@ -46,6 +53,8 @@ static void FrontendMenu_CycleTouchSetting(Menu *, MenuItem *item, const char *k
 }
 
 void FrontendMenu_CycleTouchMode(Menu *m, MenuItem *item) { FrontendMenu_CycleTouchSetting(m, item, "input.touch_mode", 2); }
+void FrontendMenu_CycleTouchTravel(Menu *m, MenuItem *item) { FrontendMenu_CycleTouchSetting(m, item, "input.touch_travel", 3); }
+void FrontendMenu_CycleTouchResponse(Menu *m, MenuItem *item) { FrontendMenu_CycleTouchSetting(m, item, "input.touch_response", 2); }
 void FrontendMenu_CycleTouchHand(Menu *m, MenuItem *item) { FrontendMenu_CycleTouchSetting(m, item, "input.touch_handed", 2); }
 void FrontendMenu_CycleTouchPads(Menu *m, MenuItem *item) { FrontendMenu_CycleTouchSetting(m, item, "input.touch_controls", 3); }
 void FrontendMenu_CycleTouchBar(Menu *m, MenuItem *item) { FrontendMenu_CycleTouchSetting(m, item, "input.touch_bar_policy", 2); }
@@ -59,6 +68,8 @@ void FrontendMenu_BuildTouchControls(void)
 {
     Menu_Init(&g_menuTouchControls, s_touchMenuTitle, 0, 0, &g_menu0x0081f118, NULL, 1, 0, 1);
     Menu_AddItemType1(&g_menuTouchControls, s_modeRow, -1, (MenuItemAction)FrontendMenu_CycleTouchMode, -1);
+    Menu_AddItemType1(&g_menuTouchControls, s_travelRow, -1, (MenuItemAction)FrontendMenu_CycleTouchTravel, -1);
+    Menu_AddItemType1(&g_menuTouchControls, s_responseRow, -1, (MenuItemAction)FrontendMenu_CycleTouchResponse, -1);
     Menu_AddItemType1(&g_menuTouchControls, s_handRow, -1, (MenuItemAction)FrontendMenu_CycleTouchHand, -1);
     Menu_AddItemType1(&g_menuTouchControls, s_padsRow, -1, (MenuItemAction)FrontendMenu_CycleTouchPads, -1);
     Menu_AddItemType1(&g_menuTouchControls, s_barRow, -1, (MenuItemAction)FrontendMenu_CycleTouchBar, -1);

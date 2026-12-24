@@ -109,7 +109,7 @@ Still open from the same report: some inside corners of bends stay angular
 (turns over 60 degrees are left alone), zigzag grass edge under roadside trees.
 # Banks beside the road are rounded (24 December 2026)
 
---bank-rounding 0|1 (video.bank_rounding), on by default on macOS and Windows. Visual only. game/BankRounding.h turns every original
+--bank-rounding 0|1 (video.bank_rounding), on by default on macOS, Windows and iPhone/iPad. Visual only. game/BankRounding.h turns every original
 ground triangle within about 45 m of the road into a cubic height patch: corners stay, a bank leaves the verge and meets the field
 above at their slope (soft foot, round top), nothing moves on the road or its edge, at walls, open edges or folds over 80 degrees.
 At most 0.4 m on steep banks, a few centimetres on ground flat enough to drive on. Drawn through RoadCrest::Displace, so trees, baked
@@ -125,6 +125,16 @@ convert.py wrote manifest paths with the system's separator; the game refuses a 
 prepared on Windows was used. Second cause after the line ends (PR #485). Paths are now written with forward slashes everywhere;
 test_convert.py checks every manifest path against the game's rule. Found by a new test failing on Windows CI. Still true: nobody
 has seen the game on a real Windows PC.
+# iPad driving: two thumbs, four controls, direct steering (24 December 2026)
+
+Owner, after driving on the iPad: smooth frame rate, controls very sluggish, one hand should steer. New floating layout, their proposal:
+steering thumb left/right = steer, down = brake; pedal thumb up = accelerate, down = brake, sideways either way = handbrake. All four at
+once. TouchLayout.cpp; the old brake circle's states are gone, the classic pads are unchanged.
+The lag had three parts: 17 mm of travel to full lock (now 12), the gamepad stick curve (60% of the travel gives 41% of the lock at
+speed) and eased wheels. Touch now uses the game's direct steering mode (steeringInputMode 2) with a mild curve of its own; physics
+untouched. Options > Touch controls: Steering travel short/medium/long, Steering response direct/eased.
+The visual upgrades of macOS and Windows are now on by default on iPhone/iPad (kDesktopLook). Prepared packs (3D trees) still need a
+computer and are not used there. NOT driven on the iPad yet: feel, frame rate with the new look.
 # iPad: a name can be typed by tapping the letters (24 December 2026)
 
 Owner report: the name screen only gave AAA and "end" could not be reached. A tap pressed Return on the selected letter, wherever
