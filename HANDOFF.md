@@ -108,7 +108,10 @@ Look: the distance and sky in cockpit view are as hazy as in the outside views. 
 painted bonnet (the Subaru's scoop) now shows through the glass; the glass depth hid it before, because it is drawn later. The
 tunnel blur now stops at the door mirror's outline instead of smearing over it. Option 0 gives the old picture.
 Checked: tests/cockpit_draw.cpp (fails without the change); France 1 old and new pictures of one car per cockpit model.
-Not checked: night, rain, a broken windscreen, OpenGL on screen, frame times.
+With the glass out of the way the own headlight beams showed as a hard white patch at the foot of the windscreen; lamps up to 4
+units ahead now fade in like a bonnet camera's (FogBeamProjection.h, tests/fog_beam_scene_matrix.cpp).
+Also looked at, with forced weather: heavy rain (Subaru), heavy rain with a cracked windscreen (Focus), heavy snow (Lancer).
+Not checked: night, OpenGL on screen, frame times.
 # Desktop look on by default on macOS and Windows (23 December 2026)
 
 Owner decision: the visual upgrades already used in the owner's own launch line are defaults on macOS and

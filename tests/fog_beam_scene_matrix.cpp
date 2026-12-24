@@ -346,6 +346,19 @@ int main() {
             printf("FAIL lamp beside the camera: beam lost or turned\n"); failures++;
         }
     }
+    // The driver's own lamps, just ahead and below: the beam starts softly, as for a bonnet camera; from a chase camera it
+    // starts at the lamp.
+    for (double ahead : {1.5, 3.0, 3.5, 4.0, 7.0}) {
+        SceneNode view = {}; matFromYPR(&view.world, 0, 0, 0, 0, 0);
+        FixVector pos = {-40000, -30000, (int)(ahead * 65536)}, dir = {0, 0, 65536};
+        LightField_Clear(); LightField_Add(&pos, &dir, 65536, 65536, 65536, 65536);
+        GfxFogLight fl[LIGHT_FIELD_MAX];
+        const int n = FogBeam_ProjectLights(fl, LIGHT_FIELD_MAX, &view, 1920.0f, 1080.0f, (float)P33, (float)P43);
+        const float expected = ahead <= 3 ? 0.33f : ahead >= 4 ? 0.0f : 0.165f;
+        if (n != 1 || fabsf(fl[0].startRamp - expected) > 0.001f) {
+            printf("FAIL lamp %.1f ahead: %d lights, soft start %.3f, expected %.3f\n", ahead, n, n ? fl[0].startRamp : -1.0f, expected); failures++;
+        }
+    }
     printf(failures==0 ? "SWEEP CLEAN\n" : "SWEEP: %d failures\n", failures);
     return failures != 0;
 }
