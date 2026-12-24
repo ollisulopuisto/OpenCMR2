@@ -53,14 +53,14 @@ def run(probe, data, settings, options, ticks):
 def check(probe, data, stage, ticks):
     cars, settings = STAGES[stage]
     # The probe exits 1 on any stage but Finland 1 (its own scenario check): the full trace counts.
-    _, off, _ = run(probe, data, settings, {"road_crest_rounding": 0}, ticks)
+    _, off, _ = run(probe, data, settings, {"road_crest_rounding": 0, "bank_rounding": 0}, ticks)
     if len(off) != ticks:
         return f"{stage}: flag-off run failed ({len(off)} ticks)", False
     last = json.loads(off[-1])["cars"]
     if len(last) != cars or not all(abs(car["speed"]) > 0 or car["position"] != start["position"]
                                     for car, start in zip(last, json.loads(off[0])["cars"])):
         return f"{stage}: expected {cars} cars driving, got {len(last)}", False
-    for options in ({"road_crest_rounding": 1}, {"road_crest_rounding": 1, "road_round": 1}):
+    for options in ({"road_crest_rounding": 1, "bank_rounding": 0}, {"road_crest_rounding": 1, "road_round": 1, "bank_rounding": 1}):
         _, on, log = run(probe, data, settings, options, ticks)
         lines = [line for line in log.splitlines() if "roads: crests:" in line and "rounded," in line]
         if len(on) != ticks:
