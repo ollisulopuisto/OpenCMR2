@@ -11,6 +11,7 @@ struct PlatformTestClock {
     double (*ticksPrecise)(); // optional: ticks with fractions of a millisecond
 };
 void Platform_SetTestClock(const PlatformTestClock *clock);
+void Platform_SetTestTabletScreen(int width, int height); // the tablet's touch menus without its window, 0 disables
 void Platform_SetTestKeyboard(const BYTE *keys); // 256 DIK entries, NULL disables
 void Platform_SetTestNoControllers(bool ignore); // controllers connected to the machine are not read
 void Platform_SetTestUserDir(const char *dir);   // ends with '/'

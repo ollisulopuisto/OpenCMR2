@@ -34,6 +34,7 @@
 #include "StageInfo.h"
 #include "AttractCapture.h"
 #include "ReplayExport.h"
+#include "NameGrid.h"
 
 extern int g_unk0x00819744;
 
@@ -3678,6 +3679,21 @@ char g_upperChars0x0052542c[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 void *RallyData_GetAssignedCategoryRecord(unsigned int param1);
 void RallyData_CopyCategoryRecordName(BYTE index, char *name);
 
+// OpenCMR2: a finger on a letter picks that letter, as the arrows and Return would.
+static void FrontendProfile_PickTappedLetter(Menu *pMenu)
+{
+    float x, y;
+    int row, column;
+
+    Input_WantTouchTaps();
+    if (!Input_TakeTouchTap(&x, &y) || !NameGrid_CellAt(x, y, &row, &column))
+        return;
+    pMenu->cursor = (char)row;
+    pMenu->items[row].max = column;
+    g_unk0x0081986c = 0;    // no jump to "end" before the letter is taken
+    Input_PressTouchSelect();
+}
+
 // Name entry of the category record: typed letters also move the cursor of
 // the three letter rows (a-j, k-t, u-z plus '.', space, delete and OK).
 // FUNCTION: CMR2 0x004f11d0
@@ -3688,6 +3704,7 @@ void FrontendMenu_UpdateProfileRenameEntry(Menu *pMenu)
 
     if (!g_unk0x00819038)
         return;
+    FrontendProfile_PickTappedLetter(pMenu);
     strcpy(CFrontend::m_stringDest, (char *)RallyData_GetAssignedCategoryRecord(FrontendProfile_GetCurrentPlayer()));
     if (Input_PopQueuedCharacter(&key)) {
         if (key != 8) {
@@ -9969,6 +9986,7 @@ void FrontendMenu_UpdateProfileNameEntry(Menu *pMenu)
     int key;
     int len;
 
+    FrontendProfile_PickTappedLetter(pMenu);
     strcpy(CFrontend::m_stringDest, (char *)RallyData_GetRecord(FrontendProfile_GetCurrentPlayer()));
     if (Input_PopQueuedCharacter(&key)) {
         if (key != 8) {
