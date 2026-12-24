@@ -185,12 +185,12 @@ void LoadTouchConfig()
     const char *buttons = Platform_GetSetting("input.touch_buttons", "auto");
     config.buttons = strcmp(buttons, "auto") == 0 ? IosTouchNavigation()
                                                   : strcmp(buttons, "on") == 0 || strcmp(buttons, "1") == 0;
-    // How far the steering thumb goes for full lock: 16, 20 or 25 mm on an 11-inch iPad.
+    // How far the steering thumb goes for full lock: 14, 17.5 or 22 mm on an 11-inch iPad.
     const char *travel = Platform_GetSetting("input.touch_travel", "medium");
     if (strcmp(travel, "short") == 0 || strcmp(travel, "0") == 0)
-        config.steerFullDeflection = 0.10f;
+        config.steerFullDeflection = 0.09f;
     else if (strcmp(travel, "long") == 0 || strcmp(travel, "2") == 0)
-        config.steerFullDeflection = 0.16f;
+        config.steerFullDeflection = 0.143f;
     const char *response = Platform_GetSetting("input.touch_response", "direct");
     s_touchEased = strcmp(response, "eased") == 0 || strcmp(response, "1") == 0;
     s_touchControls.SetConfig(config);

@@ -225,11 +225,10 @@ void TouchControls::UpdateSector(Pointer &p) const
     p.sector = middles[best].sector;
 }
 
-// Little at first, most in the middle, little again towards full lock.
+// Little at first, then more and more all the way to full lock.
 float TouchControls::Steering(float amount) const
 {
     float t = powf(Clamp01(amount < 0.0f ? -amount : amount), m_config.steerGentle);
-    t = t * t * (3.0f - 2.0f * t);
     return amount < 0.0f ? -t : t;
 }
 

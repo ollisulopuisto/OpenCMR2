@@ -29,19 +29,18 @@ void Thumb(TouchControls &t, int id, float x, float y, float dx, float dy)
     t.PointerMove(id, x + dx * kMm / kPadW, y + dy * kMm / kPadH);
 }
 
-int SteeringIsGentleAtBothEnds()
+int SteeringIsGentleAtFirst()
 {
     TouchControls t = Tablet();
     t.PointerDown(1, 0.2f, 0.6f);
     auto at = [&](float mm) { Thumb(t, 1, 0.2f, 0.6f, mm, 0.0f); return t.Input().steer; };
     CHECK(Near(t.Input().steer, 0.0f) && Near(at(0.8f), 0.0f));   // a trembling thumb drives straight
-    // A quarter of the way hardly steers, the middle does most of it, and it levels off towards full lock at 20 mm.
-    CHECK(at(5) > 0.03f && at(5) < 0.12f);
-    CHECK(at(10) > 0.3f && at(10) < 0.5f);
-    CHECK(at(10) - at(5) > 3 * at(5) && at(15) - at(10) > at(20.5f) - at(15));
-    CHECK(Near(at(20.5f), 1.0f) && Near(at(40), 1.0f) && at(19) > 0.95f);
+    // Little at first, and every millimetre more than the one before, up to full lock at 17.5 mm: it never goes dead.
+    CHECK(at(4) > 0.03f && at(4) < 0.12f && at(9) > 0.25f && at(9) < 0.4f);
+    for (float mm = 2; mm <= 16; mm += 1) CHECK(at(mm + 1) - at(mm) > at(mm) - at(mm - 1));
+    CHECK(at(17) - at(15) > 0.15f && Near(at(18), 1.0f) && Near(at(40), 1.0f));
     float last = 0;
-    for (float mm = 1; mm <= 21; mm += 0.5f) { CHECK(at(mm) >= last && at(mm) - last < 0.06f); last = at(mm); }
+    for (float mm = 1; mm <= 21; mm += 0.5f) { CHECK(at(mm) >= last && at(mm) - last < 0.055f); last = at(mm); }
     CHECK(Near(at(-7), -at(7)) && Near(at(-20.5f), -1.0f));
     CHECK(Near(t.Input().accelerate, 0.0f) && Near(t.Input().brake, 0.0f));
     t.PointerUp(1);
@@ -391,7 +390,7 @@ int ClassicRegionsExposeGeometry()
 
 int main()
 {
-    if (int r = SteeringIsGentleAtBothEnds()) return r;
+    if (int r = SteeringIsGentleAtFirst()) return r;
     if (int r = SteeringThumbBrakesDownAndNeverAccelerates()) return r;
     if (int r = PedalThumbAcceleratesUpAndBrakesDown()) return r;
     if (int r = PedalThumbPullsTheHandbrakeSideways()) return r;
