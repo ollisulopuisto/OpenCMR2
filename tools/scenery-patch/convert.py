@@ -11,6 +11,8 @@ TREE_CANDIDATES={('frahit.bfl','tre_md1'),('frahit.bfl','tre_md4'),('finhit.bfl'
 CROSSED_CANDIDATES={(archive,name) for archive,names in (
  ('finhit.bfl',('tre_fir2','tre_fr3')),('finlot.bfl',('tre_fir2','tre_fr3')),
  ('frahit.bfl',('tre_md2',)),('fralot.bfl',('tre_md2',))) for name in names}
+# Asset paths in the manifest use forward slashes on every platform: the game rejects a backslash as unsafe (SafePath in
+# game/SceneryPackFormat.h), so on Windows every prepared tree and spectator used to be thrown away.
 root=None
 def crown_profile(alpha):
  # Species-independent crown/stem split from the alpha mask alone. A row is crown while it is at least 22% as wide as the widest row;
@@ -171,9 +173,9 @@ def tree(a,rel,adaptive=False,stem=True,*,include_shell=True,source=None):
   if mat!=last:lines.append('usemtl '+mat);last=mat
   lines.append('f '+' '.join(f'{k}/{k}/{k}' for k in range(i,i+3)))
  (p/'source-vertices.json').write_text(json.dumps({'schema':'source-uv-per-obj-v-1','source_canvas_wh':[w,h],'vertices':[{'obj_v':i+1,'source_uv':[.5+float(q[0][0])*h/w,1-float(q[0][1])]} for i,q in enumerate(out)]},indent=2))
- (p/'recipe.json').write_text(json.dumps({'schema':'source-canvas-tree-1','source_canvas_wh':[w,h],'source_mapping':str(rel),'method':'4x premultiplied interpolation, no new detail; continuous cross-projection atlas','triangles':len(faces),'crown_pixels':[aw,ah],'stem_radius':float(radius)},indent=2)+'\n')
+ (p/'recipe.json').write_text(json.dumps({'schema':'source-canvas-tree-1','source_canvas_wh':[w,h],'source_mapping':rel.as_posix(),'method':'4x premultiplied interpolation, no new detail; continuous cross-projection atlas','triangles':len(faces),'crown_pixels':[aw,ah],'stem_radius':float(radius)},indent=2)+'\n')
  (p/'tree.obj').write_text('\n'.join(lines)+'\n');(p/'tree.mtl').write_text('newmtl crown\nKd 1 1 1\nd 1\nmap_Kd crown.tga\nnewmtl cap\nKd 1 1 1\nd 1\nmap_Kd cap.tga\nnewmtl core\nKd 1 1 1\nd 1\nmap_Kd core.tga\nnewmtl trunk\nKd 1 1 1\nd 1\nmap_Kd trunk.tga\n')
- return str(rel/'tree.obj')
+ return (rel/'tree.obj').as_posix()
 
 def crossed_tree(a,rel,with_stem=True,*,source=None):
  # Explicit opt-in cutout candidate, not a full3Dtree or private restored art.
@@ -399,11 +401,11 @@ def volume_tree(a,rel,*,source=None):
  (p/'tree.obj').write_text('\n'.join(lines)+'\n')
  (p/'tree.mtl').write_text('newmtl crown\nKd 1 1 1\nd 1\nmap_Kd crossed.tga\nnewmtl clump\nKd 1 1 1\nd 1\nmap_Kd clumps.tga\n')
  (p/'source-vertices.json').write_text(json.dumps({'schema':'source-uv-per-obj-v-1','source_canvas_wh':[w,h],'vertices':[{'obj_v':i+1,'source_uv':[.5+v[0]*h/w,1-v[1]]} for i,v in enumerate(pts)]},indent=2))
- (p/'recipe.json').write_text(json.dumps({'schema':'source-canvas-tree-1','source_canvas_wh':[w,h],'source_mapping':str(rel),
+ (p/'recipe.json').write_text(json.dumps({'schema':'source-canvas-tree-1','source_canvas_wh':[w,h],'source_mapping':rel.as_posix(),
   'method':'4x integer source2x twice, no new detail; card planes plus masked card clumps in depth','geometry':'silhouette volume '+cls,
   'crown_pixels':[w*4,h*4],'clump_pixels':list(atlas.size),**facts,'metrics':{k:(round(v,4) if isinstance(v,float) else v) for k,v in metrics.items()}},indent=2)+'\n')
  for stale in ('crown.tga','cap.tga','core.tga','trunk.tga'):(p/stale).unlink(missing_ok=True)
- return str(rel/'tree.obj')
+ return (rel/'tree.obj').as_posix()
 
 # --- Multi-tree atlases (--all-trees) ---------------------------------------------------------------------
 # Some cards hold two to four trees or bushes side by side, and each stage billboard shows one of them through a
@@ -832,14 +834,14 @@ def spectator_raised(a,rel):
  name=Path(a.get('texture','')).stem
  if a.get('archive') not in ('frahit.bfl','fralot.bfl','finhit.bfl','finlot.bfl') or name not in RAISED_REVIEWED:return None
  src=Image.open(a['path']).convert('RGBA');p=root/rel;p.mkdir(parents=True,exist_ok=True)
- path=p/'raised.tga';raised_pose(src,name).save(path,compression=None);return str(rel/path.name)
+ path=p/'raised.tga';raised_pose(src,name).save(path,compression=None);return (rel/path.name).as_posix()
 
 def spectator(a,rel):
  p=root/rel;p.mkdir(parents=True,exist_ok=True);src=Image.open(a['path']).convert('RGBA');frames=[]
  name=Path(a.get('texture','')).stem
  if a.get('archive') in ('frahit.bfl','fralot.bfl','finhit.bfl','finlot.bfl') and (name in FOREGROUND_LIMBS or name=='spc_mn9a'):
   for i,pose in enumerate(foreground_limb_poses(src,name)):
-   path=p/f'frame-{i:02}.tga';pose.save(path,compression=None);frames.append(str(rel/path.name))
+   path=p/f'frame-{i:02}.tga';pose.save(path,compression=None);frames.append((rel/path.name).as_posix())
   return frames
  src=src.resize((src.width*2,src.height*2),Image.Resampling.NEAREST);ar=np.array(src);h,w=ar.shape[:2]
  # Subtle upper-body sway: original cutout remapped, lower 30% and feet fixed. No invented limbs.
@@ -860,7 +862,7 @@ def spectator(a,rel):
    if bottom>start and right>left:
     out[start:bottom,left:right]=ar[start+up:bottom+up,left-shift:right-shift]
    start=stop
-  path=p/f'frame-{i:02}.tga';Image.fromarray(out).save(path,compression=None);frames.append(str(rel/path.name))
+  path=p/f'frame-{i:02}.tga';Image.fromarray(out).save(path,compression=None);frames.append((rel/path.name).as_posix())
  return frames
 
 def read_archive(path, name, index):
@@ -910,7 +912,7 @@ def main():
  ap.add_argument('--output-dir',type=Path,required=True)
  ap.add_argument('--tree-geometry',choices=['shell','crossed'],default='shell',help='Experimental fixed cutout alternative; neither mode has native visual acceptance')
  ap.add_argument('--animation-gain',type=float,default=1.0,help='Experimental: multiply spectator sway distance and arm swing angle (1.0 to 4.0, default 1.0 = unchanged); not native-verified')
- ap.add_argument('--all-trees',action='store_true',help='Experimental: also convert every other individual tree texture (adaptive crown/stem; not native-verified). Default keeps the 3 reviewed mappings.')
+ ap.add_argument('--all-trees',action='store_true',help='Convert every individual tree texture (adaptive crown/stem). Without it only the 3 reviewed mappings are converted, with their older shell.')
  ap.add_argument('--check-only',action='store_true',help='Verify originals without creating output')
  args=ap.parse_args()
  if not 1.0<=args.animation_gain<=4.0:ap.error("--animation-gain expects 1.0..4.0")
@@ -950,10 +952,10 @@ def main():
     archive,leaf=key.split('/');a={**rec,'archive':archive,'texture':leaf};rel=Path(Path(archive).stem)/Path(leaf).stem
     print(f'Converting assets {i}/{total}: {leaf}',flush=True)
     source=Path(tmp)/archive/leaf;source.parent.mkdir(exist_ok=True);source.write_bytes(data[key]);a['path']=str(source)
-    if rec.get('category')=='individual-tree' and ((archive,Path(leaf).stem) in TREE_CANDIDATES or (args.tree_geometry=='crossed' and (archive,Path(leaf).stem) in CROSSED_CANDIDATES)):
+    if rec.get('category')=='individual-tree' and (((archive,Path(leaf).stem) in TREE_CANDIDATES and (args.tree_geometry=='crossed' or not args.all_trees)) or (args.tree_geometry=='crossed' and (archive,Path(leaf).stem) in CROSSED_CANDIDATES)):
      asset=(crossed_tree if args.tree_geometry=='crossed' else tree)(a,Path('trees')/rel);rows.append('\t'.join(['tree',archive,leaf,asset,'','1']));status='source-fitted-interpolated'
     elif rec.get('category') in ('individual-tree','individual-bush') and args.all_trees:
-     # Every other individual tree: crown/stem split from its own alpha. Sparse crowns use crossed planes, dense ones a silhouette volume.
+     # Every individual tree (the reviewed ones too: their lathe-turned shell smeared the leaves): crown/stem split from its own alpha. Sparse crowns use crossed planes, dense ones a silhouette volume.
      with Image.open(a['path']) as image:decoded=image.convert('RGBA')
      asset,status=convert_card(a,Path('trees')/rel,decoded,bush=rec.get('category')=='individual-bush',archive=archive,stem=Path(leaf).stem,crossed=args.tree_geometry=='crossed')
      # Placement (full canvas, alpha box) lets the runtime accept a billboard that crops only empty texels off the card.
