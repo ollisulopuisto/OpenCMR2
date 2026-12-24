@@ -217,3 +217,13 @@ two-wiper mask, median ridge generation took 5.14 to 0.53 ms; the two
 sweeps, softening and ridge together took 27.90 to 23.42 ms (12 paired
 runs, Linux x86-64, GCC 11.4). The ridge and full BGRA dirt texture matched
 byte for byte. This helps initial cockpit dirt setup; it is not an FPS result.
+
+## 2026-12-24 - Reuse the validated scores in road strip planning
+
+The stage-load road rounding pass already triangulates each cut face to
+validate it. Keep that cut's minimum-angle score for the optional strip merge
+instead of triangulating the two original faces again. The stage loader still
+triangulates and validates any proposed merged strip. Synthetic models with
+2,016 to 12,096 input faces ran about 3 to 8% faster across ten alternating
+pairs per model (GCC 11.4, Linux x86-64), with byte-identical model output.
+This is model rounding at load, not full stage-load time or frame rate.

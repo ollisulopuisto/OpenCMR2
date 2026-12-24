@@ -14,6 +14,22 @@
 #include <array>
 #include <algorithm>
 #include <regex>
+#include <cstdlib>
+#include <new>
+
+// Count actual heap requests in Apply without a machine-dependent time limit.
+static bool measuring;
+static size_t allocations;
+void* operator new(size_t size)
+{
+    if (void* p = std::malloc(size ? size : 1)) {
+        if (measuring) ++allocations;
+        return p;
+    }
+    throw std::bad_alloc();
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, size_t) noexcept { std::free(p); }
 static const double M_PI_=3.14159265358979323846;
 #define CHECK(x) do{if(!(x)){fprintf(stderr,"line %d: %s\n",__LINE__,#x);return 1;}}while(0)
 using u8=std::uint8_t;
@@ -216,6 +232,18 @@ int main(){
   CHECK(centreNew>0);
   o.interiorRows=false;CHECK(RoadRounding::Apply(in.data(),in.size(),"fra03",flat,&sf,o)&&sf.interiorEdges==0&&sf.interiorRounded==0);
   Parsed c=Parse(flat);int centreFlat=0;for(auto&v:c.pos){double r=std::hypot(v[0],v[2]);if(std::fabs(r-40)<1.0)centreFlat++;}CHECK(centreFlat<=7*2);}
+ // If no pair is eligible there is nothing to triangulate during the strip
+ // pass. The already validated individual faces should not be cut a second time.
+ {auto in=Build("T_1a",1,2.0),off=std::vector<u8>{},on=off;
+  const size_t ts=48+288+136;
+  for(uint32_t t=0;t<get32(in,32);++t) put32(in,ts+size_t(t)*76+20,t); // unique source metadata precludes every pair
+  RoadRounding::Options o;RoadRounding::Stats st;
+  auto apply=[&](bool merge,std::vector<u8>&out){o.mergePairs=merge;allocations=0;measuring=true;
+   const bool done=RoadRounding::Apply(in.data(),in.size(),"fra03",out,&st,o);measuring=false;return done;};
+  CHECK(apply(false,off));const size_t withoutPairs=allocations;
+  CHECK(apply(true,on)&&st.mergedPairs==0&&st.roundedEdges>0&&on==off);
+  CHECK(allocations<=withoutPairs+1); // the optional score array is the only extra allocation
+ }
  // Refusals leave the output untouched.
  std::vector<u8> in=Build("T_1a"),out={1,2,3};
  CHECK(!RoadRounding::Apply(in.data(),in.size(),"xyz01",out)&&out.size()==3);          // no road pattern

@@ -359,6 +359,21 @@ int main() {
             printf("FAIL lamp %.1f ahead: %d lights, soft start %.3f, expected %.3f\n", ahead, n, n ? fl[0].startRamp : -1.0f, expected); failures++;
         }
     }
+    // Headlights of a car behind, shining past the camera: whole as far back as a bonnet camera's own lamps, fading evenly,
+    // gone at 8 units. Kenya 8's start has a car 19 back, which showed as two cones in the sky.
+    {   float last = 1.0f;
+        for (double back : {0.5, 2.0, 4.0, 5.0, 6.0, 7.0, 8.0, 19.0}) {
+            SceneNode view = {}; matFromYPR(&view.world, 0, 0, 0, 0, 0);
+            FixVector pos = {-49152, -20000, (int)(-back * 65536)}, dir = {0, 3277, 65454};
+            LightField_Clear(); LightField_Add(&pos, &dir, 65536, 65536, 65536, 65536);
+            GfxFogLight fl[LIGHT_FIELD_MAX];
+            const float shown = FogBeam_ProjectLights(fl, LIGHT_FIELD_MAX, &view, 1920.0f, 1080.0f, (float)P33, (float)P43) ? fl[0].intensity : 0.0f;
+            if (back <= 4.0 ? shown < 0.99f : back >= 8.0 ? shown != 0.0f : shown >= last || shown <= 0.0f) {
+                printf("FAIL lamp %.1f behind the camera: strength %.2f after %.2f\n", back, shown, last); failures++;
+            }
+            last = shown;
+        }
+    }
     printf(failures==0 ? "SWEEP CLEAN\n" : "SWEEP: %d failures\n", failures);
     return failures != 0;
 }

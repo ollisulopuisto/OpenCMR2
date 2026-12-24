@@ -56,6 +56,11 @@ inline int FogBeam_ProjectLights(GfxFogLight *fogLights, int maxLights, SceneNod
         const bool lampIn = vView.z >= 0x10000, endIn = hasBeam && endView.z >= 0x10000;
         if (!lampIn && !endIn)
             continue;   // the whole beam sits behind the camera
+        // A lamp well behind the camera (a following car's, 19 units back at Kenya 8's start) lights the air all around the
+        // viewer. Started at the lens like a bonnet camera's own lamps, it painted two hard cones in the sky: fade it out.
+        const float behind = -vView.z / 65536.0f, fade = behind <= 4.0f ? 1.0f : behind >= 8.0f ? 0.0f : (8.0f - behind) / 4.0f;
+        if (fade <= 0.0f)
+            continue;
         FixVector anchorView = vView;
         if (!lampIn) {
             // Bonnet/bumper cameras sit within a unit of the lamps: the lamp is
@@ -169,7 +174,7 @@ inline int FogBeam_ProjectLights(GfxFogLight *fogLights, int maxLights, SceneNod
         // the same fade in, gone at 4 units (the chase cameras are farther away).
         const float ahead = vView.z / 65536.0f, near_ = ahead <= 3.0f ? 1.0f : ahead >= 4.0f ? 0.0f : 4.0f - ahead;
         fl->startRamp = lampIn ? (tail && hasBeam ? -1.0f : 0.33f * near_) : 0.33f;
-        fl->intensity = src->intensity / 65536.0f * (src->fogScale > 0 ? src->fogScale / 65536.0f : 1.0f);
+        fl->intensity = src->intensity / 65536.0f * (src->fogScale > 0 ? src->fogScale / 65536.0f : 1.0f) * fade;
         fl->r = src->r / 65536.0f;
         fl->g = src->g / 65536.0f;
         fl->b = src->b / 65536.0f;

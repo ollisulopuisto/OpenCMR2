@@ -1645,8 +1645,20 @@ void FrontendSession_InitFreshRace(void)
     // OpenCMR2 diagnostics (--capture-stage): the capture demo drives the requested stage.
     int country, stage;
     if (AttractCapture::StageOverride(&country, &stage)) {
-        RallyData_SetCountrySelectionBits((BYTE)country);
-        RallyData_SetStageSelectionAndRefreshFlags((BYTE)stage);
+        if (country == 9) { // an arcade circuit: chosen by row and column, not by country and stage
+            GameInfo_SetConfiguredGameMode(6);
+            GameInfo_SetConfiguredDifficulty(2);
+            RallyData_SetSecondarySelectionNibble(5);
+            RallyData_SetSelectionBits10To11(stage / 3);
+            RallyData_SetSelectionBits12To13(stage % 3);
+            RallyData_FillEventSlotSelections();
+            static const BYTE countries[8] = { 6, 3, 1, 4, 0, 2, 5, 7 }; // Race_BuildSelectionPaths
+            RallyData_SetCountrySelectionBits(countries[stage]);
+            RallyData_SetStageSelectionAndRefreshFlags(0);
+        } else {
+            RallyData_SetCountrySelectionBits((BYTE)country);
+            RallyData_SetStageSelectionAndRefreshFlags((BYTE)stage);
+        }
         Sys_Log("capture: demo stage overridden to country %d stage %d", country, stage);
     }
 }
