@@ -110,8 +110,10 @@ tunnel blur now stops at the door mirror's outline instead of smearing over it. 
 Checked: tests/cockpit_draw.cpp (fails without the change); France 1 old and new pictures of one car per cockpit model.
 With the glass out of the way the own headlight beams showed as a hard white patch at the foot of the windscreen; lamps up to 4
 units ahead now fade in like a bonnet camera's (FogBeamProjection.h, tests/fog_beam_scene_matrix.cpp).
-Also looked at, with forced weather: heavy rain (Subaru), heavy rain with a cracked windscreen (Focus), heavy snow (Lancer).
-Not checked: night, OpenGL on screen, frame times.
+Also looked at, with forced weather: heavy rain (Subaru), heavy rain with a cracked windscreen (Focus), heavy snow (Lancer)
+and 22:00 on France 1 (Subaru). Not checked: OpenGL on screen, frame times.
+Split screen (arcade 1, two players set up as the menu does, chase views) and a six-car arcade race also ran with the new look:
+nothing wrong seen. Not seen: rain or a cockpit in split screen, damage from a real crash.
 # Every stage photographed; headlights from behind no longer drawn in the sky (24 December 2026)
 
 --capture-stage reached stages 0-5 only, so the earlier "all 48 stages" survey had missed stages 7-10 of each country, the special
