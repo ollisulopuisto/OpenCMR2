@@ -272,7 +272,8 @@ void State(const GfxMatrix &m,bool tree=false,const CardLight &light=CardLight()
     // litCard keeps the current lighting state: the deferred object pass draws the cards (mesh flag 0x20) with it.
     Gfx_PushState();Gfx_SetTransform(GFX_TRANSFORM_WORLD,&m);if(!light.litCard)Gfx_SetLighting(FALSE);
     Gfx_SetDepthTest(TRUE);Gfx_SetDepthWrite(TRUE);Gfx_SetCullMode(GFX_CULL_NONE);
-    Gfx_SetAlphaBlend(TRUE);Gfx_SetSrcBlend(GFX_BLEND_SRCALPHA);Gfx_SetDestBlend(GFX_BLEND_INVSRCALPHA);
+    // Not blended: the edge writes depth, so what it let through (the sky) stayed in front of bushes drawn later, as a pale line.
+    Gfx_SetAlphaBlend(FALSE);
     Gfx_SetAlphaTest(TRUE);Gfx_SetAlphaFunc(GFX_CMP_GREATER);Gfx_SetAlphaRef(127);
     Gfx_SetStageColorOp(0,GFX_TOP_MODULATE);Gfx_SetStageColorArg1(0,GFX_TA_TEXTURE);Gfx_SetStageColorArg2(0,GFX_TA_DIFFUSE);
     Gfx_SetStageAlphaOp(0,GFX_TOP_MODULATE);Gfx_SetStageAlphaArg1(0,GFX_TA_TEXTURE);Gfx_SetStageAlphaArg2(0,GFX_TA_DIFFUSE);

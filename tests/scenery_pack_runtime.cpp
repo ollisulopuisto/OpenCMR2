@@ -75,10 +75,13 @@ static unsigned treeSamples=0,atlasSamples=0;
 #include <functional>
 static std::function<void(const std::vector<GfxVertex>&)> GfxDrawHook; // sees every draw's vertices, in order
 static bool samplingValid=true;
+// Leaves are cut out, never blended: a half clear edge that writes depth keeps the sky's colour in front of what is drawn later behind it.
+static bool cutValid=true;static int cutDraws=0;
 struct Capture: GfxExecutor {
  bool SetVideoMode(int,int,bool)override{return true;} void SetFullscreen(bool)override{}
  void Execute(GfxFrame &frame,std::vector<GfxTexture*>&,GfxReadback&,bool,bool,bool)override{
  for(auto &c:frame.commands)if(c.type==GFX_CMD_DRAW){draws++;auto &s=frame.states[c.state];world=s.world;bound=s.stages[0].texture;capturedLit=s.lighting;capturedFactor=s.textureFactor;capturedStage1=s.stages[1].colorOp;
+ cutDraws++;cutValid&=s.alphaTest&&s.alphaFunc==GFX_CMP_GREATER&&s.alphaRef==127&&s.depthWrite&&!s.alphaBlend;
  if(bound&&bound->mipLevels>1){++treeSamples;
   samplingValid &= s.stages[0].minFilter==GFX_FILTER_LINEAR&&s.stages[0].magFilter==GFX_FILTER_LINEAR&&s.stages[0].mipFilter==GFX_MIPFILTER_LINEAR;
   unsigned opaque=0;for(size_t i=3;i<bound->levels[0][0].size();i+=4)opaque+=bound->levels[0][0][i]>=128;
@@ -696,7 +699,7 @@ if(argc<2)return 0;base=argv[1];legacy=argc>2&&!strcmp(argv[2],"legacy");separat
   SceneryPack_RegisterArchive(&archive,e.archive.c_str());strcpy(source.name,(e.source+".dds").c_str());
   CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);entries++;}
  printf("loaded/drawn%u actualmanifestentries\n",entries);
- SceneryPack_Clear();CHECK(!SceneryPack_Draw(&object,(float*)&billboard));Gfx_Shutdown();puts("actual pack runtime draw, matrix, frames, clear: pass");
+ SceneryPack_Clear();CHECK(!SceneryPack_Draw(&object,(float*)&billboard));Gfx_Shutdown();CHECK(cutValid&&cutDraws>0);puts("actual pack runtime draw, matrix, frames, clear: pass");
 }
 
 bool France1Textures_IsVerifiedCutout(Texture*){return fixedMode&&verifiedFixed;}

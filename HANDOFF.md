@@ -1,3 +1,11 @@
+# No pale line round near trees and bushes (24 December 2026)
+
+The 3D trees (SceneryPack.cpp State) were cut at half clear AND blended while writing depth: the half clear edge took the sky's colour and
+kept it in front of bushes drawn later. Now only cut. Seen in France 1, same places before and after: line gone, holes in the leaves
+clean, outline against the sky as smooth as before (the picture's edge smoothing does that). Frame times: no difference beyond the noise
+of four alternating runs. Test: scenery_pack_runtime (fails with blending on). Look change on every stage with 3D trees; other countries
+not looked at.
+
 # iPad: one thumb only steers, the other has the gas with four sectors (24 December 2026)
 
 The owner's design, after two directions on both rails turned out difficult. TOUCH_MODE_SECTORS, the new standard (input.touch_mode 2;
