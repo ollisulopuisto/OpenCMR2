@@ -48,7 +48,7 @@ extern SceneNode *g_unk0x0059be6c;
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "cockpit draw: line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 
-enum { DOOR = 1, PILLAR, ROOF, FLOOR, BODY, CRACKED, BROKEN, WHEEL, NEW_DOOR, TEXTURES };
+enum { DOOR = 1, PILLAR, ROOF, FLOOR, BODY, CRACKED, BROKEN, WHEEL, NEW_DOOR, TINTED, CUT_OUT, STICKER, TEXTURES };
 static Texture textures[TEXTURES];
 
 // Driver's door, pillar, roof and floor, x forward, half width 0.7: the passenger's side is open, as in the game.
@@ -83,6 +83,15 @@ static std::string Order(const Capture *capture, int door)
         if (step && (order.empty() || order.back() != step)) order += step;
     }
     return order;
+}
+
+// Alpha of every texel of a 4x4 texture: the first `solid` ones 255, the rest `alpha`.
+static void Paint(int texture, int solid, int alpha)
+{
+    GfxLockedRect r = {};
+    Gfx_LockTexture(textures[texture].pSurface, 0, 0, &r);
+    for (int i = 0; i < 16; i++) ((DWORD *)((BYTE *)r.pixels + i / 4 * r.pitch))[i % 4] = (DWORD)(i < solid ? 255 : alpha) << 24;
+    Gfx_UnlockTexture(textures[texture].pSurface, 0, 0);
 }
 
 int main()
@@ -239,6 +248,43 @@ int main()
     CHECK(writesDepth(&windowNode, cockpit) == 0);
     CHECK(writesDepth(&windowNode, chase) == 1);
     CHECK(writesDepth(&interior, cockpit) == 1);
+
+    // The cockpit model's own windscreen, as every shipped car has it: solid vertices, a tinted texture with the solid
+    // frame in it, in one mesh with a sun strip and a cut-out. Only the tint must leave the scenery's depth alone; its solid
+    // texels are drawn first, with depth.
+    Paint(TINTED, 4, 100);
+    Paint(CUT_OUT, 8, 0);
+    Paint(STICKER, 16, 0);
+    TestMesh glass;
+    for (int texture : {TINTED, CUT_OUT, STICKER}) glass.Quad(low, high, highR, lowR, texture);
+    glass.Finish();
+    glass.mesh.flags |= 0x8 | MESH_FLAG_GLASS_NO_ZWRITE;
+    static SceneNode glassNode;
+    Place(glassNode, &interior, 7, &glass.mesh);
+    g_viewRecords[0].type = cockpit;
+    extern int g_depthSortDrawLists;
+    auto passes = [&] {   // per draw: texture, depth written or not, lowest alpha kept
+        Game_DrawViewMaskNode(&glassNode, 0);
+        capture->Take();
+        std::string s;
+        for (const CapturedDraw &d : capture->draws)
+            for (int t : {TINTED, CUT_OUT, STICKER})
+                if (TextureOf(d) == textures[t].pSurface)
+                    s += (t == TINTED ? "tint" : t == CUT_OUT ? "cut" : "sticker") + std::string(d.state.depthWrite ? "+" : "-") + std::to_string(d.state.alphaRef) + " ";
+        return s;
+    };
+    const int sorted = g_depthSortDrawLists;
+    g_depthSortDrawLists = 1;
+    CHECK(passes() == "tint+250 tint-1 cut+1 sticker+1 ");
+    Paint(TINTED, 16, 0);     // repainted solid: noticed
+    CHECK(passes() == "tint+1 cut+1 sticker+1 ");
+    Paint(TINTED, 4, 100);
+    glass.mesh.flags &= ~MESH_FLAG_GLASS_NO_ZWRITE;   // the option off, or not a cockpit
+    CHECK(passes() == "tint+1 cut+1 sticker+1 ");
+    glass.mesh.flags |= MESH_FLAG_GLASS_NO_ZWRITE;
+    g_depthSortDrawLists = 0;   // drawn without blending: nothing to see through, one draw
+    CHECK(passes() == "tint+1 cut+1 sticker+1 ");
+    g_depthSortDrawLists = sorted;
     Sys_SetOptionTemporary("video.cockpit_glass_fog", 0);
     CHECK(writesDepth(&windowNode, cockpit) == 1);
     Sys_SetOptionTemporary("video.cockpit_glass_fog", 1);
@@ -280,6 +326,6 @@ int main()
     interior2.pObject = &cabin.mesh;
     WindshieldGlass_ResetCache();
     CHECK(cabinOrder(&interior2, cockpit, 0, 1, DOOR) == "IF");
-    puts("cockpit draw: glass resolved late, dirt and cracks on the pane, window depth, closed cabin in order");
+    puts("cockpit draw: glass resolved late, dirt and cracks on the pane, window and windscreen depth, closed cabin in order");
     return 0;
 }

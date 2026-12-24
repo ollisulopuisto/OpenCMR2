@@ -170,7 +170,10 @@ inline int FogBeam_ProjectLights(GfxFogLight *fogLights, int maxLights, SceneNod
         // Lamp at/behind the near plane (bonnet, bumper, car-mounted cameras): the anchor is the beam's near-plane crossing, which showed as two
         // bright spots beside the camera. Fade the wedge in over a third of the screen height from there.
         // startRamp < 0 marks a bounded tail beam: the shader fades it out at its own projected end (fog.frag).
-        fl->startRamp = lampIn ? (tail && hasBeam ? -1.0f : 0.0f) : 0.33f;
+        // Cockpit: the own lamps are 1 to 3 units ahead, behind the bonnet, and showed as a hard white patch at the foot of the windscreen;
+        // the same fade in, gone at 4 units (the chase cameras are farther away).
+        const float ahead = vView.z / 65536.0f, near_ = ahead <= 3.0f ? 1.0f : ahead >= 4.0f ? 0.0f : 4.0f - ahead;
+        fl->startRamp = lampIn ? (tail && hasBeam ? -1.0f : 0.33f * near_) : 0.33f;
         fl->intensity = src->intensity / 65536.0f * (src->fogScale > 0 ? src->fogScale / 65536.0f : 1.0f) * fade;
         fl->r = src->r / 65536.0f;
         fl->g = src->g / 65536.0f;
