@@ -178,7 +178,7 @@ void Sys_SetOptionTemporary(const char *name, int value);
 const char *Sys_GetLaunchSummary(int line);
 /* --attract-capture: output folder (NULL when off) plus interval seconds and shot count. */
 const char *Sys_GetCaptureDir(int *intervalSeconds, int *count);
-/* --capture-stage: TRUE with the country (0..7) and stage (0..5) the capture demo drives. */
+/* --capture-stage: TRUE with the country and stage the capture demo drives (country 9: arcade circuit 0..7). */
 BOOL Sys_GetCaptureStage(int *country, int *stage);
 /* --capture-repeat: how many times the capture demo runs in one launch (1 = once). */
 int Sys_GetCaptureRepeat(void);

@@ -260,9 +260,12 @@ struct EnhancementOptions {
             if(value.empty())error="--replay-export needs an output folder";else replayExportDir=value;
         }
         if(key=="--capture-stage"){
-            // Diagnostics: the attract demo of an --attract-capture run drives COUNTRY:STAGE (0-7:0-5) instead of its first setup.
+            // Diagnostics: the attract demo of an --attract-capture run drives COUNTRY:STAGE instead of its first setup.
+            // 0-7:0-9 the rally stages, 0-7:10 the special stage where the country has one, 8:10-11 the two in Japan, 9:0-7 the
+            // arcade circuits.
             int c=-1,st=-1;char tail=0;
-            if(sscanf(value.c_str(),"%d:%d%c",&c,&st,&tail)!=2||c<0||c>7||st<0||st>5)error="--capture-stage expects COUNTRY:STAGE (0..7:0..5)";
+            if(sscanf(value.c_str(),"%d:%d%c",&c,&st,&tail)!=2||c<0||c>9||st<(c==8?10:0)||st>(c==8?11:c==9?7:10))
+                error="--capture-stage expects COUNTRY:STAGE (0..7:0..10, 8:10..11 Japan, 9:0..7 arcade)";
             else{captureCountry=c;captureStage=st;}
         }
         if(key=="--capture-repeat"){
@@ -444,7 +447,8 @@ inline const char *EnhancementHelp(){return
 "                              command is saved as export-command.txt either way)\n"
 "  --capture-interval SEC      Seconds of stage clock between shots (1..60, default 5)\n"
 "  --capture-count N           Number of shots (1..120, default 7 = 0..30 s)\n"
-"  --capture-stage C:S         Attract capture only: drive country C (0 Finland .. 7 UK), stage S (0..5)\n"
+"  --capture-stage C:S         Attract capture only: drive country C (0 Finland .. 7 UK), stage S (0..9; 10 the special\n"
+"                              stage of 1, 3, 5, 7), 8:10 and 8:11 Japan, 9:0..9:7 the arcade circuits\n"
 "                              instead of the first demo setup. Only stages with a Game/DemoRuns\n"
 "                              replay keep driving (France 2:0, Sweden 3:0, Kenya 5:2); boot movies are skipped\n"
 "  --capture-repeat N          Attract capture only: play the demo N times (1..20) in one launch, back\n"
