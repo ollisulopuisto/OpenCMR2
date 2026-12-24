@@ -458,6 +458,8 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
  for(size_t v=0;v<wxz.size();v++)if(moved((int)v))for(int f:vertFaces[v])if(faces[f].road)touched.push_back(f);
  std::sort(touched.begin(),touched.end());touched.erase(std::unique(touched.begin(),touched.end()),touched.end());
  std::vector<std::vector<std::array<int,3>>> faceTris(nf);std::vector<std::vector<PV>> facePoly(nf);
+ // The strip pass needs the same score the validated single-face cut produced.
+ std::vector<double> faceWorst(opt.mergePairs ? nf : 0);
  // Plan overlap of two triangles' interiors (touching is not overlap).
  auto overlap=[&](const V2 t[3],const V2 u[3]){auto sep=[&](const V2 x[3],const V2 y[3]){for(int k=0;k<3;k++){V2 p=x[k],q=x[(k+1)%3],r=x[(k+2)%3];double side=Cross(p,q,r)>0?1:-1;
     bool all=true;for(int i=0;i<3&&all;i++)if(Cross(p,q,y[i])*side>1e-6)all=false;if(all)return true;}return false;};
@@ -488,7 +490,7 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
  {std::vector<char> dirty(nf,1),ledgeDirty(edges.size(),1);
  for(int iter=0;iter<30;iter++){std::vector<int> bad;
   for(int fi:touched){if(!dirty[fi])continue;dirty[fi]=0;if(!split(fi)){facePoly[fi].clear();faceTris[fi].clear();continue;}facePoly[fi]=polygon(fi);
-   if(!triangulate(facePoly[fi],area(faces[fi])>0?1:-1,faceTris[fi],nullptr)||!surfaceOk(facePoly[fi],faceTris[fi],{fi})){bad.push_back(fi);faceTris[fi].clear();}}
+   if(!triangulate(facePoly[fi],area(faces[fi])>0?1:-1,faceTris[fi],opt.mergePairs?&faceWorst[fi]:nullptr)||!surfaceOk(facePoly[fi],faceTris[fi],{fi})){bad.push_back(fi);faceTris[fi].clear();}}
   {std::vector<int> culprits;for(int fi:touched){if(faceTris[fi].empty())continue;if(!coverOk(fi,culprits)){bad.push_back(fi);bad.insert(bad.end(),culprits.begin(),culprits.end());}}}
   for(size_t ei=0;ei<edges.size();ei++)if(edges[ei].kind==0&&ledgeDirty[ei]){ledgeDirty[ei]=0;if(!ledge((int)ei))bad.push_back(edges[ei].near);}
   std::sort(bad.begin(),bad.end());bad.erase(std::unique(bad.begin(),bad.end()),bad.end());
@@ -504,7 +506,7 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
  // triangles and the merged surface stays on the original one.
  std::vector<int> mate(nf,-1);std::vector<std::vector<PV>> mergedPoly(nf);std::vector<std::vector<std::array<int,3>>> mergedTris(nf);
  if(opt.mergePairs)for(int fi:touched){if(mate[fi]>=0||faceTris[fi].empty())continue;const Face&f=faces[fi];int bestG=-1;double bestGain=0.05;std::vector<PV> bestPoly;std::vector<std::array<int,3>> bestTri;
-  const double sign=area(f)>0?1:-1;double wf=0;{std::vector<std::array<int,3>> tf;triangulate(facePoly[fi],sign,tf,&wf);}
+  const double sign=area(f)>0?1:-1,wf=faceWorst[fi];
   for(int k=0;k<3;k++){int a=f.weld[k],b=f.weld[(k+1)%3];{auto it=edgeOf.find(ekey(a,b));if(it!=edgeOf.end()&&!plan[it->second].empty())continue;}
    auto it=edgeFaces.find(ekey(a,b));if(it==edgeFaces.end()||it->second.size()!=2)continue;int gi=it->second[0]==fi?it->second[1]:it->second[0];
    if(gi==fi||mate[gi]>=0)continue;const Face&g=faces[gi];if(g.mesh!=f.mesh||(area(g)>0)!=(area(f)>0)||std::fabs(area(g))<1e-6)continue;
@@ -518,9 +520,9 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
    // f from corner k+1 around to corner k, then g strictly between its a and b corners.
    std::vector<PV> mp;for(int i=i1;;i=(i+1)%(int)pf.size()){mp.push_back(pf[i]);if(i==i0)break;}
    for(int j=(j0+1)%(int)pg.size();j!=j1;j=(j+1)%(int)pg.size())mp.push_back(pg[j]);
-   std::vector<std::array<int,3>> mt,tg;double wm=0,wg=10;
+   std::vector<std::array<int,3>> mt;double wm=0;
    if(!triangulate(mp,sign,mt,&wm))continue;
-   if(!faceTris[gi].empty()&&!triangulate(pg,sign,tg,&wg))continue;
+   const double wg=faceTris[gi].empty()?10:faceWorst[gi];
    double gain=wm-std::min(wf,wg);if(gain<=bestGain)continue;
    if(!surfaceOk(mp,mt,{fi,gi}))continue;
    bestGain=gain;bestG=gi;bestPoly=mp;bestTri=mt;}
