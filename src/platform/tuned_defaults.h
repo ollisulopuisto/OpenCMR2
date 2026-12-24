@@ -23,7 +23,7 @@ static const TunedDefault kTunedDefaults[] = {
 // iPad ran smoothly without them). Android stays off until a build is known to work and its frame rate seen; Linux has not been looked at.
 // Drawing only, each still has its own option. generic_strips also needs the prepared textures (--textures uprez).
 static const TunedDefault kDesktopDefaults[] = {
-    {"video.road_crest_rounding", 1}, {"video.bank_rounding", 1}, {"video.cockpit_cabin_hull", 1}, {"video.cockpit_full_interior", 1},
+    {"video.road_crest_rounding", 1}, {"video.bank_rounding", 1}, {"video.smooth_cutouts", 1}, {"video.cockpit_cabin_hull", 1}, {"video.cockpit_full_interior", 1},
     {"video.generic_strips", 1}, {"video.spectator_react", 1}, {"video.particle_light", 1},
     {"video.road_round", 1},   // --roads round; every other --roads turns it off
 };

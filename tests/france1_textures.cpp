@@ -15,7 +15,7 @@ unsigned int CGraphics::m_textureCount=0;
 struct France1TexturesTestAccess{static void Set(D3DTextureManager*p,unsigned n){CGraphics::m_pTextureManager=p;CGraphics::m_textureCount=n;}};
 static std::string root,original;static bool uprez=false;
 static std::vector<char> geometry;
-extern "C" int Sys_GetOption(const char*,int x){return uprez?1:x;}
+extern "C" int Sys_GetOption(const char*key,int x){return !strcmp(key,"video.smooth_cutouts")?0:uprez?1:x;}
 extern "C" const char*Sys_GetTextureDirectory(){return root.c_str();}
 void*CGenericFileLoader::FindFile(GenericFile*,char*,BYTE*,DWORD*n,BYTE){*n=geometry.size();return geometry.data();}
 extern "C" void Sys_Log(const char*,...){}

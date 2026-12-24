@@ -1,6 +1,7 @@
 #include "port/types.h"
 #include "port/msvcrt.h"
 #include "France1Textures.h"
+#include "CutoutEdge.h"
 #include "StageGates.h"
 #include "Texture.h"
 #include "Graphics.h"
@@ -87,6 +88,8 @@ bool France1Textures_Apply(Texture *texture,const void*bytes,unsigned size){
  unsigned wantLevels=1;for(unsigned a=w,b=h;a>1||b>1;a=std::max(1u,a/2),b=std::max(1u,b/2))++wantLevels;
  if(levels!=wantLevels)return false;
  size_t total=20;unsigned a=w,b=h;for(unsigned i=0;i<levels;i++){total+=a*b*4;a=std::max(1u,a/2);b=std::max(1u,b/2);}if(total!=raw.size())return false;
+ // The largest picture only: from the second on a step is no larger than a pixel on the screen.
+ const bool smoothed=uprez&&Sys_GetOption("video.smooth_cutouts",0)!=0&&CutoutEdge::Smooth((unsigned char*)raw.data()+20,(int)w,(int)h);
  GfxTexture *replacement=Gfx_CreateTexture(w,h,GFX_FORMAT_BGRA8,levels,0);if(!replacement)return false;
  size_t offset=20;a=w;b=h;
  for(unsigned i=0;i<levels;i++){
@@ -114,7 +117,7 @@ bool France1Textures_Apply(Texture *texture,const void*bytes,unsigned size){
   }
  }
  Gfx_SetTextureReplacement(texture->pSurface,replacement); // original dimensions/UVs survive rollback
- Sys_Log("textures: source2x applied %s (%ux%u, %u mips)",source->file,w,h,levels);return true;
+ Sys_Log("textures: source2x applied %s (%ux%u, %u mips%s)",source->file,w,h,levels,smoothed?", smooth outline":"");return true;
 }
 
 // Feature mask of the live verified stage row (StageGates.h); 0 when refused.
