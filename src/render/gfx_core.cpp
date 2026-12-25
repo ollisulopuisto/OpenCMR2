@@ -1163,6 +1163,12 @@ extern "C" void Gfx_UnlockVertexBuffer(GfxVertexBuffer *)
 {
 }
 
+extern "C" void Gfx_SetVertexBufferFinal(GfxVertexBuffer *buffer)
+{
+    if (buffer != NULL)
+        buffer->lastLockFrame = s_presentedFrames - kStaticAfterFrames;   // a lock starts the wait again
+}
+
 extern "C" void Gfx_DrawPrimitiveVB(int primitive, GfxVertexBuffer *buffer, DWORD firstVertex, DWORD vertexCount)
 {
     s_traceCaller = __builtin_return_address(0);

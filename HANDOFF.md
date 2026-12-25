@@ -1,3 +1,11 @@
+# New trees are not copied into their first frames (25 December 2026)
+
+After "Swaying trees stay on the graphics chip" a tour of 24 places in Finland 1 was no faster (51.2 before, 50.9 fps after, one run each)
+and its largest frame still copied 137 MB: a vertex buffer is used only after four frames without a lock, until then its vertices go into
+each frame, and at a stage start or a camera cut every tree in view is new. Gfx_SetVertexBufferFinal says that a buffer will not
+change; the trees and the 3D strips do so. Same picture. Test: scenery_pack_runtime (nothing copied in a tree's first frame).
+UNVERIFIED: the gain in the game.
+
 # Prepared packs for iPad and Android (25 December 2026)
 
 3D trees, crowds and better textures on a device: a computer writes one folder, the user copies it. docs/PREPARED-PACKS.md.
