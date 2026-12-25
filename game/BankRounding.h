@@ -48,7 +48,7 @@ public:
   std::vector<std::string> names=RoadRounding::TextureNames(in,n);std::vector<char> slot(names.size());{std::regex rx(pattern,std::regex::icase|std::regex::optimize);for(size_t i=0;i<names.size();i++)slot[i]=std::regex_search(names[i],rx);}
   struct P{double x,y,z;};struct Face{int v[3];double gx,gz,up,area;bool road,ground,near;};std::vector<P> pts;std::vector<Face> faces;std::map<std::tuple<long long,long long,long long>,int> weld;
   for(auto&M:m.mesh){std::vector<int> local(M.vc);for(uint32_t i=0;i<M.vc;i++){const uint8_t*v=in+m.vs+size_t(M.v0+i)*48;const P p{F32(v),F32(v+4),F32(v+8)};if(!std::isfinite(p.x+p.y+p.z)||std::fabs(p.x)>1e6||std::fabs(p.z)>1e6)return false;
-    auto it=weld.emplace(std::make_tuple(llround(p.x*1e3),llround(p.y*1e3),llround(p.z*1e3)),(int)pts.size());if(it.second)pts.push_back(p);local[i]=it.first->second;}
+    auto it=weld.try_emplace(std::make_tuple(llround(p.x*1e3),llround(p.y*1e3),llround(p.z*1e3)),(int)pts.size());if(it.second)pts.push_back(p);local[i]=it.first->second;}
    for(uint32_t t=0;t<M.tc;t++){const uint8_t*r=in+m.ts+size_t(M.t0+t)*76;Face f;for(int k=0;k<3;k++){const uint32_t id=U16(r+64+k*2);if(id>=M.vc)return false;f.v[k]=local[id];}
     if(f.v[0]==f.v[1]||f.v[1]==f.v[2]||f.v[2]==f.v[0])continue;int32_t s;memcpy(&s,r+4,4);f.road=s>=0&&size_t(s)<slot.size()&&slot[s];
     const P&a=pts[f.v[0]],&b=pts[f.v[1]],&c=pts[f.v[2]];const double ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z,vx=c.x-a.x,vy=c.y-a.y,vz=c.z-a.z,nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,l=std::sqrt(nx*nx+ny*ny+nz*nz);

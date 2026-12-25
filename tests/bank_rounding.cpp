@@ -3,6 +3,23 @@
 #include "BankRounding.h"
 #include <array>
 #include <cstdio>
+#include <cstdlib>
+#include <new>
+
+// Count heap requests while building the bank field, not while making the fixture.
+static bool measuring;
+static size_t allocations;
+void* operator new(size_t size)
+{
+    if (void* p = std::malloc(size ? size : 1)) {
+        if (measuring) ++allocations;
+        return p;
+    }
+    throw std::bad_alloc();
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, size_t) noexcept { std::free(p); }
+
 #define CHECK(x) do{if(!(x)){fprintf(stderr,"bank rounding: line %d: %s\n",__LINE__,#x);return 1;}}while(0)
 using u8=std::uint8_t;
 static void P32(std::vector<u8>&b,size_t o,uint32_t v){memcpy(&b[o],&v,4);}
@@ -11,10 +28,13 @@ static float GF(const std::vector<u8>&b,size_t o){float v;memcpy(&v,&b[o],4);ret
 // Across the road: field, wall, verge, road, verge, bank, field. The bank bends with the road at x = 100.
 static const double Z[]={-24,-6.02,-6,-4,4,7,10,26},Y[]={2,2,0,0,0,0,3,3.4};static const int COLS=8,ROWS=21;enum{ROAD=3,WALL=1};
 static double Bend(double x){return x<100?0:0.25*(x-100);}
-static std::vector<u8> Build(){
+static std::vector<u8> Build(bool duplicateVertices=false){
  struct M{std::vector<float> v;std::vector<int> t,tex;}m[2];
  auto vid=[&](M&q,int i,int c){const float x=(float)(i*10),z=(float)(Z[c]+Bend(i*10)),y=(float)Y[c];for(size_t k=0;k<q.v.size()/3;k++)if(q.v[k*3]==x&&q.v[k*3+1]==y&&q.v[k*3+2]==z)return (int)k;q.v.insert(q.v.end(),{x,y,z});return (int)q.v.size()/3-1;};
  for(int i=0;i+1<ROWS;i++)for(int c=0;c+1<COLS;c++){M&q=m[c<5?0:1];const int a=vid(q,i,c),b=vid(q,i,c+1),d=vid(q,i+1,c),e=vid(q,i+1,c+1);q.t.insert(q.t.end(),{a,b,d,b,e,d});q.tex.insert(q.tex.end(),2,c==ROAD?0:1);}
+ // Add unused vertices that weld to the same millimetre keys. Triangles still
+ // reference the original vertices, so the first position for each key wins.
+ if(duplicateVertices)for(auto&q:m){auto copy=q.v;for(size_t i=0;i<copy.size();i+=3)copy[i]+=0.0002f;q.v.insert(q.v.end(),copy.begin(),copy.end());}
  uint32_t nv=0,nt=0;for(auto&q:m){nv+=q.v.size()/3;nt+=q.t.size()/3;}
  const size_t ms=48,ts=ms+2*288+136,vs=ts+nt*76,ls=vs+nv*48,end=ls+nv*4;std::vector<u8> b(end+4*260,0);memcpy(&b[0],"PP_F",4);P32(b,8,(uint32_t)end);P32(b,12,(uint32_t)(end+260));P32(b,20,nv);P32(b,32,nt);b[26]=2;b[30]=1;
  strcpy((char*)&b[end+260],"T_1a");strcpy((char*)&b[end+520],"Gr_1a");uint32_t vo=0,to=0;
@@ -35,6 +55,18 @@ static int Open(const Mesh3&q){int n=0;for(auto&e:Edges(q))n+=e.second.size()==1
 
 int main(){
  const std::vector<u8> in=Build();BankRounding::Options opt;BankRounding::Shape shape;CHECK(shape.Build(in.data(),in.size(),".\\Game\\Tracks\\FRANCE\\FRA03",opt));
+ // Duplicates increase the local index array's size but must not allocate weld nodes.
+ {const auto duplicate=Build(true);BankRounding::Shape original,withDuplicates;
+  auto countBuild=[&](BankRounding::Shape&candidate,const std::vector<u8>&data){allocations=0;measuring=true;
+   const bool ready=candidate.Build(data.data(),data.size(),"fra03",opt);measuring=false;return ready;};
+  CHECK(countBuild(original,in));const size_t originalAllocations=allocations;
+  CHECK(countBuild(withDuplicates,duplicate));
+  CHECK(original.Patches()==withDuplicates.Patches()&&original.Most()==withDuplicates.Most());
+  for(double x:{53.0,55.0,127.0})for(double z:{7.5,8.5,9.5})
+   CHECK(original.Fixed(x,z-7,z+Bend(x))==withDuplicates.Fixed(x,z-7,z+Bend(x)));
+  if(allocations!=originalAllocations)fprintf(stderr,"weld heap requests: %zu original, %zu with duplicates\n",originalAllocations,allocations);
+  CHECK(allocations==originalAllocations);
+ }
  std::vector<u8> out;RoadCrest::Stats st;RoadCrest::Surface drawn;const BankRounding::Ground ground{nullptr,&shape};
  CHECK(RoadCrest::Displace(in.data(),in.size(),ground,out,&st,{},&drawn)&&drawn.Ready());const Mesh3 a=Parse(in),b=Parse(out);CHECK(b.t.size()>a.t.size()&&b.t.size()<a.t.size()*20);
  // The foot and the top of the bank are 45 degree folds in the original; drawn, a third of it is gone at the worst spot.
