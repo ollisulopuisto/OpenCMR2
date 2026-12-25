@@ -1553,6 +1553,11 @@ extern "C" const char *Sys_GetLastMissingFile(void)
     return s_lastMissingFile.c_str();
 }
 
+extern "C" void Sys_SetLastMissingFile(const char *path)
+{
+    s_lastMissingFile = path;
+}
+
 extern "C" SysFile *Sys_OpenFile(const char *path, int mode)
 {
     char host[1024];
