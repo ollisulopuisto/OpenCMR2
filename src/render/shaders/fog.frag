@@ -275,9 +275,14 @@ void main()
                         occTap[k] = textureLod(depthTex, uv + occluderTapOffset(k) / size, 0.0).r;
                     occReady = true;
                 }
-                float occRaw = depth;
+                // Only a gap counts: occluders on BOTH sides along an axis
+                // (Fog_OccluderEvidence). Beside a solid silhouette (the car,
+                // a wall) the air is open, and dimming it drew a dark band
+                // up to 12 px wide round the car in replays.
+                vec4 side = vec4(depth);   // nearest evidence towards +x, -x, +y, -y
                 for (int k = 0; k < OCC_TAPS; k++)
-                    if (occluderCounts(occTap[k], segRef)) occRaw = min(occRaw, occTap[k]);
+                    if (occluderCounts(occTap[k], segRef)) side[k % 4] = min(side[k % 4], occTap[k]);
+                float occRaw = min(max(side.x, side.y), max(side.z, side.w));
                 // Fade magnitude from view depths (relative 25%): distant
                 // skyline transitions keep the beam; a far background
                 // peeking through a near cutout fades fully.

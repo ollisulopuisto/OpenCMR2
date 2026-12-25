@@ -94,8 +94,8 @@ static void drawAndRead(DWORD *pixels)
 static GfxVertexBuffer *folVb;
 static GfxTexture *folTex, *thinTex;
 
-// Alpha-cutout "foliage" quad: left half opaque (leaf), right half cut out
-// (alpha 0). Cutout texels write no depth, so the holes keep whatever depth
+// Alpha-cutout "foliage" quad: opaque leaves, the rest cut out (alpha 0), or
+// all solid with whiteTex. Cutout texels write no depth, so the holes keep whatever depth
 // is behind the quad.
 static void putFoliageQuad()
 {
@@ -110,7 +110,8 @@ static void putFoliageQuad()
         v[i].x = px[i]; v[i].y = py[i]; v[i].z = 1.2f;   // nearer than the lamp: raw depth ~0.467
         v[i].nz = -1.f;
         v[i].diffuse = 0xffffffff;
-        v[i].u0 = pu[i]; v[i].v0 = pv[i];
+        // Half a pixel along: pixels are sampled on whole numbers (Direct3D's rule), which would be the texels' borders.
+        v[i].u0 = pu[i] + 0.5f / 24.f; v[i].v0 = pv[i];
     }
     Gfx_UnlockVertexBuffer(folVb);
 }
@@ -317,40 +318,26 @@ int main(int argc, char **argv)
     }
     folVb = Gfx_CreateVertexBuffer(4);
     require(folVb != NULL, "foliage vertex buffer");
-    folTex = Gfx_CreateTexture(4, 3, GFX_FORMAT_BGRA8, 1, 0);
+    // Six columns of 4 px over the foliage quad (screen x 12..36): opaque
+    // leaves in columns 2 and 5 (x 20..23 and 32..35), cut out elsewhere, so
+    // x 24..31 is a hole between two leaves.
+    folTex = Gfx_CreateTexture(6, 1, GFX_FORMAT_BGRA8, 1, 0);
     require(folTex != NULL, "foliage texture");
     {   GfxLockedRect lr;
         require(Gfx_LockTexture(folTex, 0, 0, &lr), "lock foliage tex");
         unsigned char *p = (unsigned char *)lr.pixels;
-        // 4x3 texels over the same quad. v-bands 0 and 2: opaque dark leaf
-        // left half, cut out right half (the original pattern). v-band 1 -
-        // the MIDDLE band, which row 32 (quad centre, v ~= 0.5) samples
-        // under either readback orientation - is a NARROW leaf strip at
-        // texel 1 (screen x 18..24) between cutouts (Devin review #2): from
-        // the hole pixel at x=29 the nearest leaf sits 5-11 px away,
-        // between the 4 px and 12 px evidence rings, caught only by the 8 px
-        // ring. The original assertions keep their meaning in the strip
-        // band: leaf at x=21 is still opaque, the cutout edge is still x=24,
-        // and the x=32 wide hole is still reachable only by the 12 px ring.
-        // (Ring names are historical: the evidence taps now step every 2 px
-        // from 2 to 12 px, Fog_OccluderTapOffset; these cases stay as the
-        // regression for the reach.)
-        for (int b = 0; b < 3; b++)
-            for (int i = 0; i < 4; i++) {   // BGRA
-                unsigned char *t = p + (b * 4 + i) * 4;
-                t[0] = 0x20; t[1] = 0x50; t[2] = 0x20;
-                t[3] = (b != 1 ? i < 2 : i == 1) ? 0xff : 0x00;
-            }
+        for (int i = 0; i < 6; i++) {   // BGRA
+            unsigned char *t = p + i * 4;
+            t[0] = 0x20; t[1] = 0x50; t[2] = 0x20; t[3] = (i == 2 || i == 5) ? 0xff : 0x00;
+        }
         Gfx_UnlockTexture(folTex, 0, 0);
     }
-    // Thin-leaf texture (24x1 texels over the foliage quad): two opaque
-    // leaf texels (6 and 7), every other texel cut out. The harness's quad
-    // mapping and alpha filtering put that on a 2 px column (x 19..20 on the
-    // local Apple GL run); the test finds the column from the control frame
-    // and asserts its width rather than trusting the arithmetic. The old
-    // axis rings at 4/8/12 px leave 2 px windows between them, so hole
-    // pixels 1-2, 5-6 and 9-10 px from such a leaf saw no occluder evidence
-    // and kept the beam.
+    // Thin-leaf texture (24x1 texels over the foliage quad): two leaves of two
+    // texels each (2 and 3, 16 and 17) with a 12 px hole between them, every
+    // other texel cut out. The test finds the leaf columns in the control
+    // frame rather than trusting the arithmetic. The old axis rings at
+    // 4/8/12 px leave 2 px windows between them, so some hole pixels saw no
+    // occluder on one of the two sides.
     thinTex = Gfx_CreateTexture(24, 1, GFX_FORMAT_BGRA8, 1, 0);
     require(thinTex != NULL, "thin-leaf texture");
     {   GfxLockedRect lr;
@@ -358,7 +345,7 @@ int main(int argc, char **argv)
         unsigned char *p = (unsigned char *)lr.pixels;
         for (int i = 0; i < 24; i++) {   // BGRA
             unsigned char *t = p + i * 4;
-            t[0] = 0x20; t[1] = 0x50; t[2] = 0x20; t[3] = (i == 6 || i == 7) ? 0xff : 0x00;
+            t[0] = 0x20; t[1] = 0x50; t[2] = 0x20; t[3] = (i == 2 || i == 3 || i == 16 || i == 17) ? 0xff : 0x00;
         }
         Gfx_UnlockTexture(thinTex, 0, 0);
     }
@@ -404,10 +391,7 @@ int main(int argc, char **argv)
     // 2026-11-06, replay 2:57: pale halos / dark cutout patches around foliage
     // near beams). The foliage quad sits nearer than the lamp, so its opaque
     // leaves must gate the beam's far segments; the cutout holes keep the far
-    // scene depth, so the gate passes there even for segments BEHIND the
-    // foliage. Diagnostic prints measure the leak; the assertion pins the
-    // correct half (leaves gate far segments) so a fix can flip the leak
-    // prints into assertions.
+    // scene depth, so only the edge fade darkens them.
     static DWORD folCon[W * H], folLit[W * H];
     Gfx_SetFogLights(nullptr, 0);
     putQuad(); putFoliageQuad();
@@ -416,39 +400,19 @@ int main(int argc, char **argv)
     putQuad(); putFoliageQuad();
     drawAndReadFoliage(folLit);
     dumpPpm(prefix, "foliage", folLit);
-    {   int leafLift = red(folLit,21,32) - red(folCon,21,32);   // opaque leaf, 3px from the cutout edge
-        int holeLift = red(folLit,27,32) - red(folCon,27,32);   // cutout hole, 3px past the edge (4px ring reaches the leaf)
-        int hole32 = red(folLit,32,32) - red(folCon,32,32);     // wide-hole interior, 8px past the edge (12px ring reaches the leaf)
-        fprintf(stderr, "foliage gate: leaf lift %+d, hole(27) lift %+d, hole(32) lift %+d\n", leafLift, holeLift, hole32);
-        // fog.frag fades a beam segment's light where a close neighbor's raw
-        // depth is IN FRONT of that segment (occluder evidence), no farther
-        // in front than 70% of the segment's raw depth (a drastically nearer
-        // shell/dashboard is not an occluder - the cockpit_window_render
-        // shell case pins that side), and the pixel's view depth is >25%
-        // farther (magnitude). Pre-fix leak was hole(32) +77; both holes
-        // must drop to the leaf level, and the open-scene yawed assertions
-        // above (uniform depth, no near occluders) pin the false-positive
-        // side: no blanket darkening of legitimately lit background.
+    // fog.frag fades a beam's light in a gap whose edges, on both sides along
+    // a screen axis, are nearer than the beam segment (Fog_OccluderEvidence).
+    {   int leafLift = red(folLit,21,32) - red(folCon,21,32);
         require(leafLift >= -2 && leafLift <= 8, "foliage: opaque leaf gates the beam");
-        require(holeLift <= leafLift + 8, "foliage: cutout hole no longer leaks the beam");
-        require(hole32 <= leafLift + 8, "foliage: wide cutout interior no longer leaks the beam");
-        // Narrow leaf strip (Devin review #2): from the hole pixel at x=29
-        // the nearest leaf (texel x 18..24) sits 5-11 px away - between the
-        // 4 px and 12 px rings, caught only by the 8 px ring. With 4/12
-        // alone the hole stays lit (the slip, verified locally by disabling
-        // the 8 px ring: hole(29) jumps to the full leak). The 2 px tap
-        // step keeps 8 px as one of its radii.
-        int stripHole = red(folLit,29,32) - red(folCon,29,32);
-        fprintf(stderr, "strip gate: hole(29) lift %+d\n", stripHole);
-        require(stripHole <= leafLift + 8, "strip: hole beside a narrow leaf no longer slips the rings");
+        for (int x = 25; x <= 30; x++) {
+            int lift = red(folLit,x,32) - red(folCon,x,32), open = red(yawed,x,32) - red(control,x,32);
+            fprintf(stderr, "foliage hole x=%d: lift %+d (open road %+d)\n", x, lift, open);
+            require(open > leafLift + 8, "foliage: the beam does shine here without the leaves");
+            require(lift <= leafLift + 8, "foliage: hole between two leaves no longer leaks the beam");
+        }
     }
-    // 7b. 2 px leaf (HANDOFF "leaves narrower than ~3 px between rings can
-    // still slip"): a single 2 px leaf column with cutout holes on both
-    // sides. Every hole pixel 1..11 px from it on row 32 (inside the yawed
-    // wedge) must sit at the leaf level. With the old 4/8/12 px rings the
-    // pixels 1-2, 5-6 and 9-10 px away on either side had no evidence:
-    // measured before the 2 px tap step, 11 of 22 hole pixels leaked, worst
-    // +58 at 10 px right of the leaf (leaf itself +0).
+    // 7b. The same with 2 px leaves 12 px apart: every hole pixel between them
+    // must be dark, at any distance from either leaf (the 2 px tap step).
     {   static DWORD thinCon[W * H], thinLit[W * H];
         Gfx_SetFogLights(nullptr, 0);
         putQuad(); putFoliageQuad();
@@ -460,25 +424,44 @@ int main(int argc, char **argv)
         auto isLeaf = [](const DWORD *f, int x, int y) {   // dark green leaf texel vs grey road
             return (int)((f[y * W + x] >> 8) & 0xff) > red(f, x, y) + 30;
         };
-        int leafL = -1, leafR = -1;
+        int first = -1, last = -1, leaves = 0, holes = 0, leaking = 0;
         for (int x = 0; x < W; x++)
-            if (isLeaf(thinCon, x, 32)) { if (leafL < 0) leafL = x; leafR = x; }
-        fprintf(stderr, "thin leaf: leaf columns x=%d..%d\n", leafL, leafR);
-        require(leafL >= 0 && leafR - leafL == 1, "thin leaf: the leaf is exactly 2 px wide");
-        int leaf = std::max(red(thinLit,leafL,32) - red(thinCon,leafL,32), red(thinLit,leafR,32) - red(thinCon,leafR,32));
-        int worst = -999, worstX = -1, leaking = 0;
-        char row[512]; int at = 0;
-        for (int x = leafL - 11; x <= leafR + 11; x++) {
+            if (isLeaf(thinCon, x, 32)) { if (first < 0) first = x; last = x; leaves++; }
+        fprintf(stderr, "thin leaves: %d px of leaf in x=%d..%d\n", leaves, first, last);
+        require(leaves == 4 && last - first == 15, "thin leaves: two leaves of 2 px, 12 px apart");
+        for (int x = first; x <= last; x++) {
             int lift = red(thinLit,x,32) - red(thinCon,x,32);
-            at += snprintf(row + at, sizeof row - at, " %d:%+d", x, lift);
-            if (x >= leafL && x <= leafR) continue;
-            if (lift > worst) { worst = lift; worstX = x; }
-            if (lift > leaf + 8) leaking++;
+            fprintf(stderr, " %d:%+d%s", x, lift, isLeaf(thinCon, x, 32) ? "L" : "");
+            if (!isLeaf(thinCon, x, 32)) holes++;
+            if (lift > 8) leaking++;
         }
-        fprintf(stderr, "thin leaf: leaf lift %+d, worst hole lift %+d at x=%d, %d leaking hole px\n  row 32:%s\n",
-                leaf, worst, worstX, leaking, row);
-        require(leaf >= -2 && leaf <= 8, "thin leaf: the 2 px leaf itself gates the beam");
-        require(leaking == 0, "thin leaf: no hole pixel within 11 px of a 2 px leaf leaks the beam");
+        fprintf(stderr, "\n");
+        require(holes == 12 && leaking == 0, "thin leaves: no pixel between them leaks the beam");
+    }
+    // 7c. A solid silhouette (the car in a replay) in front of the beam: the
+    // air right outside it is open, so the light there is what it is without
+    // the silhouette. Dimming it drew a band round the car.
+    {   static DWORD solidCon[W * H], solidLit[W * H];
+        Gfx_SetFogLights(nullptr, 0);
+        putQuad(); putFoliageQuad();
+        drawAndReadFoliage(solidCon, whiteTex);
+        Gfx_SetFogLights(ylights, yn);
+        putQuad(); putFoliageQuad();
+        drawAndReadFoliage(solidLit, whiteTex);
+        dumpPpm(prefix, "solid", solidLit);
+        require(abs(red(solidLit,24,32) - red(solidCon,24,32)) <= 8, "solid: the silhouette itself hides the beam");
+        int compared = 0;
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+            if (solidCon[y * W + x] != control[y * W + x]) continue;   // the silhouette
+            int open = red(yawed,x,y) - red(control,x,y);
+            if (open <= 5) continue;
+            compared++;
+            if (abs(red(solidLit,x,y) - red(yawed,x,y)) > 2)
+                fprintf(stderr, "band at %d,%d: %d, open road %d\n", x, y, red(solidLit,x,y), red(yawed,x,y));
+            require(abs(red(solidLit,x,y) - red(yawed,x,y)) <= 2, "solid: no dark band outside the silhouette");
+        }
+        fprintf(stderr, "solid: %d lit pixels outside compared\n", compared);
+        require(compared >= 20, "solid: the beam reaches outside the silhouette");
     }
 
     dumpPpm(prefix, "lookback", rlook);
