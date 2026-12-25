@@ -1,4 +1,5 @@
 #include "DustPlume.h"
+#include "StageFiles.h"
 #include "RoadCrestDraw.h"
 #include "GraphicsOptions.h"
 #include "AirMote.h"
@@ -1894,6 +1895,8 @@ void StageTiming_LoadCspData(void)
     g_unk0x00542608 = (BYTE *)CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(),
                                                            CFrontend::m_stringDest, 0, 0, 0);
     if (g_unk0x00542608 != NULL) {
+        if (!CFileBuffer::Holds(g_unk0x00542608, 0x18 + sizeof(FixAngles)))     // PORT
+            StageFile_Require(CFrontend::m_stringDest, "size");
         g_carStartData = g_unk0x00542608;
         g_carStartAngles = (FixAngles *)(g_unk0x00542608 + 0x18);
         CGame::RegisterCallback(StageTiming_NoOpResourceRelease, 0);
@@ -5812,7 +5815,12 @@ void StageTiming_LoadSelectedTimeProfile(void)
         } else {
             index = CGameInfo::GetConfiguredDifficulty();
         }
-        memcpy(dest, bufs[index], sizes[index]);
+        // PORT: it is copied over the first profile and what follows it in the
+        // archive; the AI's data goes behind it (AI_LoadStageRouteTables).
+        if (index > 2 || dest == NULL || bufs[index] == NULL || !CFileBuffer::Holds(dest, sizeof(StageTimeProfile)) ||
+            !CFileBuffer::Holds(dest, sizes[index]))
+            StageFile_Require(CFrontend::m_stringDest, "size");
+        memmove(dest, bufs[index], sizes[index]);
         g_unk0x00541f8c = (BYTE *)dest + sizes[index];
         g_stageTimeProfile = (StageTimeProfile *)dest;
         if (dest != NULL)

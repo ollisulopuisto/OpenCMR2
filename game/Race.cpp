@@ -1,4 +1,7 @@
 #include "SpeedFov.h"
+#include "StageFiles.h"
+#include "RallyRoute.h"
+#include "RallyRouteNode.h"
 #include "SpeedLookPolicy.h"
 #include "render/speed_streak.h"
 #include "EffectAmounts.h"
@@ -3746,8 +3749,10 @@ void Race_LoadSurfaceList(void)
 void Race_LoadStageLightPlacement(void)
 {
     sprintf(CFrontend::m_stringDest, g_strBspFormat, GameMenu_GetChampionshipTransitionState());
-    StageLights_SetTransform((FixVector *)CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(),
-                                                                     CFrontend::m_stringDest, 0, 0, 0));
+    void *pAxes = CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(), CFrontend::m_stringDest, 0, 0, 0);
+    if (!CFileBuffer::Holds(pAxes, 4 * sizeof(FixVector)))  // PORT
+        pAxes = NULL;
+    StageLights_SetTransform((FixVector *)pAxes);
 }
 
 // Loads the stage's .hpc data when present.
@@ -3760,8 +3765,13 @@ void Race_LoadHPCData(void)
     pData = (BYTE *)CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(), CFrontend::m_stringDest,
                                                  0, 0, 0);
     if (CurvedRoad_Contact()) pData=(BYTE*)CurvedRoad_Contact();
-    if (pData != NULL)
+    if (pData != NULL) {
+        // PORT: checked; a road the port made (CurvedRoad) is not in a loaded file
+        const size_t left = CFileBuffer::BytesLeft(pData);
+        if (left != SIZE_MAX)
+            StageFile_Require(CFrontend::m_stringDest, StageFile_FindCollisionFault(pData, left));
         StageTiming_IndexSerializedStageTables(pData);
+    }
 }
 
 int Sound_IsPlaying(unsigned int handle);
@@ -3892,6 +3902,11 @@ void Race_LoadCoDriverCallData(void)
     Race_ResetPlayerCallState();
     sprintf(CFrontend::m_stringDest, g_strCodFormat, GameMenu_GetChampionshipTransitionState());
     g_loadedCoDriverCalls = (unsigned int *)CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile3(), CFrontend::m_stringDest, 0, 0, 0);
+    // PORT: the route's nodes name calls by their number
+    if (g_routeNodes != NULL)
+        StageFile_Require(CFrontend::m_stringDest,
+                          StageFile_FindCallFault((const BYTE *)g_routeNodes, g_unk0x00538a88, (const BYTE *)g_loadedCoDriverCalls,
+                                                  CFileBuffer::BytesLeft(g_loadedCoDriverCalls)));
     if (g_loadedCoDriverCalls != NULL)
         g_coDriverCalls = g_loadedCoDriverCalls;
 }

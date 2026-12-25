@@ -1,4 +1,5 @@
 #include "CameraMove.h"
+#include "StageFiles.h"
 #include "AirMote.h"
 #include "SnowMaterial.h"
 #include "AttractCapture.h"
@@ -9162,6 +9163,8 @@ void RallyData_LoadSelectedRouteNodes(void)
     g_unk0x00538a94 = 0;
     g_routeDirKey[0] = g_routeDirKey[1] = g_routeDirKey[2] = -1;
     g_routeDirCount = 0;
+    if (pFile != NULL && count < sizeof(*g_routeNodes))     // PORT: node 0 is read below
+        StageFile_Require(CFrontend::m_stringDest, "size");
     if (pFile == NULL) {
         g_routeNodes = NULL;
         g_routeNodeCount = 0;
