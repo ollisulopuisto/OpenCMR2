@@ -5,6 +5,18 @@ and its largest frame still copied 137 MB: a vertex buffer is used only after fo
 each frame, and at a stage start or a camera cut every tree in view is new. Gfx_SetVertexBufferFinal says that a buffer will not
 change; the trees and the 3D strips do so. Same picture. Test: scenery_pack_runtime (nothing copied in a tree's first frame).
 UNVERIFIED: the gain in the game.
+# Code that nothing used is gone (25 December 2026)
+
+Deletions only, picture and driving unchanged. Each piece was looked up in the whole repository (all platforms, tests, tools, scripts).
+- Speed motes: not spawned since 29 October (owner's decision). video.speed_motes*, --effect speed_motes and --speed-motes-* are gone; a
+  command line that names them is now refused, lines in opencmr2.ini are ignored. Particle number 0x21 stays free.
+- Lens grime pass (dark corners, colour fringes, grain): never had a setting. SDL_GPU no longer compiles its shader at start or keeps
+  a full-size texture for it. In the OpenGL effect list the fog took its number (4).
+- 3D sound and surround calls, the fall table for broken trees, the old flat windscreen dirt and wiper state, small helpers.
+- Tests that checked only these went too (motion_blur, bloom, shadows, tree_break, speed_mote_spawn, speed_mote_streak).
+KEPT: original game functions without a caller (docs/ARCHITECTURE.md: syncs with CMR2Decomp stay easy) and the volumetric clouds
+(cloud_uniforms.h says the pass stays in the tree).
+SEEN, NOT CHANGED: audio_sdl.cpp MixBuffer applies a sound's volume twice (since 5f36d94, 28 October), so quiet sounds are too quiet.
 
 # Prepared packs for iPad and Android (25 December 2026)
 

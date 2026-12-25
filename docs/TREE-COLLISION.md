@@ -19,6 +19,6 @@ collision-shape alignment still needs verification independently of this fix.
 synthetic sphere and car-box geometry: a broad-phase miss, a broad overlap that
 misses detailed contact, and actual contact. It covers both setting values, low,
 threshold and high speed, and clear/reserved broken flags. It checks identical
-contact results and impulses, unchanged speed, no new broken flags/fall states,
+contact results and impulses, unchanged speed, no new broken flags,
 and restored detailed contact even with the reserved flag present. It does not
 verify native assets, gameplay feel or all moving/oriented collision cases.

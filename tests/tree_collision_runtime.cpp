@@ -42,8 +42,8 @@ static Result Run(int option,int x,int z,unsigned flags,int speed){
     const int signs[4][2]={{-1,-1},{1,-1},{1,1},{-1,1}};
     for(int i=0;i<4;i++)box.points[i]={signs[i][0]*box.halfWidth,0,signs[i][1]*box.halfLength};
     if(x==0x20000){REQUIRE(Collision_DoSpheresOverlap(car.collisionRadius,bounds.radius,(int*)&car.position,(int*)&object.position)!=0);}
-    unsigned falls=g_treeFallStateCount;int hit=Collision_TestCarAgainstSectorObjects(&car);
-    REQUIRE(g_treeFallStateCount==falls);REQUIRE(object.flags==flags);
+    int hit=Collision_TestCarAgainstSectorObjects(&car);
+    REQUIRE(object.flags==flags);
     Result result={hit,car.speed,car.pendingContactCount,car.field_0x5c4.x,car.field_0x5c4.z,object.flags,car.position};
     box={};g_sectorListIndexA=nullptr;g_sectorListEntriesA=nullptr;g_sectorListCountA=nullptr;g_sectorCount=0;return result;
 }

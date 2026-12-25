@@ -2501,40 +2501,6 @@ void AnimObject_ClearTable(void)
     g_animStateCapacity = 0;
 }
 
-// OpenCMR2: per-object fall state for broken trees, keyed by StageObject
-// pointer. Allocated lazily and cleared when the stage is unloaded.
-struct TreeFallState *g_treeFallStates = NULL;
-unsigned int g_treeFallStateCount = 0;
-unsigned int g_treeFallStateCapacity = 0;
-
-int TreeFall_Index(StageObject *pObject)
-{
-    for (unsigned int i = 0; i < g_treeFallStateCount; i++)
-        if (g_treeFallStates[i].pObject == pObject)
-            return (int)i;
-    if (g_treeFallStateCount >= g_treeFallStateCapacity) {
-        unsigned int cap = g_treeFallStateCapacity ? g_treeFallStateCapacity * 2 : 256;
-        struct TreeFallState *p = (struct TreeFallState *)realloc(g_treeFallStates, cap * sizeof(struct TreeFallState));
-        if (p == NULL)
-            return -1;
-        g_treeFallStates = p;
-        g_treeFallStateCapacity = cap;
-    }
-    g_treeFallStates[g_treeFallStateCount].pObject = pObject;
-    g_treeFallStates[g_treeFallStateCount].angle = 0;
-    g_treeFallStates[g_treeFallStateCount].angularVel = 0;
-    g_treeFallStates[g_treeFallStateCount].active = 0;
-    return (int)g_treeFallStateCount++;
-}
-
-void TreeFall_ClearTable(void)
-{
-    free(g_treeFallStates);
-    g_treeFallStates = NULL;
-    g_treeFallStateCount = 0;
-    g_treeFallStateCapacity = 0;
-}
-
 // Draws the static stage objects of the culled sectors. Objects whose mesh is
 // flagged for the deferred pass (mesh flag 2) get their world matrix and view
 // depth updated and are queued; the rest are drawn right away.

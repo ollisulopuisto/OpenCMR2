@@ -273,13 +273,12 @@ static void Grades()
 
 // ---- everything at once ----
 
-// Bloom, darkened corners, the speed streak and the grade hand the picture on to one another. Each must still be in it.
+// Bloom, the speed streak and the grade hand the picture on to one another. Each must still be in it.
 static void Together()
 {
-    auto picture = [&](bool bloom, bool corners, bool streak, bool grade) {
+    auto picture = [&](bool bloom, bool streak, bool grade) {
         Gfx_ClearSpeedEffects();
         Gfx_SetBloom(bloom, 255);
-        Gfx_SetVignette(corners ? 100 : 0);
         Gfx_SetSpeedStreak(streak ? 1.f : 0.f);
         Gfx_SetColorGrading(0, 0, grade ? 0 : 100, 100);
         const Picture p = ReadFrames([] {
@@ -292,16 +291,13 @@ static void Together()
         return p;
     };
     options["video.speed_lines"] = 0;
-    const Picture all = picture(true, true, true, true);
-    auto corner = [](int x, int y) { return x < 40 && y < 30; };
-    const Picture noCorners = picture(true, false, true, true), noStreak = picture(true, true, false, true), noGrade = picture(true, true, true, false), noBloom = picture(false, true, true, true);
-    Check(Moved(noCorners, all, corner) > 400, "the corners darken with every other effect on");
+    const Picture all = picture(true, true, true);
+    const Picture noStreak = picture(true, false, true), noGrade = picture(true, true, false), noBloom = picture(false, true, true);
     Check(Moved(noStreak, all) > W * H / 40, "the speed streak shows with every other effect on");
     Check(Moved(noGrade, all) > W * H / 4, "the grade shows with every other effect on");
     Check(Moved(noBloom, all) > 100, "bloom shows with every other effect on");
     for (int x = 0; x < W; x += 7) { const Rgb c = At(all, x, 20); Check(std::abs(c.r - c.g) <= 2 && std::abs(c.g - c.b) <= 2, "the grade comes last: no colour is left"); }
     Gfx_ClearSpeedEffects();
-    Gfx_SetVignette(0);
     Gfx_SetBloom(FALSE, 0);
     Gfx_SetColorGrading(0, 0, 100, 100);
 }
@@ -365,7 +361,7 @@ int main(int argc, char **argv)
     SunEffects();
     Bloom();
     Grades();
-    if (gpu) Together();                                 // OpenGL has no darkened corners
+    if (gpu) Together();                                 // only checked on SDL_GPU
     if (gpu) VapourTrails();   // OpenGL has none
     return CloseRenderer("race light");
 }
