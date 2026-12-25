@@ -36,11 +36,12 @@ int SteeringIsGentleAtFirst()
     auto at = [&](float mm) { Thumb(t, 1, 0.2f, 0.6f, mm, 0.0f); return t.Input().steer; };
     CHECK(Near(t.Input().steer, 0.0f) && Near(at(0.8f), 0.0f));   // a trembling thumb drives straight
     // Little at first, and every millimetre more than the one before, up to full lock at 17.5 mm: it never goes dead.
-    CHECK(at(4) > 0.03f && at(4) < 0.12f && at(9) > 0.25f && at(9) < 0.4f);
+    // Halfway is a quarter of lock: at 38 % the car slid in the middle of the range (owner, on an iPad).
+    CHECK(at(4) > 0.01f && at(4) < 0.05f && at(10) > 0.2f && at(10) < 0.3f && at(14) > 0.5f);
     for (float mm = 2; mm <= 16; mm += 1) CHECK(at(mm + 1) - at(mm) > at(mm) - at(mm - 1));
     CHECK(at(17) - at(15) > 0.15f && Near(at(18), 1.0f) && Near(at(40), 1.0f));
     float last = 0;
-    for (float mm = 1; mm <= 21; mm += 0.5f) { CHECK(at(mm) >= last && at(mm) - last < 0.055f); last = at(mm); }
+    for (float mm = 1; mm <= 21; mm += 0.5f) { CHECK(at(mm) >= last && at(mm) - last < 0.07f); last = at(mm); }
     CHECK(Near(at(-7), -at(7)) && Near(at(-20.5f), -1.0f));
     CHECK(Near(t.Input().accelerate, 0.0f) && Near(t.Input().brake, 0.0f));
     t.PointerUp(1);
@@ -159,7 +160,7 @@ int OneThumbOnlySteers()
             CHECK(Near(t.Input().steer, 0.0f) && t.SteerPad().active && Near(t.SteerPad().anchorX, side + x));
             Thumb(t, 1, side + x, y, 10, 0);
             const float half = t.Input().steer;
-            CHECK(half > 0.3f && half < 0.5f);
+            CHECK(half > 0.2f && half < 0.3f);
             for (float up : {-40.0f, -9.0f, 9.0f, 40.0f}) {                    // up and down mean nothing
                 Thumb(t, 1, side + x, y, 10, up);
                 const TouchInput in = t.Input();

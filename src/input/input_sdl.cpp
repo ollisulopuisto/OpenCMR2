@@ -191,6 +191,13 @@ void LoadTouchConfig()
         config.steerFullDeflection = 0.09f;
     else if (strcmp(travel, "long") == 0 || strcmp(travel, "2") == 0)
         config.steerFullDeflection = 0.143f;
+    // How the steering grows over that travel: half way gives 50, 33, 22, 14 or 9 % of lock, the end always full lock.
+    static const struct { const char *name; float gentle; } curves[] = {
+        {"straight", 1.0f}, {"mild", 1.6f}, {"medium", 2.2f}, {"strong", 2.8f}, {"extreme", 3.5f}};
+    const char *curve = Platform_GetSetting("input.touch_curve", "medium");
+    for (int i = 0; i < (int)SDL_arraysize(curves); i++)
+        if (strcmp(curve, curves[i].name) == 0 || (curve[0] == '0' + i && curve[1] == '\0'))
+            config.steerGentle = curves[i].gentle;
     const char *response = Platform_GetSetting("input.touch_response", "direct");
     s_touchEased = strcmp(response, "eased") == 0 || strcmp(response, "1") == 0;
     s_touchControls.SetConfig(config);
