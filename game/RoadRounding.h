@@ -223,10 +223,10 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
  std::sort(edges.begin(),edges.end(),[](const Edge&p,const Edge&q){return p.a!=q.a?p.a<q.a:p.z<q.z;});
  std::unordered_map<uint64_t,int> edgeOf;
  // Chains run along boundaries of one kind (the outline continues across road
- // texture changes; corridor boundaries continue across their own).
+ // texture changes; corridor boundaries continue across their own, never into a cross seam).
  auto ckey=[](int v,int kind){return (uint64_t(uint32_t(v))<<2)|uint64_t(kind);};
  std::unordered_map<uint64_t,std::vector<int>> chainK;
- for(size_t i=0;i<edges.size();i++){edgeOf[ekey(edges[i].a,edges[i].z)]=(int)i;chainK[ckey(edges[i].a,edges[i].kind)].push_back(edges[i].z);chainK[ckey(edges[i].z,edges[i].kind)].push_back(edges[i].a);
+ for(size_t i=0;i<edges.size();i++){edgeOf[ekey(edges[i].a,edges[i].z)]=(int)i;
   if(edges[i].kind==0)st.outlineEdges++;else if(edges[i].kind==3)st.interiorEdges++;else st.corridorEdges++;}
  if(!st.outlineEdges)return false;
  // Geometry helpers.
@@ -260,6 +260,7 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
     for(int o:it->second){V2 B=wxz[edges[o].a],C=wxz[edges[o].z];double d=((B.x+C.x)/2-m.x)*((B.x+C.x)/2-m.x)+((B.z+C.z)/2-m.z)*((B.z+C.z)/2-m.z);if(d<best||(d==best&&o<bi)){best=d;bi=o;}}}
    if(bi<0)continue;V2 B=wxz[edges[bi].a],C=wxz[edges[bi].z];double ux=Z.x-A.x,uz=Z.z-A.z,vx=C.x-B.x,vz=C.z-B.z,l=std::hypot(ux,uz)*std::hypot(vx,vz);
    if(l>1e-12){const double c=std::fabs(ux*vx+uz*vz)/l;longit[i]=c>=std::cos(35*3.14159265358979/180);along[i]=c>=std::cos(55*3.14159265358979/180);}}}
+ for(size_t i=0;i<edges.size();i++)if(along[i]){chainK[ckey(edges[i].a,edges[i].kind)].push_back(edges[i].z);chainK[ckey(edges[i].z,edges[i].kind)].push_back(edges[i].a);}
  // Local road width: from p along the inward direction d to the next original
  // road border on the same level (40 m when there is none).
  struct Border{V2 a,z;double y;};std::vector<Border> borders;std::unordered_map<uint64_t,std::vector<int>> borderGrid;
@@ -403,9 +404,10 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
   std::sort(pool.begin(),pool.end());pool.erase(std::unique(pool.begin(),pool.end()),pool.end());
   // Tiers, first to last: wobble beyond the verge, curves beyond the verge, wobble
   // next to the road, rows inside a road texture, seams between road textures,
-  // the verge, the outline. The second round (+10) drops whole curves.
-  auto rank=[&](int ei){const Edge&e=edges[ei];const bool nearRoad=e.kind==0||ring[e.near]<=1;if(want[ei].wobble)return nearRoad?2:0;
-   const int tier=e.kind==0?6:e.kind==3?3:e.kind==2?4:nearRoad?5:1;static const double soft[7]={1,1,1,2.2,2.2,1.6,1.4};return coarse[ei]<soft[tier]?tier:tier+10;};
+  // the verge, the outline. The second round (+10) drops whole curves. The verge is
+ // up to two rings out: the outer triangle of its quads does not touch the road.
+  auto rank=[&](int ei){const Edge&e=edges[ei];const bool nearRoad=e.kind==0||ring[e.near]<=2;if(want[ei].wobble)return nearRoad?2:0;
+   const int tier=e.kind==0?6:e.kind==3?3:e.kind==2?4:nearRoad?5:1;static const double soft[7]={1,3,1,2.2,2.2,1.6,1.4};return coarse[ei]<soft[tier]?tier:tier+10;};
   int low=99;for(int ei:pool)low=std::min(low,rank(ei));
   for(int ei:pool){if(rank(ei)!=low)continue;if(low==0||low==2)noWobble[ei]=1;else coarse[ei]*=low>=10?1.5:1.2;makeWant(ei);}}
  // Concrete points: shrink toward the straight edge until each lies on a flat
