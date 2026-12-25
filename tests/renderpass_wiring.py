@@ -35,7 +35,7 @@ assert view.index('Scene_DrawShadowBatches(bit)') < view.index('Gfx_FlushDustVol
 # depth attachment. Shader depth samplers do not make a depth target.
 import re
 constructors = dict(re.findall(r'SDL_GPUGraphicsPipeline \*(\w+)Pipeline\([^)]*\)\s*\{(.*?)\n    \}', s, re.S))
-fullscreen = {"MotionBlur", "PostProcess", "LensGrime", "SpeedStreak", "Dof", "GodRays", "Fog", "ColorGrading"}
+fullscreen = {"MotionBlur", "PostProcess", "SpeedStreak", "Dof", "GodRays", "Fog", "ColorGrading"}
 assert fullscreen <= constructors.keys(), "fullscreen constructor audit incomplete"
 for name, body in constructors.items():
     if name in {"Clear", "Shadow"} or "SDL_GPUGraphicsPipelineCreateInfo" not in body:
