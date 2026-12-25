@@ -4162,7 +4162,6 @@ void Race_PlayScrapeAndShakeCar(int view, int strength, int listener)
             // ([video] video.windscreen_dirt).
             if (Sys_GetOption("video.windscreen_dirt", 40) != 0) {
                 int hitDirt = Effect_Scale(shake * 10,Sys_GetOption("video.windscreen_dirt",40));
-                g_windscreenDirt[view] = WindscreenDirt_Accumulate(g_windscreenDirt[view], hitDirt);
                 Windshield_AddDrivingSpatter(view, hitDirt);   // localised blobs on the glass
             }
         }
@@ -4850,7 +4849,6 @@ void Race_UpdateFrameEffects(int param_1)
                 amount = 1;
             static int residue=0;
             amount=Effect_Accumulate(amount,Sys_GetOption("video.windscreen_dirt",40),residue);
-            g_windscreenDirt[0] = WindscreenDirt_Accumulate(g_windscreenDirt[0], amount);
             Windshield_AddDrivingSpatter(0, amount);   // localised blobs on the glass
         }
     }

@@ -311,8 +311,6 @@ BYTE Sector_FreeMeshPartLists(void)
     AnimObject_ClearTable();
     SceneryPack_Clear();
     France1Textures_Clear();
-    extern void TreeFall_ClearTable(void);
-    TreeFall_ClearTable();
 
     for (i = 0; i < g_sectorCount; i++) {
         pModel = g_sectors[i]->pMesh;

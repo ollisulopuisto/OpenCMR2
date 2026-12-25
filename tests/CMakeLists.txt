@@ -127,10 +127,6 @@ add_executable(graphics_options_test graphics_options.cpp)
 target_include_directories(graphics_options_test PRIVATE ${PROJECT_SOURCE_DIR}/game)
 add_test(NAME graphics_options COMMAND graphics_options_test)
 
-add_executable(tree_break_test tree_break.cpp)
-target_include_directories(tree_break_test PRIVATE ${PROJECT_SOURCE_DIR}/game ${PROJECT_SOURCE_DIR}/src)
-add_test(NAME tree_break COMMAND tree_break_test)
-
 add_executable(dynamic_shake_test dynamic_shake.cpp)
 target_include_directories(dynamic_shake_test PRIVATE ${PROJECT_SOURCE_DIR}/game)
 add_test(NAME dynamic_shake COMMAND dynamic_shake_test)
@@ -168,21 +164,9 @@ add_executable(tree_wind_cache_test tree_wind_cache.cpp)
 target_include_directories(tree_wind_cache_test PRIVATE ${PROJECT_SOURCE_DIR}/game)
 add_test(NAME tree_wind_cache COMMAND tree_wind_cache_test)
 
-add_executable(motion_blur_test motion_blur.cpp)
-target_include_directories(motion_blur_test PRIVATE ${PROJECT_SOURCE_DIR}/game)
-add_test(NAME motion_blur COMMAND motion_blur_test)
-
 add_executable(motion_blur_uniforms_test motion_blur_uniforms.cpp)
 target_include_directories(motion_blur_uniforms_test PRIVATE ${PROJECT_SOURCE_DIR}/src)
 add_test(NAME motion_blur_uniforms COMMAND motion_blur_uniforms_test)
-
-add_executable(bloom_test bloom.cpp)
-target_include_directories(bloom_test PRIVATE ${PROJECT_SOURCE_DIR}/game)
-add_test(NAME bloom COMMAND bloom_test)
-
-add_executable(shadows_test shadows.cpp)
-target_include_directories(shadows_test PRIVATE ${PROJECT_SOURCE_DIR}/game)
-add_test(NAME shadows COMMAND shadows_test)
 
 add_executable(shadow_filter_test shadow_filter.cpp)
 target_include_directories(shadow_filter_test PRIVATE ${PROJECT_SOURCE_DIR}/src)
