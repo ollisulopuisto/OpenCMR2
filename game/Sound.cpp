@@ -233,7 +233,7 @@ static BOOL Wave_FindChunk(SysFile *file, DWORD id, DWORD start, DWORD end, Wave
     DWORD header[2];
     DWORD pos = start;
 
-    while (pos + 8 <= end) {
+    while (pos <= end && end - pos >= 8) {
         if (Sys_SeekFile(file, pos, SYS_SEEK_SET) == 0xffffffff || Sys_ReadFile(file, header, 8) != 8)
             return FALSE;
         if (header[0] == id) {
@@ -244,6 +244,9 @@ static BOOL Wave_FindChunk(SysFile *file, DWORD id, DWORD start, DWORD end, Wave
             pChunk->dwFlags = 0;
             return TRUE;
         }
+        // PORT: a size past the end wrapped around, and the search never ended
+        if (header[1] >= end - pos - 8)
+            return FALSE;
         pos += 8 + ((header[1] + 1) & ~1u);
     }
     return FALSE;
@@ -748,6 +751,7 @@ BOOL Sound_LoadWave(char *name, BYTE flags, GenericFile *pFile)
     BYTE inArchive;
     int channels, bits;
     DWORD rate;
+    DWORD dataSize;
     BYTE *pData;
     int slot;
 
@@ -755,22 +759,26 @@ BOOL Sound_LoadWave(char *name, BYTE flags, GenericFile *pFile)
     if (pWave == NULL)
         return FALSE;
 
+    if (!CFileBuffer::Holds(pWave, sizeof(PcmWaveHeader)))  // PORT
+        return FALSE;
     if (strncmp(pWave->waveId, g_strWave, 4) == 0) {
+        // PORT: no more than there is
+        dataSize = CFileBuffer::Holds(pWave + 1, pWave->dataSize) ? pWave->dataSize : (DWORD)CFileBuffer::BytesLeft(pWave + 1);
         channels = pWave->channels;
         rate = pWave->sampleRate;
         bits = pWave->bitsPerSample;
         pData = (BYTE *)(pWave + 1);
         if ((flags & 1) == 0 || !g_sound3DEnabled) {
             if (!Sound_CreatePcmSampleBuffer(g_unk0x005a2844, &g_soundBuffers[Sound_GetLoadedSampleCount()], rate, bits, channels, 0,
-                              pWave->dataSize))
+                              dataSize))
                 return FALSE;
-            Sound_CopyBufferData(g_soundBuffers[Sound_GetLoadedSampleCount()], 0, pData, pWave->dataSize);
+            Sound_CopyBufferData(g_soundBuffers[Sound_GetLoadedSampleCount()], 0, pData, dataSize);
         } else {
             if (!Sound_CreatePcmSampleBuffer(g_unk0x005a2844, &g_soundBuffers[Sound_GetLoadedSampleCount()], rate, bits, channels, 1,
-                              pWave->dataSize))
+                              dataSize))
                 return FALSE;
             // PORT: no separate 3D interface.
-            if (!Sound_CopyBufferData(g_soundBuffers[Sound_GetLoadedSampleCount()], 0, pData, pWave->dataSize))
+            if (!Sound_CopyBufferData(g_soundBuffers[Sound_GetLoadedSampleCount()], 0, pData, dataSize))
                 return FALSE;
         }
     }

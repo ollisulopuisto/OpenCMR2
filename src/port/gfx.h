@@ -269,13 +269,6 @@ void Gfx_SetParticles(int type, int intensity);
 /* OpenCMR2: directional shadows. `type` 0=off, 1=on; `bias` (0..100) is the
    shadow depth bias. Takes effect at once. [video] video.shadows */
 void Gfx_SetShadows(int type, int bias);
-/* OpenCMR2: lens grime post-process effects, applied after the scene is
-   rendered. `video.chromatic_aberration` (0..100) is color-fringing strength
-   toward screen edges. `video.vignette` (0..100) darkens corners and edges.
-   `video.film_grain` (0..100) adds a subtle noise overlay. SDL_GPU only. */
-void Gfx_SetChromaticAberration(int strength);
-void Gfx_SetVignette(int strength);
-void Gfx_SetFilmGrain(int strength);
 /* OpenCMR2: depth of field. `enabled` turns it on/off, `focalDistance`
    (0..100) is where the focus plane sits in depth, `focalRange` (0..100)
    is how wide the in-focus band is, `maxBlur` (0..100) is the blur radius.
@@ -331,9 +324,6 @@ void Gfx_SetShadowQuality(int resolution, int softness);
    `tint` (-100..100) green->magenta, `saturation` (0..200) color strength,
    `contrast` (0..200) contrast around middle gray. SDL_GPU only. */
 void Gfx_SetColorGrading(int temperature, int tint, int saturation, int contrast);
-/* OpenCMR2: whether the OpenGL 3.3 renderer is active (SDL_GPU otherwise).
-   Bloom, motion blur, particles and shadows are SDL_GPU-only. */
-int Gfx_IsOpenGL(void);
 void Gfx_Shutdown(void);
 
 /* Resolutions to offer, smallest first. */
@@ -412,7 +402,6 @@ void Gfx_GetPresentTimeTotals(double *execMs, double *waitMs);
 /* OpenCMR2 diagnostics: number of Present() calls since launch (monotonic). */
 unsigned long long Gfx_GetPresentCount(void);
 DWORD Gfx_GetFrameVertices(void);
-DWORD Gfx_GetFrameIndices(void);
 DWORD Gfx_GetFrameTriangles(void);
 
 enum GfxClearFlags {
@@ -466,7 +455,6 @@ void Gfx_SetTransform(int type, const GfxMatrix *matrix);
 void Gfx_GetTransform(int type, GfxMatrix *matrix);
 
 void Gfx_SetLight(int index, const GfxLight *light);
-void Gfx_GetLight(int index, GfxLight *light);
 void Gfx_EnableLight(int index, BOOL enable);
 void Gfx_SetMaterial(const GfxMaterial *material);
 
@@ -532,6 +520,9 @@ GfxVertex *Gfx_LockVertexBuffer(GfxVertexBuffer *buffer);
    flushed); NULL if the range is outside the buffer. Valid until the buffer is next locked or destroyed. */
 const GfxVertex *Gfx_PeekVertexBuffer(GfxVertexBuffer *buffer, DWORD first, DWORD count);
 void Gfx_UnlockVertexBuffer(GfxVertexBuffer *buffer);
+/* After the unlock: the contents will stay. Draws then use the buffer at once; otherwise they copy its vertices into the
+   frame until it has gone a few frames without a lock. */
+void Gfx_SetVertexBufferFinal(GfxVertexBuffer *buffer);
 
 void Gfx_DrawPrimitiveVB(int primitive, GfxVertexBuffer *buffer, DWORD firstVertex, DWORD vertexCount);
 /* Indices are relative to firstVertex. */

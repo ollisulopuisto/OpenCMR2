@@ -258,8 +258,13 @@ void Mesh_UploadVertices(Mesh *pMesh)
     }
     // OpenCMR2: the original only formatted its message here (reading one past the array) and went on to draw
     // the mesh from buffer 0. Still possible for a single mesh of 2000 vertices or more; at least say so.
+    // It is emptied, for a later refresh would write all its vertices into a buffer of 2000.
     sprintf(CFrontend::m_stringDest, g_strVertexBufferFull, pMesh->field_0x10, 2000);
-    Sys_Log("vertex buffers: a mesh of %d vertices does not fit, it will draw wrong", pMesh->field_0x10);
+    Sys_Log("vertex buffers: a mesh of %d vertices does not fit, it is not drawn", pMesh->field_0x10);
+    pMesh->vertexBufferIndex = 0;
+    pMesh->vertexOffset = 0;
+    pMesh->field_0x10 = 0;
+    pMesh->triangleCount = 0;
 }
 
 // Copies the (changed) vertices of a mesh back into its slot of the vertex buffer.

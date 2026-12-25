@@ -19,7 +19,7 @@ struct TemporalFrame {
 class TemporalTracker {
     float prevVP[16]={}, prevEye[3]={}, prevForward[3]={};
     bool have=false;
-    float prevObj[kTemporalObjects][3]={}; bool prevObjValid[kTemporalObjects]={}, seenObj[kTemporalObjects]={};
+    float prevObj[kTemporalObjects][3]={}; bool prevObjValid[kTemporalObjects]={};
     float prevProj[2]={0,0};
     int w=0, h=0;
     unsigned sequence=0;

@@ -309,14 +309,14 @@ struct Executor : GfxExecutor {
     float glFogNearZ = 0.0f, glFogFarZ = 0.0f;   // race-camera projection recovery for the GL fog pass (0 = unknown)
     bool effectsRaceFrame = true; // set per frame before ApplyEffects: depth blur is a race effect, never run on menu/preview frames
     int motionMix = 0, bloomAmount = 0, dofFocus = 50, dofRange = 30, dofBlur = 0, raysAmount = 0, fogAmount = 20, fogGlow = 60, fogClearDistance = 0;
-    float grade[4] = {0, 0, 1, 1}, grime[4] = {};
+    float grade[4] = {0, 0, 1, 1};
     SunGlareState sunGlare;std::chrono::steady_clock::time_point sunGlareTime;bool sunGlareTimed=false;
     float sunX = 0, sunY = 0; bool sunVisible = false;
     GfxFogLight fogLights[8] = {}; int fogLightCount = 0;
     GLuint effectFbo[4] = {}, effectTex[4] = {}, effectUbo = 0, effectVao = 0;
     GLuint historyTex = 0; bool historyValid = false;
     unsigned encodedEffects = 0;
-    GLuint effectPrograms[13] = {};
+    GLuint effectPrograms[12] = {};
     CloudUniforms cloudUniforms={};
     bool cloudsValid=false,cloudLogged=false;
     GLuint cloudMask=0,cloudMaskTexture=0,cloudMaskFbo=0;
@@ -618,9 +618,6 @@ struct Executor : GfxExecutor {
         grade[0] = std::clamp(temp, -100, 100) / 100.0f; grade[1] = std::clamp(tint, -100, 100) / 100.0f;
         grade[2] = std::clamp(saturation, 0, 200) / 100.0f; grade[3] = std::clamp(contrast, 0, 200) / 100.0f;
     }
-    void SetChromaticAberration(int amount) override { grime[0] = std::clamp(amount, 0, 100) / 100.0f; }
-    void SetVignette(int amount) override { grime[1] = std::clamp(amount, 0, 100) / 100.0f; }
-    void SetFilmGrain(int amount) override { grime[2] = std::clamp(amount, 0, 100) / 100.0f; }
 
     #include "render/gl_effects_executor.h"
 

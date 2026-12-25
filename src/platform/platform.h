@@ -8,6 +8,8 @@
 // the user) when setup is canceled or the game data cannot be found.
 bool Platform_Init(int argc, char **argv);
 bool Platform_WasSetupCanceled(void);
+// --prepare-only or --export-packs: everything asked for is done once Platform_Init has returned true.
+bool Platform_IsPrepareOnly(void);
 void Platform_Shutdown(void);
 
 SDL_Window *Platform_GetWindow(void);

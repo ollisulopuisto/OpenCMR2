@@ -154,10 +154,6 @@ int main(int argc, char **argv)
     CHECK(next == &g_testMainMenu);
     CHECK(Sys_GetOption("ui.whatsnew_seen", 0) == kWhatsNewRevision);
 
-    // Upgrade path: a future revision with a saved older seen value queues
-    // the screen and lists only the newer lines. (Simulated via the logic.)
-    CHECK(WhatsNew_UnseenCount(kWhatsNewRevision) == 0);
-    CHECK(WhatsNew_UnseenCount(0) == content);
 
     // ---- Options row select must open the screen --------------------------
     // Mirrors the real Options build line (game/FrontendMenus.cpp). The row

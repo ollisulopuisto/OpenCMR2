@@ -222,7 +222,7 @@ crests (`--road-crest-rounding`), the complete cockpit (`--cockpit-cabin-hull`,
 `--cockpit-full-interior`), 3D hedges and forest strips in every country (`--generic-strips`,
 needs the prepared textures of `--textures uprez`), reacting spectators (`--spectator-react`)
 and particles lit by car lights (`--particle-light`). Pass the option with `0` to turn one
-off. On iPhone/iPad, Android and Linux they stay off by default until tested there.
+off. On iPhone/iPad they are on as well; on Android and Linux they stay off by default until tested there.
 
 ## Running
 
@@ -310,7 +310,9 @@ force feedback takes them.
 On Android, install the APK and copy the installation folder to the
 device first. On first launch, choose it in the system's folder picker: the
 game files are copied into the app once (about 700 MB), as Android gives
-apps no direct access to other folders. The on-screen controls press the
+apps no direct access to other folders. The 3D trees and better textures
+prepared on a computer are a second folder, imported under **Effects**:
+[prepared packs](docs/PREPARED-PACKS.md). The on-screen controls press the
 default keyboard keys, so they work in the menus and on the stages whatever
 the keyboard is bound to, and
 hide while a gamepad is used, external or built into a handheld. Start pauses
@@ -399,13 +401,10 @@ the game.
 | `[video] shadows` | `1` | Directional light shadow map darkening occluded surfaces: `0` off, `1` on (SDL_GPU renderer only) |
 | `[video] drone_speed_lens` | `100` | Accepted but unused: the drone camera lens no longer changes with speed (the drone shows no tunnel vision, speed lines or speed FOV either; vapor trails and dust stay). The steering lens is unchanged. Visual only |
 | `[video] drone_shake` | `100` | No longer applies: the drone camera has no speed shake (the regular camera's `camera_shake` is unchanged). The key is still accepted so old INI files load. Visual only |
-| `[video] speed_motes` | `0` | Prototype: sparse world-fixed specks beside the road ahead that stream past at speed. Off by default, `--effect speed_motes=on`. See docs/SPEED-MOTES.md. Visual only, native pixels unverified |
-| `[video] speed_motes_stretch` | `0` | Needs `speed_motes`. 0 to 100: stretches the motes into radial speed streaks along the screen direction away from the view axis, longer at higher speed. `0` keeps round dots. Also `--speed-motes-stretch N`. Visual only, native look unverified. See docs/SPEED-MOTES.md |
-| `[video] speed_motes_amount` | `100` | How many speed motes, 0 to 300 percent |
 | `[video] fog` | `0` | Atmosphere fog: one full-screen scene+depth pass with distance fog, ground-mist gradient, sky cap and a sun-ward glow (screen-space, not volumetric shafts). `--effect fog=on`, F10 rows, Advanced>Effect amounts>Atmosphere. Visual only, native pixels/FPS unverified. See docs/ATMOSPHERE.md |
 | `[video] fog_amount` | `20` | Fog density 0 to 200 percent. Default 20; 100 is the heavy overdo look; dial to taste. `--fog-amount N` |
 | `[video] fog_glow` | `60` | Sun-ward glow in the fog, 0 to 100 percent. `--fog-glow N` |
-| `[video] air_motes` | `0` | Slow-drifting floating dust motes (atmosphere, any speed - distinct from the speed motes above). `--effect air_motes=on`. Visual only, native appearance unverified |
+| `[video] air_motes` | `0` | Slow-drifting floating dust motes (atmosphere, any speed). `--effect air_motes=on`. Visual only, native appearance unverified |
 | `[video] air_motes_amount` | `100` | Mote count/rate 0 to 300 percent; base cap 48 billboards at 100. `--air-motes-amount N` |
 | `[video] speed_fov` | `0` | Regular cameras only (never the drone): widens the field of view with the player car's speed, by this many percent of the projection scale at full speed, 0 to 500 (101 to 500 is a testing range; 100 is about FOV preview 150; `0` off, about `10` to `15` is subtle). Eases over about half a second. Visual only: no change to camera position, car or physics. Also `--speed-fov N` (per launch, wins over the INI). Native look unverified |
 | `[video] camera_move_chase`, `camera_move_cockpit`, `camera_move_car` | `0` | Per camera family (chase, cockpit, bonnet and bumper): moves the camera along its forward axis by this many 0.05 model unit steps at full speed (-200 to 200, + forward, - back). The move blends from 0 standing still to the full amount at the same speed ratio as the speed FOV. `0` off. F10 rows near the end and `--camera-move-chase`, `--camera-move-cockpit`, `--camera-move-car`; the rows work while paused. Visual only. |
@@ -584,6 +583,8 @@ isolated uv setup with `--install-enhancement-deps` on the same command. No
 Python/packages are downloaded without that explicit flag; uv itself must be
 installed already. No proprietary asset downloads or public artwork are added.
 `--prepare-only` validates/prepares and exits without launching.
+`--export-packs DIR` writes the prepared packs as one folder for an
+[iPad or Android phone](docs/PREPARED-PACKS.md).
 
 `--cars LIST --mods-dir PATH` selects hash-verified local owned ZIP car
 alternatives; help lists names and conflict groups. Slots are replacements,
@@ -805,6 +806,8 @@ is not an iOS development-signing setup.
 Copy your owned PC game installation into **Files > OpenCMR2 > Data** after
 installing the app. `Data` must directly contain `Game`, `FrontEnd`, `Sounds`,
 and the rest of the PC installation. No copyrighted game data ships in the app.
+The 3D trees and better textures prepared on a computer go into a folder `Packs`
+beside `Data`: [prepared packs](docs/PREPARED-PACKS.md).
 Files import and gameplay remain device-unverified. First trials need a working
 controller/keyboard route; iPhone/iPad touch controls still need design approval
 and native testing. Desktop helper processes such as ffmpeg are unavailable on

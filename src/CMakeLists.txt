@@ -60,6 +60,7 @@ add_custom_target(opencmr2_build_identity
 # Platform layer plus the game objects; tests link this too.
 add_library(opencmr2_platform STATIC
     platform/sys.cpp
+    platform/prepared_packs.cpp
     platform/keys.cpp
     platform/msvcrt.cpp
     port/disk.cpp
@@ -234,7 +235,7 @@ if(OPENCMR2_SHADERS_MSL OR OPENCMR2_RENDERER_GL)
 endif()
 
 set(SHADER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/render/shaders)
-set(SHADER_SOURCES fixed3d.vert fixedtl.vert fixed.frag clear.vert clear.frag motionblur.vert motionblur.frag brightpass.frag blur.frag composite.frag particle.vert particle.frag shadow.vert shadow.frag lens_grime.frag dof.frag godRays.frag godRaysComposite.frag colorGrading.frag spatial_aa.frag dust_volume.frag dust_composite.frag clouds.frag temporal.frag speedstreak.frag sun_glare.frag fog.frag)
+set(SHADER_SOURCES fixed3d.vert fixedtl.vert fixed.frag clear.vert clear.frag motionblur.vert motionblur.frag brightpass.frag blur.frag composite.frag particle.vert particle.frag shadow.vert shadow.frag dof.frag godRays.frag godRaysComposite.frag colorGrading.frag spatial_aa.frag dust_volume.frag dust_composite.frag clouds.frag temporal.frag speedstreak.frag sun_glare.frag fog.frag)
 set(SHADER_FILES)
 foreach(shader IN LISTS SHADER_SOURCES)
     set(output ${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.spv)

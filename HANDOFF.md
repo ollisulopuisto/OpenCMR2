@@ -1,3 +1,68 @@
+# New trees are not copied into their first frames (25 December 2026)
+
+After "Swaying trees stay on the graphics chip" a tour of 24 places in Finland 1 was no faster (51.2 before, 50.9 fps after, one run each)
+and its largest frame still copied 137 MB: a vertex buffer is used only after four frames without a lock, until then its vertices go into
+each frame, and at a stage start or a camera cut every tree in view is new. Gfx_SetVertexBufferFinal says that a buffer will not
+change; the trees and the 3D strips do so. Same picture. Test: scenery_pack_runtime (nothing copied in a tree's first frame).
+UNVERIFIED: the gain in the game.
+# Code that nothing used is gone (25 December 2026)
+
+Deletions only, picture and driving unchanged. Each piece was looked up in the whole repository (all platforms, tests, tools, scripts).
+- Speed motes: not spawned since 29 October (owner's decision). video.speed_motes*, --effect speed_motes and --speed-motes-* are gone; a
+  command line that names them is now refused, lines in opencmr2.ini are ignored. Particle number 0x21 stays free.
+- Lens grime pass (dark corners, colour fringes, grain): never had a setting. SDL_GPU no longer compiles its shader at start or keeps
+  a full-size texture for it. In the OpenGL effect list the fog took its number (4).
+- 3D sound and surround calls, the fall table for broken trees, the old flat windscreen dirt and wiper state, small helpers.
+- Tests that checked only these went too (motion_blur, bloom, shadows, tree_break, speed_mote_spawn, speed_mote_streak).
+KEPT: original game functions without a caller (docs/ARCHITECTURE.md: syncs with CMR2Decomp stay easy) and the volumetric clouds
+(cloud_uniforms.h says the pass stays in the tree).
+SEEN, NOT CHANGED: audio_sdl.cpp MixBuffer applies a sound's volume twice (since 5f36d94, 28 October), so quiet sounds are too quiet.
+
+# Prepared packs for iPad and Android (25 December 2026)
+
+3D trees, crowds and better textures on a device: a computer writes one folder, the user copies it. docs/PREPARED-PACKS.md.
+- `--export-packs DIR` (with --asset-upgrades; `./play.sh --export-packs ~/Desktop`) writes DIR/Packs: scenery/, textures/ and
+  packs.tsv with version, options, sizes, hashes and a checksum of itself. Light by default: tree pictures at most 512 pixels, made
+  smaller the way the loader makes mip levels. The owner's packs: 937 MB light, 1,681 MB full, 3,408 files, 17 and 26 s.
+- iPad: Files > OpenCMR2 > Packs, beside Data. Android: Effects > Import takes the folder and puts it beside the game data.
+  src/platform/prepared_packs.cpp checks all of it at each start (25 to 30 ms on the M2) and refuses the whole folder on any fault, with
+  one message; the game starts anyway. On a computer nothing is looked for, only --packs-dir.
+- The options that need a pack come with it, below the saved settings and the command line. New look off by default as before: without
+  the folder nothing changes. Off switch: Options > Graphics > Screen > Prepared Packs, from the next stage on (video.prepared_packs).
+- Memory, computed from the packs and the stages' archives: at most 340 MB more light, 770 MB full (UK, Kenya worst).
+Tests: prepared_packs (real export, start, menu; 26 kinds of harm; each check seen red when removed), enhancement_binary,
+SceneryPackTest (Kotlin).
+NOT CARRIED: replacement cars, road packs. VERIFIED: ctest on the Mac, the changed files against the iOS SDK, the Android import compiled
+and run with stand-ins for Android's classes. UNVERIFIED: a real iPad or phone (copying in Finder, time of the check, memory, frame
+rate), the APK build, Windows and Linux builds.
+# Damaged and hostile files, and messages of other players (25 December 2026)
+
+Files from anyone (archives, cars, stages, translations, saves, profiles) and the messages of a network game were read as the original did:
+sizes, indices and names were believed. Several overwrote memory with the file's or the sender's own bytes. Files of the original game load
+as before: all 28284 archive members are found and all 1211 models pass (a local run over the owned game, nothing of it is in the tests).
+- CFileBuffer::BytesLeft / Holds: where the loaded file around a pointer ends. Readers ask it; memory that is not a loaded file has no end.
+- Archives: a long name overran the stack; entries outside the archive, archives cut short. A damaged install file is named in the message
+  that asks to try again. The bundled zlib 1.1.3 freed twice (CVE-2002-0059, fixed as in 1.1.4).
+- DDS wrote past its texture, TGA read past its file: cut, or a small grey image and a line in the log. WAV sizes, an endless chunk search,
+  font tables, translations with too few lines, a credits line over 255 characters.
+- 3D models: Sector_FindModelFault checks every table, index and link before use. A damaged one ends the game with a message, for the
+  callers cannot do without it. A mesh of 2000 vertices or more fitted no buffer and drew wrong: now it is not drawn.
+- Network: chat of any length, split and stage numbers, 63-letter names in 4-letter tables, a car index of the sender's, short messages,
+  setups of a rally there is not. A message is 256 KB at most and 16 MB wait at most.
+- Saves and profiles: a car, tyre or weather class there is not becomes the first; a profile that is not whole is not listed.
+Tests: damaged_archives, _gzip, _media, _models, _profiles, _messages, net_session, saved_game. Each fails without its fix, except a font
+cell outside its texture, which only the sanitizer build sees. All are clean with OPENCMR2_SANITIZE.
+NOT DONE: the other tables of a stage (.hpc .cat .ai0-2 .tm0-2 .srf .cod .tsc .tre .xhi .bsp .csp) are still believed.
+UNVERIFIED: the game itself was not run; Windows and Linux not built.
+
+# iPad: a steering curve to choose, gentler in the middle (25 December 2026)
+
+The owner after a drive: "oversteer in middle of ctrl range", then asked for the curve as a setting. The steering still grows from
+nothing to full lock over the same 17.5 mm, but 10 mm now gives 26 % (was 38), 5 mm 4 % (10), 15 mm 69 % (77).
+Options > Touch controls > Steering curve (input.touch_curve): straight, mild (as before), medium (the standard), strong, extreme: half
+the way gives 50, 33, 22, 14 or 9 % of lock, the end always full lock. Also for the rails and the buttons' steering pad.
+Tests: touch_layout (fails with the old curve), input_actions (each setting reaches the game). UNVERIFIED: feel on the iPad, and the new
+row on the menu's screen.
 # Swaying trees stay on the graphics chip (25 December 2026)
 
 Reported by the owner: 28.8 fps at the start of Finland 1. Their log had up to 153 MB of vertices copied into a single frame there (26-55

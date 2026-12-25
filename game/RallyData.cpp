@@ -1247,6 +1247,16 @@ void RallyData_ApplyCountryCarSetups(void)
     }
 }
 
+void RallyData_LimitWeatherClasses(void)
+{
+    RallyPairingTables &table = g_driverGroupTable.pairing;
+
+    for (int i = 0; i < 20; i++)
+        for (int *p : { &table.pairs[i][0], &table.pairs[i][1], &table.skills[i], &g_driverGroupTable.field_0x53c })
+            if (*p < 0 || *p > 8)
+                *p = 0;
+}
+
 // FUNCTION: CMR2 0x00406890
 CarSetup *RallyData_GetCountryCarSetup(void)
 {
@@ -6044,19 +6054,8 @@ void RallyData_DrawProjectedChallengeScene(int param1, int param2)
 // Accumulates on impacts, decays each frame; stages start clean.
 unsigned int g_lensDirt[8];
 
-// OpenCMR2: per-view dirt-on-the-windscreen level (0 = clean, 255 = obscured).
-// Accumulates from driving in rain/dust/mud; cleared by wipers.
-unsigned int g_windscreenDirt[8];
-
-// OpenCMR2: per-view windscreen wiper state.
-struct WindscreenWiper g_windscreenWipers[8];
-
 // OpenCMR2: last-read state of the wiper action key, for edge detection.
 int g_windscreenWiperKeyPrevState = 0;
-
-// OpenCMR2: frames remaining in a manually-triggered wiper sweep. When > 0,
-// the wiper sweeps once and then stops (unlike the always-on setting).
-int g_windscreenWiperManualFrames = 0;
 
 // ---- Live effect tuning (visual only) ---------------------------------------------------------
 // F10 (video.tuning_key, a DirectInput scancode) opens a panel on the right. Digit keys 1/2 pick a row, 3/4 change it, 5 resets
@@ -6366,11 +6365,6 @@ void WindscreenWiper_UpdateInput(void)
     if (!WindscreenWiperKeyPressed()) return;
     int enabled = WindscreenWiper_Toggle(Sys_GetOption("video.windscreen_wipers", 1) != 0, true);
     Sys_SetOption("video.windscreen_wipers", enabled);
-    g_windscreenWiperManualFrames = 0;
-    for (int view=0;view<8;view++) {
-        g_windscreenWipers[view].active = enabled;
-        if(enabled)g_windscreenWipers[view].phase = g_windscreenWipers[view].dir = 0;
-    }
 }
 
 // Draws the dirt overlay (dark tint, alpha from dirt level) and the sun lens

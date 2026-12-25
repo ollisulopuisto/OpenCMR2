@@ -1,6 +1,9 @@
 #include "France1Textures.h"
 #include "SceneryPack.h"
+#include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
+#include <vector>
 #include "FloatToInt.h"
 #include <stddef.h>
 #include "Sector.h"
@@ -72,6 +75,7 @@ void Mesh_BuildParts(Mesh *pMesh);
 char g_strC3dMagic[] = "PP_F";
 
 void *Sector_RelocateStageMeshFile(BYTE *pData, SceneNode *parent, GenericFile *archive);
+const char *Sector_FindModelFault(const BYTE *pData, size_t size);
 
 // Builds the scene of a C3D model file, if the data really is one.
 // FUNCTION: CMR2 0x004b9380
@@ -79,8 +83,19 @@ SceneNode *Sector_BuildC3DModelScene(void *data, SceneNode *parent, GenericFile 
 {
     SceneNode *result = NULL;
 
-    if (strncmp((char *)data, g_strC3dMagic, 4) == 0)
+    // PORT: every table, index and link is checked first. The callers cannot
+    // do without the model, so one that is damaged ends the game with a message.
+    if (!CFileBuffer::Holds(data, 4))
+        return NULL;
+    if (strncmp((char *)data, g_strC3dMagic, 4) == 0) {
+        // (a road the port built itself is not in a loaded file)
+        const size_t left = CFileBuffer::BytesLeft(data);
+        const char *fault = left != SIZE_MAX ? Sector_FindModelFault((const BYTE *)data, left) : NULL;
+        if (fault != NULL)
+            Sys_Fatal("A 3D model in the game's files is damaged (%s).\n\nIf you added a car, a stage or other files "
+                      "to the game, put the original ones back.", fault);
         result = (SceneNode *)Sector_RelocateStageMeshFile((BYTE *)data, parent, archive);
+    }
     return result;
 }
 
@@ -106,6 +121,156 @@ struct C3DFileHeader {
     BYTE reserved[6];
 };
 
+
+// Whether following links from any of count records (one 32-bit offset in
+// each, at off) always ends. Offsets of no record count as none.
+static bool Links_End(const BYTE *pRecords, unsigned int size, unsigned int off, unsigned int count)
+{
+    std::vector<unsigned int> seen(count, 0);
+
+    for (unsigned int i = 0; i < count; i++) {
+        for (unsigned int k = i; seen[k] == 0;) {
+            seen[k] = i + 1;
+            const uint32_t next = Disk_Offset(pRecords + (size_t)k * size, off);
+            if (next % size != 0 || next / size >= count)
+                break;
+            k = next / size;
+            if (seen[k] == i + 1)
+                return false;
+        }
+    }
+    return true;
+}
+
+// PORT: what is wrong with a C3D file of size bytes, NULL when nothing is:
+// tables, texture names, texture and vertex indices and mesh data within the
+// file, room in the game's tables, and no list that runs in a circle. All of
+// the original's 1200 models pass.
+const char *Sector_FindModelFault(const BYTE *pData, size_t size)
+{
+    typedef unsigned long long U64;
+    const MeshFileHeader *pHeader = (const MeshFileHeader *)pData;
+
+    if (size < sizeof(MeshFileHeader))
+        return "header";
+    const unsigned int nodes = pHeader->nodeCount, meshes = pHeader->meshCount + pHeader->objectCount;
+    const unsigned int records = pHeader->recordCount, triangles = (unsigned int)pHeader->triangleCount;
+    const U64 vertexBytes = (U64)(unsigned int)pHeader->field_0x14 * 0x30, lightBytes = (U64)(unsigned int)pHeader->field_0x14 * 4;
+    const U64 flagBytes = (U64)(unsigned int)pHeader->field_0x10 * 0x14, triangleBytes = (U64)triangles * sizeof(MeshTriangle);
+    const U64 nodeAt = sizeof(MeshFileHeader);
+    const U64 meshAt = nodeAt + (U64)nodes * g_diskLayout_SceneNode.diskSize;
+    const U64 objectAt = meshAt + (U64)meshes * g_diskLayout_Mesh.diskSize;
+    const U64 triangleAt = objectAt + (U64)pHeader->objectCount * g_diskLayout_StageObject.diskSize +
+                           (U64)pHeader->sectorCount * g_diskLayout_Sector.diskSize + pHeader->partCount * 0x1c;
+    const U64 vertexAt = triangleAt + triangleBytes;
+    const U64 recordAt = vertexAt + vertexBytes + lightBytes + flagBytes;
+    U64 at = recordAt + (U64)records * g_diskLayout_MeshCollisionRecord.diskSize;
+
+    if (at > size)
+        return "tables";
+    if (g_sceneNodeCount + nodes > sizeof(g_sceneNodes) / sizeof(g_sceneNodes[0]) ||
+        g_meshCount + pHeader->meshCount > (pHeader->sectorCount == 0 ? 4096u : 0xffffffffu) ||
+        g_unk0x0067f228 + pHeader->objectCount > 6000 || g_meshTotalSize + records > 8192 || pHeader->sectorCount > 4096)
+        return "too many parts";
+
+    unsigned int textures = 0;
+    for (unsigned int i = 0; i < pHeader->field_0x24; i++) {
+        if (size - at < 0x10)
+            return "texture list";
+        unsigned short count;
+        memcpy(&count, pData + at + 0xc, sizeof(count));
+        at += 0x10;
+        if (size - at < count * 8u)
+            return "texture list";
+        for (unsigned int k = 0; k < count; k++) {
+            unsigned short index;
+            memcpy(&index, pData + at + 4 + k * 8, sizeof(index));
+            const U64 nameAt = (U64)(unsigned int)pHeader->field_0xc + (U64)index * 0x104;
+            if (nameAt + 0x104 > size)
+                return "texture names";
+            const char *pName = (const char *)pData + nameAt;
+            const char *pSlash = strchr(pName, '\\');
+            // it goes after a directory into 122 characters; its last part into 64
+            if (memchr(pName, 0, 100) == NULL || pSlash == NULL || strlen(strrchr(pName, '\\')) > 59)
+                return "texture names";
+        }
+        at += count * 8u;
+        textures += count;
+    }
+    if (CGraphics::m_textureCount + textures > 0x800)
+        return "too many textures";
+    for (unsigned int i = 0; i < triangles; i++) {
+        const MeshTriangle *pTriangle = (const MeshTriangle *)(pData + triangleAt) + i;
+        for (int k = 0; k < 10; k++)
+            if (pTriangle->textures[k] < -1 || pTriangle->textures[k] >= (int)textures)
+                return "texture numbers";
+    }
+
+    for (unsigned int i = 0; i < meshes; i++) {
+        const BYTE *pMesh = pData + meshAt + (U64)i * g_diskLayout_Mesh.diskSize;
+        const unsigned int vertexCount = Disk_Offset(pMesh, 0x10), triangleCount = Disk_Offset(pMesh, 0x28);
+        if (Disk_Offset(pMesh, 0x100) != 0 || pMesh[0x112] != 0)
+            return "mesh state";
+        if (pMesh[0x113] == 0) {
+            if (vertexCount != 0 || triangleCount != 0)
+                return "mesh without data";
+            continue;
+        }
+        if ((U64)Disk_Offset(pMesh, DISK_Mesh_pVertexData) + (U64)vertexCount * 0x30 > vertexBytes && vertexCount != 0)
+            return "vertices";
+        if ((U64)Disk_Offset(pMesh, DISK_Mesh_pLightLevels) + (U64)vertexCount * 4 > lightBytes && vertexCount != 0)
+            return "light levels";
+        if (triangleCount == 0)
+            continue;
+        const U64 first = Disk_Offset(pMesh, DISK_Mesh_pTriangles);
+        if (first % sizeof(MeshTriangle) != 0 || first + (U64)triangleCount * sizeof(MeshTriangle) > triangleBytes)
+            return "triangles";
+        // read when an object's mesh is cloned; the stage's ground has none
+        if (i >= pHeader->meshCount && (U64)Disk_Offset(pMesh, DISK_Mesh_pField20) + (U64)triangleCount * 0x14 > flagBytes)
+            return "triangle flags";
+        const MeshTriangle *pTriangle = (const MeshTriangle *)(pData + triangleAt + first);
+        int parts = 0, last = -99;
+        for (unsigned int k = 0; k < triangleCount; k++, pTriangle++) {
+            for (int v = 0; v < 3; v++)
+                if (pTriangle->vertexIndex[v] >= vertexCount)
+                    return "vertex numbers";
+            if (pTriangle->textures[0] != last) {
+                last = pTriangle->textures[0];
+                parts++;
+            }
+        }
+        if (parts > 50)
+            return "too many material groups";
+    }
+
+    // The tree: every node is the next or the first child of one other at most, and is reached from one that is not.
+    const BYTE *pNodes = pData + nodeAt;
+    const unsigned int nodeSize = g_diskLayout_SceneNode.diskSize;
+    std::vector<BYTE> linked(nodes, 0);
+    std::vector<unsigned int> open;
+    for (unsigned int i = 0; i < nodes; i++)
+        for (unsigned int off : { DISK_SceneNode_pNext, DISK_SceneNode_pFirstChild }) {
+            const uint32_t to = Disk_Offset(pNodes + (size_t)i * nodeSize, off);
+            if (to % nodeSize == 0 && to / nodeSize < nodes && linked[to / nodeSize]++ != 0)
+                return "node tree";
+        }
+    for (unsigned int i = 0; i < nodes; i++)
+        if (!linked[i])
+            open.push_back(i);
+    for (size_t i = 0; i < open.size(); i++)
+        for (unsigned int off : { DISK_SceneNode_pNext, DISK_SceneNode_pFirstChild }) {
+            const uint32_t to = Disk_Offset(pNodes + (size_t)open[i] * nodeSize, off);
+            if (to % nodeSize == 0 && to / nodeSize < nodes)
+                open.push_back(to / nodeSize);
+        }
+    if (open.size() != nodes || !Links_End(pNodes, nodeSize, DISK_SceneNode_pParent, nodes) ||
+        !Links_End(pNodes, nodeSize, DISK_SceneNode_pNextInSector, nodes))
+        return "node tree";
+    // The objects' own links are not used: the sectors' lists are made when the grid is.
+    if (!Links_End(pData + recordAt, g_diskLayout_MeshCollisionRecord.diskSize, DISK_MeshCollisionRecord_pNext, records))
+        return "collision list";
+    return NULL;
+}
 
 // Relocates the stage mesh file: turns the offsets stored in the node, mesh,
 // object and sector records into pointers, registers them in the scene node,
@@ -311,8 +476,6 @@ BYTE Sector_FreeMeshPartLists(void)
     AnimObject_ClearTable();
     SceneryPack_Clear();
     France1Textures_Clear();
-    extern void TreeFall_ClearTable(void);
-    TreeFall_ClearTable();
 
     for (i = 0; i < g_sectorCount; i++) {
         pModel = g_sectors[i]->pMesh;

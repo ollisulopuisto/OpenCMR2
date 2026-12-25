@@ -135,6 +135,17 @@ print('"""+marker+"""'+str(out))
         for marker in ['OPENCMR2_TEXTURES=','OPENCMR2_PACK=']:self.assertIn(marker,r.stdout)
         # Rounded roads are made at load from each stage's own model: no road pack.
         self.assertNotIn('OPENCMR2_ROADS=',r.stdout)
+        # The folder for an iPad or phone holds both packs and the options they need; the game is not started.
+        out=self.root/'for the ipad';out.mkdir()
+        r=subprocess.run([str(self.exe),'--data',str(self.game),'--user-dir',str(self.profile),'--asset-upgrades','--export-packs',str(out)],env=self.env,capture_output=True,text=True,timeout=30)
+        self.assertEqual(r.returncode,0,r.stderr+r.stdout)
+        self.assertEqual({p.relative_to(out).as_posix() for p in out.rglob('*') if p.is_file()},
+                         {'Packs/packs.tsv','Packs/scenery/manifest.tsv','Packs/scenery/car-names.tsv','Packs/textures/uprez-textures.tsv'})
+        listed=(out/'Packs/packs.tsv').read_text()
+        for line in ['option\tvideo.tree_wind\t1\n','option\tvideo.texture_uprez\t1\n']:self.assertIn(line,listed)
+        r=self.run_binary('--packs-dir',str(out/'Packs'));self.assertEqual(r.returncode,0,r.stderr+r.stdout)
+        (out/'Packs/scenery/manifest.tsv').write_text('harmed')
+        r=self.run_binary('--packs-dir',str(out/'Packs'));self.assertNotEqual(r.returncode,0);self.assertIn('wrong size',r.stderr)
         r=self.run_binary('--roads','finland1');self.assertEqual(r.returncode,0,r.stderr+r.stdout);self.assertIn('OPENCMR2_ROADS=',r.stdout)
         self.assertNotEqual(self.run_binary('--textures=').returncode,0)
         self.assertNotEqual(self.run_binary('--textures=invalid').returncode,0)

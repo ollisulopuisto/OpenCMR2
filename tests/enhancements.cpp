@@ -63,10 +63,10 @@ int main(){
   for(const char*bad:{"0","201","x","5x","-3",""}){CHECK(run({"t","--capture-tour",bad})&&!e2.empty());}CHECK(t.captureTour==200);
   CHECK(run({"t","--capture-stage","1"})&&!e2.empty());CHECK(run({"t","--capture-stage","1:2x"})&&!e2.empty());
   CHECK(run({"t","--sun-glare","101"})&&!e2.empty());CHECK(run({"t","--sun-glare","-1"})&&!e2.empty());
-  CHECK(run({"t","--speed-fov","12","--speed-motes-stretch=60","--speed-motes-amount","250"})&&e2.empty());
-  CHECK(t.overrides["video.speed_fov"]==12&&t.overrides["video.speed_motes_stretch"]==60&&t.overrides["video.speed_motes_amount"]==250);
-  CHECK(run({"t","--speed-fov","501"})&&!e2.empty());CHECK(run({"t","--speed-fov","x"})&&!e2.empty());CHECK(run({"t","--speed-motes-stretch","101"})&&!e2.empty());
-  CHECK(run({"t","--speed-motes-amount","301"})&&!e2.empty());CHECK(run({"t","--test-preset","bad"})&&!e2.empty());
+  CHECK(run({"t","--speed-fov","12"})&&e2.empty());
+  CHECK(t.overrides["video.speed_fov"]==12);
+  CHECK(run({"t","--speed-fov","501"})&&!e2.empty());CHECK(run({"t","--speed-fov","x"})&&!e2.empty());
+  CHECK(run({"t","--test-preset","bad"})&&!e2.empty());
   CHECK(run({"t","--camera-roll","30"})&&e2.empty());
   CHECK(t.overrides["video.camera_roll"]==30);
   CHECK(run({"t","--camera-roll","101"})&&!e2.empty());
@@ -79,8 +79,7 @@ int main(){
   CHECK(t.overrides["video.drone_distance"]==50&&t.overrides["video.speed_fov_cockpit"]==25&&t.overrides["video.cockpit_blur_clear"]==16);
   CHECK(run({"t","--drone-distance","49"})&&!e2.empty());CHECK(run({"t","--drone-distance","151"})&&!e2.empty());CHECK(run({"t","--speed-fov-cockpit","101"})&&!e2.empty());CHECK(run({"t","--cockpit-blur-clear","61"})&&!e2.empty());
   EnhancementOptions p;t=p;CHECK(run({"t","--test-preset","overdo","--speed-fov","5","--effect","motion_blur=off"})&&e2.empty());t.Apply();
-  CHECK(t.overrides["video.speed_fov"]==5&&t.overrides["video.speed_fov_hold"]==1&&t.overrides["video.motion_blur"]==0&&t.overrides["video.speed_motes"]==0&&!t.overrides.count("video.speed_motes_stretch")&&t.overrides["video.dof_blur"]==100&&t.overrides["video.dof_blur_max_px"]==16&&t.overrides["video.speed_streak"]==100);
-  t=p;CHECK(run({"t","--test-preset","overdo","--effect","speed_motes=on"})&&e2.empty());t.Apply();CHECK(t.overrides["video.speed_motes"]==1);   // legacy motes stay opt-in and beat the preset
+  CHECK(t.overrides["video.speed_fov"]==5&&t.overrides["video.speed_fov_hold"]==1&&t.overrides["video.motion_blur"]==0&&t.overrides["video.dof_blur"]==100&&t.overrides["video.dof_blur_max_px"]==16&&t.overrides["video.speed_streak"]==100);
   t=p;CHECK(run({"t","--test-preset","overdo","--speed-streak","0"})&&e2.empty());t.Apply();CHECK(t.overrides["video.speed_streak"]==0);   // explicit flag wins over the preset
   t=p;CHECK(run({"t","--test-preset","overdo","--speed-hold","0","--dof-focus-car","0"})&&e2.empty());t.Apply();CHECK(t.overrides["video.speed_fov_hold"]==0&&t.overrides["video.dof_focus_car"]==0);   // explicit flags beat the preset
   t=p;CHECK(run({"t","--test-preset","overdo"})&&e2.empty());t.Apply();CHECK(t.overrides["video.speed_fov_hold"]==1&&t.overrides["video.dof_focus_car"]==1);   // preset default unchanged except focus
@@ -114,7 +113,6 @@ int main(){
   CHECK(run({"t","--speed-hold","2"})&&!e2.empty());CHECK(run({"t","--dof-focus-car","x"})&&!e2.empty());
   CHECK(run({"t","--speed-streak","101"})&&!e2.empty());CHECK(run({"t","--speed-streak","x"})&&!e2.empty());
   t=p;CHECK(run({"t","--effect","vapor_trails=on","--effect","speed_lines=off"})&&e2.empty());t.Apply();CHECK(t.overrides["video.vapor_trails"]==1&&t.overrides["video.speed_lines"]==0);CHECK(run({"t","--effect","vapor_trails=maybe"})&&!e2.empty());
-  CHECK(run({"t","--speed-motes-size","250"})&&e2.empty()&&t.overrides["video.speed_motes_size"]==250);CHECK(run({"t","--speed-motes-size","49"})&&!e2.empty());CHECK(run({"t","--speed-motes-size","801"})&&!e2.empty());
   CHECK(run({"t","--dof-blur-max-px","8"})&&e2.empty()&&t.overrides["video.dof_blur_max_px"]==8);CHECK(run({"t","--dof-blur-max-px","0"})&&!e2.empty());CHECK(run({"t","--dof-blur-max-px","41"})&&!e2.empty());
   CHECK(run({"t","--camera-move-type","5=30"})&&e2.empty()&&t.overrides["video.camera_move_type5"]==30);CHECK(run({"t","--camera-move-type","7=30"})&&!e2.empty());CHECK(run({"t","--camera-move-type","5=201"})&&!e2.empty());CHECK(run({"t","--camera-move-type","5"})&&!e2.empty());
 CHECK(run({"t","--camera-move-chase","-60"})&&e2.empty()&&t.overrides["video.camera_move_chase"]==-60);CHECK(run({"t","--camera-move-cockpit","5"})&&e2.empty()&&t.overrides["video.camera_move_cockpit"]==5);CHECK(run({"t","--camera-move-car","201"})&&!e2.empty());

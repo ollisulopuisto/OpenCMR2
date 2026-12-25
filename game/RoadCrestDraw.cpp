@@ -37,7 +37,6 @@ bool RoadCrest_Load(const unsigned char*original,size_t size,const char*stage,co
 void RoadCrest_AddScenery(const unsigned char*file,size_t size){if(g_surface.Ready())g_footing.Add(g_surface,file,size);}
 int RoadCrest_Fixed(int x,int y,int z){return g_surface.Ready()?Fixed16(g_surface.Fixed(x/65536.0,y/65536.0,z/65536.0)):0;}
 int RoadCrest_Loose(int x,int y,int z){return g_surface.Ready()?Fixed16(g_surface.Loose(x/65536.0,y/65536.0,z/65536.0)):0;}
-void RoadCrest_ForgetCar(int car){g_applied[car]=Applied{};}
 int RoadCrest_CarBody(int car){return car>=0&&car<8?g_applied[car].body:0;}
 void RoadCrest_PlaceCar(int car){
  g_applied[car]=Applied{};if(!g_surface.Ready())return;Car&c=g_carBuffer[car];const FixMatrix&body=g_carTransforms[car].body;if(!c.pSceneRoot||!c.pBodyNode)return;
