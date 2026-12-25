@@ -4,6 +4,7 @@ All notable changes to OpenCMR2 are documented here.
 
 ## [Unreleased]
 
+- iPad, iPhone and Android: the 3D trees, animated crowds and better textures prepared on a computer can be used there. `--export-packs DIR` writes them as one folder, `Packs`; copy it beside `Data` in Files > OpenCMR2, or import it under Effects on Android. Options > Graphics > Screen > Prepared Packs turns it off. See docs/PREPARED-PACKS.md.
 - **Look change with the OpenGL renderer:** the sun shadows are drawn (`video.shadows`, on by default). The setting did nothing there. The default renderer (Metal, Vulkan, Direct3D 12) had them all along.
 - OpenGL renderer: the radial speed lines follow their own setting (`video.speed_lines`, "Radial speed lines" in F10, default off). They were drawn at speed whatever it said. The default renderer (Metal, Vulkan, Direct3D 12) was right already.
 - **Look change** with `--generic-strips` (default on macOS and Windows): rows of trees and hedges no longer end in a straight vertical edge against the sky. Ragged foliage from the row's own texture closes free ends and the posts where a row bends out of sight. Drawing only.

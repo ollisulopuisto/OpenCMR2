@@ -15,6 +15,7 @@ void Platform_SetTestTabletScreen(int width, int height); // the tablet's touch 
 void Platform_SetTestKeyboard(const BYTE *keys); // 256 DIK entries, NULL disables
 void Platform_SetTestNoControllers(bool ignore); // controllers connected to the machine are not read
 void Platform_SetTestUserDir(const char *dir);   // ends with '/'
+void Platform_SetTestDevicePacks(bool find);     // look for a Packs folder beside the game data, as iOS and Android do
 // Startup tests provide folder results without opening desktop dialogs.
 struct PlatformTestDialogs {
     void (*openFolder)(SDL_DialogFileCallback, void *);
