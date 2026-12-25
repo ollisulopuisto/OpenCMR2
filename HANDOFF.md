@@ -1,3 +1,12 @@
+# iPad: a steering curve to choose, gentler in the middle (25 December 2026)
+
+The owner after a drive: "oversteer in middle of ctrl range", then asked for the curve as a setting. The steering still grows from
+nothing to full lock over the same 17.5 mm, but 10 mm now gives 26 % (was 38), 5 mm 4 % (10), 15 mm 69 % (77).
+Options > Touch controls > Steering curve (input.touch_curve): straight, mild (as before), medium (the standard), strong, extreme: half
+the way gives 50, 33, 22, 14 or 9 % of lock, the end always full lock. Also for the rails and the buttons' steering pad.
+Tests: touch_layout (fails with the old curve), input_actions (each setting reaches the game). UNVERIFIED: feel on the iPad, and the new
+row on the menu's screen.
+
 # Swaying trees stay on the graphics chip (25 December 2026)
 
 Reported by the owner: 28.8 fps at the start of Finland 1. Their log had up to 153 MB of vertices copied into a single frame there (26-55

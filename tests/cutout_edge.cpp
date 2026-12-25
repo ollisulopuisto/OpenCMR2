@@ -5,7 +5,22 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <new>
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
+
+// Count scratch allocations made by smoothing, not by the input fixture.
+static bool measuring;
+static size_t allocations;
+void* operator new(size_t size)
+{
+    if (void* p = std::malloc(size ? size : 1)) {
+        if (measuring) ++allocations;
+        return p;
+    }
+    throw std::bad_alloc();
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, size_t) noexcept { std::free(p); }
 
 using Picture = std::vector<unsigned char>;
 static const int N = 64, W = 2 * N;
@@ -41,6 +56,14 @@ static float Steps(const Picture &p, float at, float slope)
 
 int main()
 {
+    {
+        Picture p = Doubled([](float x, float y) { return x < 12 + 0.65f * y; });
+        measuring = true;
+        const bool done = CutoutEdge::Smooth(p.data(), W, W);
+        measuring = false;
+        CHECK(done);
+        CHECK(allocations <= 3); // two alpha buffers and the original RGBA copy
+    }
     // Slanting edges, steep and flat.
     for (float slope : {0.2f, 0.45f, 0.8f, 1.3f}) {
         const float at = 32 - slope * 32;

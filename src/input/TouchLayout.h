@@ -71,7 +71,7 @@ struct TouchConfig {
     float circleRadius = 0.09f;         // size of the drawn pad, floating mode
     float steerFullDeflection = 0.114f; // |dx| for full steering lock (17.5 mm)
     float steerDeadZone = 0.006f;       // |dx| that does not steer yet (1 mm)
-    float steerGentle = 1.6f;           // 1 = evenly; more = gentler at first and stronger at the end
+    float steerGentle = 2.2f;           // 1 = evenly; more = gentler at first and stronger at the end (input.touch_curve)
     float steerBrakeDeadZone = 0.028f;  // steering thumb: a sweeping thumb drops a few mm without braking
     float driveFullDeflection = 0.055f; // |dy| for full accelerate/brake beyond the dead zone's edge
     float driveDeadZone = 0.008f;       // pedal thumb: |dy| that neither accelerates nor brakes yet
