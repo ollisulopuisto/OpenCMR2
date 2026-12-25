@@ -11,6 +11,7 @@
 extern short g_routeDirKey[3];
 // GLOBAL: CMR2 0x00538a9c
 extern RallyRouteNode *g_routeNodes;
+extern int g_unk0x00538a88;    // nodes in g_routeNodes; g_routeNodeCount ends at the checkpoint
 // GLOBAL: CMR2 0x00538aa0
 extern short g_routeDirCount;
 // GLOBAL: CMR2 0x00538b68

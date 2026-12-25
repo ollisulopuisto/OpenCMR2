@@ -1,4 +1,7 @@
 #include <stdlib.h>
+#include "StageFiles.h"
+#include "TrackCollisionData.h"
+#include "port/sys.h"
 #include "RoadCrestDraw.h"
 #include <deque>
 #include <vector>
@@ -1317,6 +1320,11 @@ void Scene_LoadLighting(int *pData)
 
     if (pData == NULL)
         return;
+    // PORT: a stage without baked shadows can be driven
+    if (const char *fault = StageFile_FindShadowFault((const BYTE *)pData, CFileBuffer::BytesLeft(pData))) {
+        Sys_Log("stage: the baked shadows are damaged (%s) and left out", fault);
+        return;
+    }
     g_sceneLightDir.x = pData[0];
     g_sceneLightDir.y = pData[1];
     g_sceneLightDir.z = pData[2];
@@ -1479,7 +1487,11 @@ void Scene_LoadLighting(int *pData)
         for (i = 0; i < pHeader->triangleCount; i++) {
             MeshTriangle *pTri = &pHeader->pTriangles[i];
             LightZoneItem *pOwner = &g_sceneLightZones[zone].pItems[pTri->textures[0]];
-            pTri->textures[0] = pOwner->pOwner->pMesh->pTriangles[0].textures[0];
+            // PORT: an item can stand where the stage has no object
+            if (pOwner->pOwner == NULL || pOwner->pOwner->pMesh == NULL || pOwner->pOwner->pMesh->pTriangles == NULL)
+                pTri->textures[0] = 0;
+            else
+                pTri->textures[0] = pOwner->pOwner->pMesh->pTriangles[0].textures[0];
         }
     }
 
@@ -1626,6 +1638,10 @@ void Scene_InitLighting(int *pData, int *pHeights)
         } while (k < (unsigned int)g_sectorCount);
     }
     Scene_LoadLighting(pData);
+    // PORT: one height for each vertex of the collision mesh; without them they are worked out
+    if (g_trackVertexCountRecord != NULL &&
+        !CFileBuffer::Holds(pHeights, (size_t)g_trackVertexCountRecord->count * sizeof(int)))
+        pHeights = NULL;
     if (pHeights != NULL)
         g_triangleVertexHeights = pHeights;
     CGame::RegisterCallback((void *)Scene_FreeLighting, NULL);

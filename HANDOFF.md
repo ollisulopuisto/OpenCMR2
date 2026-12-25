@@ -17,6 +17,23 @@ Deletions only, picture and driving unchanged. Each piece was looked up in the w
 KEPT: original game functions without a caller (docs/ARCHITECTURE.md: syncs with CMR2Decomp stay easy) and the volumetric clouds
 (cloud_uniforms.h says the pass stays in the tree).
 SEEN, NOT CHANGED: audio_sdl.cpp MixBuffer applies a sound's volume twice (since 5f36d94, 28 October), so quiet sounds are too quiet.
+# Damaged stage tables (25 December 2026)
+
+The collision mesh, route, computer cars, times and the smaller files of a stage were still believed: a triangle's vertex number, a quadtree
+child, a car's network or a sector number out of range read or wrote outside the file. The files themselves are checked once, when they
+are loaded (StageFiles.cpp); physics and AI are untouched. All 188 stage archives of the original pass every check (a local run, nothing of it is in the tests).
+- A stage cannot be driven without .hpc, .cat, .cod, .csp, .tm0-2, .ai0-2 and fin.dat: a damaged one ends the game with a message naming it.
+- It can without .tre, .tsc, .xhi, .bsp and the light presets (.hor): a damaged one is left out. .srf was already safe.
+- The times and the computer cars' data are copied over their neighbours in the archive: now only if they fit. In Swe11 the two overlap:
+  memmove.
+- A route node without an entry in .ai0-2 (all of them in cha04-06.ai0) took its indices from uninitialised variables: now the first ones.
+- A mesh of more than 50 texture groups wrote past its table: not drawn (the original has 43 at most). A baked shadow of an object the
+  stage does not have read through NULL.
+- After the options menu, replaced textures were identified with the size of the file loaded last: a read past the archive, or the
+  replacement lost.
+Tests: damaged_stage and damaged_stage_<file>, one for each loader that ends the game (Sys_Fatal asks the test's dialog). Each check was
+taken out in turn and a test failed, some only in the OPENCMR2_SANITIZE build (.bsp, .hor, .tm size). NO TEST: the size of a reloaded texture.
+UNVERIFIED: the game itself was not run; Windows and Linux not built.
 
 # Prepared packs for iPad and Android (25 December 2026)
 
@@ -52,7 +69,7 @@ as before: all 28284 archive members are found and all 1211 models pass (a local
 - Saves and profiles: a car, tyre or weather class there is not becomes the first; a profile that is not whole is not listed.
 Tests: damaged_archives, _gzip, _media, _models, _profiles, _messages, net_session, saved_game. Each fails without its fix, except a font
 cell outside its texture, which only the sanitizer build sees. All are clean with OPENCMR2_SANITIZE.
-NOT DONE: the other tables of a stage (.hpc .cat .ai0-2 .tm0-2 .srf .cod .tsc .tre .xhi .bsp .csp) are still believed.
+The other tables of a stage: see "Damaged stage tables".
 UNVERIFIED: the game itself was not run; Windows and Linux not built.
 
 # iPad: a steering curve to choose, gentler in the middle (25 December 2026)

@@ -1640,7 +1640,14 @@ extern "C" void Sys_Fatal(const char *format, ...)
     vsnprintf(line, sizeof(line), format, args);
     va_end(args);
     Sys_Log("fatal: %s", line);
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenCMR2", line, s_window);
+    if (s_testDialogs) {
+        SDL_MessageBoxData box{};
+        box.message = line;
+        int choice = 0;
+        s_testDialogs->messageBox(&box, &choice);
+    } else {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenCMR2", line, s_window);
+    }
     exit(1);
 }
 
