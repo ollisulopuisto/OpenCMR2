@@ -1,3 +1,20 @@
+# Prepared packs for iPad and Android (25 December 2026)
+
+3D trees, crowds and better textures on a device: a computer writes one folder, the user copies it. docs/PREPARED-PACKS.md.
+- `--export-packs DIR` (with --asset-upgrades; `./play.sh --export-packs ~/Desktop`) writes DIR/Packs: scenery/, textures/ and
+  packs.tsv with version, options, sizes, hashes and a checksum of itself. Light by default: tree pictures at most 512 pixels, made
+  smaller the way the loader makes mip levels. The owner's packs: 937 MB light, 1,681 MB full, 3,408 files, 17 and 26 s.
+- iPad: Files > OpenCMR2 > Packs, beside Data. Android: Effects > Import takes the folder and puts it beside the game data.
+  src/platform/prepared_packs.cpp checks all of it at each start (25 to 30 ms on the M2) and refuses the whole folder on any fault, with
+  one message; the game starts anyway. On a computer nothing is looked for, only --packs-dir.
+- The options that need a pack come with it, below the saved settings and the command line. New look off by default as before: without
+  the folder nothing changes. Off switch: Options > Graphics > Screen > Prepared Packs, from the next stage on (video.prepared_packs).
+- Memory, computed from the packs and the stages' archives: at most 340 MB more light, 770 MB full (UK, Kenya worst).
+Tests: prepared_packs (real export, start, menu; 26 kinds of harm; each check seen red when removed), enhancement_binary,
+SceneryPackTest (Kotlin).
+NOT CARRIED: replacement cars, road packs. VERIFIED: ctest on the Mac, the changed files against the iOS SDK, the Android import compiled
+and run with stand-ins for Android's classes. UNVERIFIED: a real iPad or phone (copying in Finder, time of the check, memory, frame
+rate), the APK build, Windows and Linux builds.
 # iPad: a steering curve to choose, gentler in the middle (25 December 2026)
 
 The owner after a drive: "oversteer in middle of ctrl range", then asked for the curve as a setting. The steering still grows from

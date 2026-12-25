@@ -10,6 +10,7 @@ struct EnhancementOptions {
     std::string replayExportDir;   // --replay-export: fixed-step PNG+WAV dump of the first replay played, MP4 when ffmpeg is on PATH
     std::string trees, spectators, names, cars, modsDir, carNames, roads, textures;
     bool installDependencies=false,prepareOnly=false;
+    std::string packsDir,exportPacksDir;bool exportLight=true;   // prepared packs as one folder (prepared_packs.h)
     std::string treeCoverage;int spectatorGain=100;   // experimental pack options: --tree-coverage reviewed|all, --spectator-gain 100..400 (percent)
     std::string testPreset;
     std::map<std::string,int> overrides;
@@ -21,6 +22,17 @@ struct EnhancementOptions {
         if(equal==key.npos && key=="--asset-upgrades"){trees="shell";treeCoverage="all";spectators="animated";textures="uprez";roads="round";return true;}
         if(equal==key.npos && key=="--prepare-only"){prepareOnly=true;return true;}
         if(equal==key.npos && key=="--install-enhancement-deps"){installDependencies=true;return true;}
+        if(key=="--packs-dir"||key=="--prepared-packs"||key=="--export-packs"||key=="--export-packs-size"){
+            if(equal==std::string::npos&&i+1>=argc){error="Missing value for "+key;return true;}
+            std::string value=equal==std::string::npos?argv[++i]:inlineValue;
+            if(value.empty())error=key+" needs a value";
+            else if(key=="--packs-dir")packsDir=value;
+            else if(key=="--export-packs"){exportPacksDir=value;prepareOnly=true;}
+            else if(key=="--prepared-packs"){if(value!="0"&&value!="1")error="--prepared-packs expects 0 or 1";else overrides["video.prepared_packs"]=value=="1";}
+            else if(value!="light"&&value!="full")error="--export-packs-size expects light or full";
+            else exportLight=value=="light";
+            return true;
+        }
         if(key!="--road-crest-rounding"&&key!="--bank-rounding"&&key!="--smooth-cutouts"&&key!="--road-round-variation"&&key!="--capture-repeat"&&key!="--capture-tour"&&key!="--capture-stage"&&key!="--cockpit-cabin-hull"&&key!="--cockpit-full-interior"&&key!="--windshield-dirt-fine"&&key!="--particle-light"&&key!="--tail-light-amount"&&key!="--wiper-geometry"&&key!="--spectator-react"&&key!="--camera-shake-style"&&key!="--strip-hedge"&&key!="--generic-strips"&&key!="--tree-rows"&&key!="--camera-roll"&&key!="--sun-glare"&&key!="--textures"&&key!="--roads"&&key!="--tree-wind"&&key!="--car-names"&&key!="--trees"&&key!="--spectators"&&key!="--driver-names"&&key!="--cars"&&key!="--mods-dir"&&key!="--effect"&&key!="--attract-capture"&&key!="--capture-interval"&&key!="--capture-count"&&key!="--speed-fov"&&key!="--tunnel-vision"&&key!="--tunnel-lines"&&key!="--speed-motes-stretch"&&key!="--speed-motes-amount"&&key!="--speed-motes-size"&&key!="--dof-blur-max-px"&&key!="--speed-streak"&&key!="--speed-hold"&&key!="--tree-coverage"&&key!="--spectator-gain"&&key!="--cockpit-eye-shift"&&key!="--tree-coverage"&&key!="--spectator-gain"&&key!="--camera-move-chase"&&key!="--camera-move-cockpit"&&key!="--camera-move-car"&&key!="--fov-dolly-curve"&&key!="--tire-debris"&&key!="--dirt-cone"&&key!="--tail-light-beam"&&key!="--brake-glow-inset"&&key!="--tree-rustle"&&key!="--tree-match-lighting"&&key!="--spectator-irregular"&&key!="--tire-track-length"&&key!="--tire-track-history"&&key!="--camera-move-type"&&key!="--fov-preview"&&key!="--dof-focus-car"&&key!="--drone-speed-drop"&&key!="--drone-distance"&&key!="--speed-fov-cockpit"&&key!="--cockpit-blur-clear"&&key!="--test-preset"&&key!="--fog-amount"&&key!="--fog-glow"&&key!="--fog-clear"&&key!="--fog-lights"&&key!="--fog-cull"&&key!="--fog-probe"&&key!="--fog-spatial"&&key!="--brush-volume"&&key!="--fog-evolve"&&key!="--air-motes-amount"&&key!="--snow-glint"&&key!="--cockpit-door-extend"&&key!="--cockpit-extend-rear"&&key!="--cockpit-extend-probe"&&key!="--dump-interior"&&key!="--cockpit-mesh"&&key!="--windshield-crack-overlay"&&key!="--windshield-dirt-fade-cracked"&&key!="--tunnel-track"&&key!="--diag-replay-glass"&&key!="--replay-export")return false;
         if(equal==std::string::npos && i+1>=argc){error="Missing value for "+key;return true;}
         std::string value=equal==std::string::npos?argv[++i]:inlineValue;
@@ -465,6 +477,11 @@ inline const char *EnhancementHelp(){return
 "                              evenly along the route of the --capture-stage, from 1.8 m above the road looking\n"
 "                              along it, then quit. Works on every stage. tour-NNN.png + tour.csv in DIR\n"
 "  --prepare-only              Prepare/validate selections, then exit\n"
+"  --export-packs DIR          Prepare the selected trees, spectators and textures (--asset-upgrades = all), write them as\n"
+"                              the folder DIR/Packs to be copied to an iPad or Android phone, then exit\n"
+"  --export-packs-size light|full  light (default): tree pictures at most 512 pixels; full: as on this computer\n"
+"  --packs-dir PATH            Use such a folder here (an iPad or phone finds it beside the game data)\n"
+"  --prepared-packs 0|1        Use the Packs folder that was found (default 1; Options > Graphics > Screen)\n"
 "  --help, --help-enhancements  Show this list without starting the game\n"
 "Car alternatives (slot replacement, NOT native-tested):\n"
 "  205-dakar-1987 OR 205-finland-1986\n"
