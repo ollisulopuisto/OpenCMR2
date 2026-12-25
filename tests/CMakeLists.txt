@@ -218,6 +218,15 @@ target_link_libraries(saved_game_test PRIVATE opencmr2_platform)
 add_test(NAME saved_game COMMAND saved_game_test)
 set_tests_properties(saved_game PROPERTIES TIMEOUT 30)
 
+# Damaged and hostile files and messages against the game's own readers (damaged_file.h).
+foreach(source damaged_archives.cpp damaged_gzip.cpp damaged_messages.cpp damaged_media.cpp damaged_models.cpp damaged_profiles.cpp)
+    string(REGEX REPLACE "^damaged_(.*)\\.cpp$" "\\1" damaged ${source})
+    add_executable(damaged_${damaged}_test ${source})
+    target_link_libraries(damaged_${damaged}_test PRIVATE opencmr2_platform)
+    add_test(NAME damaged_${damaged} COMMAND damaged_${damaged}_test)
+    set_tests_properties(damaged_${damaged} PROPERTIES TIMEOUT 60)
+endforeach()
+
 add_executable(bink_decode bink_decode.cpp)
 target_link_libraries(bink_decode PRIVATE opencmr2_bink)
 

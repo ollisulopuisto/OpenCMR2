@@ -1,6 +1,7 @@
 #include "SceneryPack.h"
 #include "GenericFileLoader.h"
 #include "FileBuffer.h"
+#include "port/sys.h"
 #include <string.h>
 
 GenericFile CGenericFileLoader::m_genericFile;
@@ -51,37 +52,48 @@ struct ArchiveEntry {
 };
 
 // FUNCTION: CMR2 0x004a9c70
+// PORT: the directory and its entries are checked against the archive's size;
+// the original trusted them (a long name overran its copy on the stack).
 void *CGenericFileLoader::FindFileInArchive(GenericFile *pFile, char *name, DWORD *pId)
 {
-    BYTE *pEntry;
-    int offset;
-    unsigned int nameLen;
-    unsigned int pad;
-    char entryName[260];
+    BYTE *pArchive = (BYTE *)pFile->buffer;
+    ArchiveEntry entry;
+    DWORD start;
+    size_t nameLength;
+    size_t end;
+    size_t at;
 
     _strlwr(name);
-    pEntry = (BYTE *)pFile->buffer + *(int *)((BYTE *)pFile->buffer + pFile->fileSize - 4);
-    while (pEntry < (BYTE *)pFile->buffer + pFile->fileSize - 4) {
+    if (pArchive == NULL || pFile->fileSize < sizeof(start))
+        return NULL;
+    end = pFile->fileSize - sizeof(start);
+    memcpy(&start, pArchive + end, sizeof(start));
+    nameLength = strlen(name);
+    for (at = start; at < end && end - at >= sizeof(entry); at += ((size_t)entry.nameLength + 3) & ~(size_t)3) {
+        memcpy(&entry, pArchive + at, sizeof(entry));
+        at += sizeof(entry);
+        if (entry.nameLength > end - at)
+            break;
         if (pId != NULL)
-            *pId = ((ArchiveEntry *)pEntry)->id;
-        nameLen = ((ArchiveEntry *)pEntry)->nameLength;
-        offset = ((ArchiveEntry *)pEntry)->offset;
-        pEntry += sizeof(ArchiveEntry);
-        memcpy(entryName, pEntry, nameLen);
-        entryName[nameLen] = '\0';
-        if (strcmp(entryName, name) == 0)
-            return (BYTE *)pFile->buffer + offset;
-        pad = (int)nameLen % 4;
-        if (pad != 0)
-            pEntry += nameLen - pad + 4;
-        else
-            pEntry += nameLen;
+            *pId = entry.id;
+        // a name may be stored with its terminator
+        if (entry.nameLength < nameLength || memcmp(pArchive + at, name, nameLength) != 0 ||
+            (entry.nameLength > nameLength && pArchive[at + nameLength] != 0))
+            continue;
+        // the id is the size of the file
+        if (entry.offset < 0 || (size_t)entry.offset > pFile->fileSize ||
+            entry.id > pFile->fileSize - (size_t)entry.offset) {
+            Sys_Log("archive: %s lies outside its archive", name);
+            return NULL;
+        }
+        return pArchive + entry.offset;
     }
     return NULL;
 }
 
 // FUNCTION: CMR2 0x004a9da0
-void CGenericFileLoader::GetFileNameFromPath(char *path, char *out)
+// PORT: a name that does not fit gives an empty one, which no archive holds.
+void CGenericFileLoader::GetFileNameFromPath(char *path, char *out, size_t outSize)
 {
     char *pName;
     char *pSlash;
@@ -95,7 +107,10 @@ void CGenericFileLoader::GetFileNameFromPath(char *path, char *out)
             pSlash++;
         pName = pSlash;
     }
-    strcpy(out, pName);
+    if (strlen(pName) < outSize)
+        strcpy(out, pName);
+    else
+        *out = '\0';
 }
 
 // match 75%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
@@ -166,7 +181,7 @@ void *CGenericFileLoader::FindFile(GenericFile *pFile, char *pPath, BYTE *pFound
     if (pFound != NULL)
         *pFound = 0;
     if (pFile != NULL && pFile->didFileLoad != 0 && bSkipArchive == 0) {
-        GetFileNameFromPath(pPath, name);
+        GetFileNameFromPath(pPath, name, sizeof(name));
         pResult = FindFileInArchive(pFile, name, pId);
         if (pResult != NULL) {
             if (pFound != NULL)

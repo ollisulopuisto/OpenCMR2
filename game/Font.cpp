@@ -9,6 +9,7 @@
 #include "InstallInfo.h"
 #include "Sprite.h"
 #include "port/outline_font.h"
+#include "port/sys.h"
 
 FontSlot *g_fonts;
 unsigned int g_fontCount;
@@ -82,9 +83,19 @@ void Font_Setup(void *pData, Texture *pTexture, unsigned int index, char bInArch
         g_fonts[index].pTexture = pTexture;
         g_fonts[index].pHeader = (FontHeader *)g_fonts[index].pData;
         g_fonts[index].ownsData = bInArchive == 0;
+        // PORT: the tables of a damaged file do not fit in it: no font
+        const size_t size = CFileBuffer::BytesLeft(pData);
+        const size_t tables = sizeof(FontHeader) + 256 * sizeof(short);
+        if (size < tables || g_fonts[index].pHeader->glyphCount > (size - tables) / sizeof(FontGlyphFile)) {
+            Sys_Log("font %s is damaged", pTexture->name);
+            return;
+        }
         if (g_fonts[index].pHeader->glyphCount >= 1) {
             p = (char *)g_fonts[index].pData + sizeof(FontHeader);
             g_fonts[index].pCharMap = (short *)p;
+            for (i = 0; i < 256; i++)       // PORT: glyphs there are not are missing ones
+                if (g_fonts[index].pCharMap[i] < 0 || (unsigned int)g_fonts[index].pCharMap[i] >= g_fonts[index].pHeader->glyphCount)
+                    g_fonts[index].pCharMap[i] = -1;
             p += 256 * sizeof(short);
             // PORT: the original relocates the file's glyph table in place
             // (pKern += pData). FontGlyph holds a pointer, so its table is
@@ -100,6 +111,11 @@ void Font_Setup(void *pData, Texture *pTexture, unsigned int index, char bInArch
                     memset(&pGlyphs[i], 0, sizeof(FontGlyph));
                     memcpy(&pGlyphs[i], pFile[i].header, sizeof(pFile[i].header));
                     pGlyphs[i].pKern = (FontKernPair *)((char *)g_fonts[index].pData + pFile[i].kernOffset);
+                    // The last glyph of com1024.bfl's hel_20pt has no pairs, but a count and an offset outside the file.
+                    if (pFile[i].kernOffset > size || pGlyphs[i].kernCount * sizeof(FontKernPair) > size - pFile[i].kernOffset) {
+                        pGlyphs[i].kernCount = 0;
+                        pGlyphs[i].pKern = NULL;
+                    }
                 }
                 g_fonts[index].pGlyphs = pGlyphs;
             }

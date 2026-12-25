@@ -16,3 +16,13 @@ bool SavedGames_IsValidSessionImage(const void *buffer, size_t size)
             return false;
     return true;
 }
+
+// A .pps player profile: its names end, and its car is one of the 22.
+bool SavedGames_IsValidProfile(const void *buffer, size_t size)
+{
+    if (!buffer || size != sizeof(DriverProfile))
+        return false;
+    const DriverProfile &profile = *(const DriverProfile *)buffer;
+    return memchr(profile.identifier.name, 0, sizeof(profile.identifier.name)) &&
+           memchr(profile.name, 0, sizeof(profile.name)) && (profile.options & 0x1f) < 22;
+}

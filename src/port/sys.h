@@ -139,6 +139,8 @@ const char *Sys_GetRoadDirectory(void);
 const char *Sys_GetTextureDirectory(void);
 // Game path of the last file Sys_OpenFile could not open for reading.
 const char *Sys_GetLastMissingFile(void);
+/* Makes path that file: it is there, but damaged. */
+void Sys_SetLastMissingFile(const char *path);
 void Sys_CloseFile(SysFile *file);
 DWORD Sys_ReadFile(SysFile *file, void *buffer, DWORD size);
 DWORD Sys_WriteFile(SysFile *file, const void *buffer, DWORD size);

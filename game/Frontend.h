@@ -38,7 +38,7 @@ public:
     static GenericFile* GetCommonFrontendArchive(void);
     static GenericFile* GetLocalizedFrontendArchive(int language);
 
-    static void BuildLocalizedTextStringTable(int languages, int count, BYTE **pFiles);
+    static void BuildLocalizedTextStringTable(int languages, int count, BYTE **pFiles, const DWORD *pSizes);
     // GLOBAL: CMR2 0x0065aa6c
     static char **m_textStrings;
     // GLOBAL: CMR2 0x0065aa74

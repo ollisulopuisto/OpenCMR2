@@ -10,6 +10,9 @@ public:
     static void *ReallocateLockedBuffer(void *buffer, size_t iSize);
     static void *GetGenericFileBuffer(char *fileName, BOOL param2);
     static void FreeGenericFileBuffer(void *buffer);
+    static size_t BytesLeft(const void *p);
+    // Whether a loaded file has size bytes at p.
+    static bool Holds(const void *p, size_t size) { return size <= BytesLeft(p); }
 
     // GLOBAL: CMR2 0x00520f1c
     static char m_unk0x00520f1c[4];

@@ -71,6 +71,12 @@ char Network_SetLocalPlayerData(void *data, int size);
 unsigned int StageTiming_GetDriverSplitClock(int index, int split);
 char Network_SendPlayerMessage(int to, int guaranteed, void *data, int size);
 
+// PORT: names are three letters here, but another machine can send up to 63.
+static void NetPlayers_CopyName(char (&out)[4], const char *name)
+{
+    snprintf(out, sizeof(out), "%s", name);
+}
+
 // FUNCTION: CMR2 0x00409a30
 void NetPlayers_ResetAllTables(void)
 {
@@ -169,6 +175,9 @@ void NetPlayers_AddOrUpdatePlayerInfo(NetPlayerID *pId, NetPlayerInfo *pInfo, ch
 found:
     *(NetPlayerInfo *)&g_netPlayers[i] = *pInfo;
     g_netPlayers[i].id = *pId;
+    // PORT: the rest comes from the other machine: a car there is
+    if ((g_netPlayers[i].flags & 0x1f) >= 22)
+        g_netPlayers[i].flags &= ~0x1f;
 }
 
 // FUNCTION: CMR2 0x00409c80
@@ -336,9 +345,16 @@ void NetPlayers_RecordRemoteSplitTime(NetPlayerID *pId, int split, unsigned int 
     int i;
     char *name;
 
+    // PORT: the number is the sender's. The eighth split goes into the first
+    // stage time, as in the original.
+    if (split < 1 || split > 8)
+        return;
     for (i = 0; i < 7; i++) {
         if ((g_netPlayers[i].flags & 0x80) && g_netPlayers[i].id == *pId) {
-            g_netPlayers[i].splits[split - 1] = time;
+            if (split == 8)
+                g_netPlayers[i].stageTimes[0] = time;
+            else
+                g_netPlayers[i].splits[split - 1] = time;
             if (time < g_netSplitBest[split - 1] || g_netSplitBest[split - 1] == 0) {
                 g_netSplitBest[split - 1] = time;
                 i = NetPlayers_FindPlayerIndexByID(*pId);
@@ -393,7 +409,7 @@ void NetPlayers_RecordRemoteStageTime(NetPlayerID *pId, int stage, unsigned int 
                 return;
             }
         }
-    } else {
+    } else if (stage >= 1 && stage <= 10) {   // PORT: the sender's number
         for (i = 0; i < 7; i++) {
             if ((g_netPlayers[i].flags & 0x80) && g_netPlayers[i].id == *pId) {
                 unsigned int best = g_netStageBest[stage - 1];
@@ -677,7 +693,7 @@ void NetPlayers_BuildStageStandings(unsigned int localTime)
             g_netStandings2[i].car = NetPlayers_GetCarSelection(i);
             name = NetPlayers_GetPlayerName(i);
             if (name != NULL) {
-                strcpy(g_netStandings2[i].name, name);
+                NetPlayers_CopyName(g_netStandings2[i].name, name);
                 g_netStandingCount++;
                 continue;
             }
@@ -687,7 +703,7 @@ void NetPlayers_BuildStageStandings(unsigned int localTime)
     g_netStandings2[i].index = -2;
     g_netStandings2[i].time = localTime;
     g_netStandings2[i].id = Network_GetLocalPlayerID();
-    strcpy(g_netStandings2[i].name, (char *)RallyData_GetRecord(0));
+    NetPlayers_CopyName(g_netStandings2[i].name, (char *)RallyData_GetRecord(0));
     g_netStandings2[i].car = (BYTE)RallyData_GetDriverRecordSelectionValue(0);
     qsort(g_netStandings2, 8, sizeof(NetStanding), NetPlayers_CompareStandingRecords);
     g_netRanks2[0] = 1;
@@ -716,7 +732,7 @@ void NetPlayers_UpdateOverallStandings(unsigned int localTime)
     g_netTotal += localTime;
     for (i = 0; i < 7; i++) {
         if ((g_netPlayers[i].flags & 0x80) && (name = NetPlayers_GetPlayerName(i)) != NULL) {
-            strcpy(g_netStandings[i].name, name);
+            NetPlayers_CopyName(g_netStandings[i].name, name);
             g_netStandings[i].index = i;
             g_netStandings[i].time = g_netPlayers[i].field_0x7c;
             g_netStandings[i].id = g_netPlayers[i].id;
@@ -728,7 +744,7 @@ void NetPlayers_UpdateOverallStandings(unsigned int localTime)
     g_netStandings[i].index = -2;
     g_netStandings[i].time = g_netTotal;
     g_netStandings[i].id = Network_GetLocalPlayerID();
-    strcpy(g_netStandings[i].name, (char *)RallyData_GetRecord(0));
+    NetPlayers_CopyName(g_netStandings[i].name, (char *)RallyData_GetRecord(0));
     g_netStandings[i].car = (BYTE)RallyData_GetDriverRecordSelectionValue(0);
     qsort(g_netStandings, 8, sizeof(NetStanding), NetPlayers_CompareStandingRecords);
     g_netRanks[0] = 1;
@@ -862,20 +878,20 @@ void NetPlayers_BuildFinalClassification(void)
             g_netClassification[g_netClassCount].time = g_netPlayers[i].bestTime;
             name = NetPlayers_GetPlayerName(i);
             if (name != NULL) {
-                strcpy(g_netClassification[g_netClassCount].name, name);
+                NetPlayers_CopyName(g_netClassification[g_netClassCount].name, name);
                 g_netClassCount++;
             }
         }
     }
     g_netClassification[g_netClassCount].carClass = 3;
     g_netClassification[g_netClassCount].time = g_netBestTime;
-    strcpy(g_netClassification[g_netClassCount].name, (char *)RallyData_GetRecord(0));
+    NetPlayers_CopyName(g_netClassification[g_netClassCount].name, (char *)RallyData_GetRecord(0));
     g_netClassification[g_netClassCount].id = Network_GetLocalPlayerID();
     count = ++g_netClassCount;
     for (i = count; i < 7; i++) {
         g_netClassification[i].carClass = 0;
         g_netClassification[i].time = -1;
-        strcpy(g_netClassification[i].name, CMain::m_logFileBlankLine);
+        NetPlayers_CopyName(g_netClassification[i].name, CMain::m_logFileBlankLine);
         g_netClassification[i].id = 0;
     }
     qsort(g_netClassification, count, sizeof(NetClassification), NetPlayers_CompareClassificationRecords);
@@ -986,9 +1002,13 @@ void NetPlayers_SetPlayerField8(int index, int value)
 }
 
 // FUNCTION: CMR2 0x0040b010
+// PORT: the player's place in the car tables of eight. Until the stage loads
+// and gives it, it is what the other machine sent.
 int NetPlayers_GetPlayerField8(int index)
 {
-    return g_netPlayers[index].field_0x8;
+    int car = g_netPlayers[index].field_0x8;
+
+    return car >= 0 && car < 8 ? car : 0;
 }
 
 // FUNCTION: CMR2 0x0040b020

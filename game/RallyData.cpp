@@ -1247,6 +1247,16 @@ void RallyData_ApplyCountryCarSetups(void)
     }
 }
 
+void RallyData_LimitWeatherClasses(void)
+{
+    RallyPairingTables &table = g_driverGroupTable.pairing;
+
+    for (int i = 0; i < 20; i++)
+        for (int *p : { &table.pairs[i][0], &table.pairs[i][1], &table.skills[i], &g_driverGroupTable.field_0x53c })
+            if (*p < 0 || *p > 8)
+                *p = 0;
+}
+
 // FUNCTION: CMR2 0x00406890
 CarSetup *RallyData_GetCountryCarSetup(void)
 {
