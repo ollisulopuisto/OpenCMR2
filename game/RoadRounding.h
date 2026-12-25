@@ -251,15 +251,24 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
  // tile seams across the verge or the road stay as they are.
  // `along` (within 55 degrees) is the looser test for boundaries that get a curve
  // at all: seams across the verge or the road are not bends of the road.
- std::vector<char> longit(edges.size(),0),along(edges.size(),0);
+ std::vector<char> longit(edges.size(),0),along(edges.size(),0);std::vector<double> roadAt(edges.size(),0),flank(edges.size(),0); // roadAt: > 0 when the nearest road edge lies left of a->z; flank: cosine to it
  {std::unordered_map<uint64_t,std::vector<int>> grid;auto cell=[](double v){return (long long)std::floor(v/20);};
   auto gk=[](long long x,long long z){return (uint64_t(x)<<32)^uint64_t(uint32_t(z));};
   for(size_t i=0;i<edges.size();i++)if(edges[i].kind==0){V2 m{(wxz[edges[i].a].x+wxz[edges[i].z].x)/2,(wxz[edges[i].a].z+wxz[edges[i].z].z)/2};grid[gk(cell(m.x),cell(m.z))].push_back((int)i);}
   for(size_t i=0;i<edges.size();i++){if(edges[i].kind==0){longit[i]=along[i]=1;continue;}V2 A=wxz[edges[i].a],Z=wxz[edges[i].z];V2 m{(A.x+Z.x)/2,(A.z+Z.z)/2};
    double best=40*40;int bi=-1;for(long long gx=cell(m.x)-2;gx<=cell(m.x)+2;gx++)for(long long gz=cell(m.z)-2;gz<=cell(m.z)+2;gz++){auto it=grid.find(gk(gx,gz));if(it==grid.end())continue;
     for(int o:it->second){V2 B=wxz[edges[o].a],C=wxz[edges[o].z];double d=((B.x+C.x)/2-m.x)*((B.x+C.x)/2-m.x)+((B.z+C.z)/2-m.z)*((B.z+C.z)/2-m.z);if(d<best||(d==best&&o<bi)){best=d;bi=o;}}}
-   if(bi<0)continue;V2 B=wxz[edges[bi].a],C=wxz[edges[bi].z];double ux=Z.x-A.x,uz=Z.z-A.z,vx=C.x-B.x,vz=C.z-B.z,l=std::hypot(ux,uz)*std::hypot(vx,vz);
-   if(l>1e-12){const double c=std::fabs(ux*vx+uz*vz)/l;longit[i]=c>=std::cos(35*3.14159265358979/180);along[i]=c>=std::cos(55*3.14159265358979/180);}}}
+   if(bi<0)continue;V2 B=wxz[edges[bi].a],C=wxz[edges[bi].z];roadAt[i]=Cross(A,Z,V2{(B.x+C.x)/2,(B.z+C.z)/2})>0?1:-1;double ux=Z.x-A.x,uz=Z.z-A.z,vx=C.x-B.x,vz=C.z-B.z,l=std::hypot(ux,uz)*std::hypot(vx,vz);
+   if(l>1e-12){const double c=std::fabs(ux*vx+uz*vz)/l;flank[i]=c;longit[i]=c>=std::cos(35*3.14159265358979/180);along[i]=c>=std::cos(55*3.14159265358979/180);}
+   // Inside a sharp bend the nearest road edge can be the other leg's: any that is about as near will do.
+   const double reach=std::pow(1.3*std::sqrt(best)+3,2);
+   if(!along[i])for(long long gx=cell(m.x)-1;gx<=cell(m.x)+1&&!along[i];gx++)for(long long gz=cell(m.z)-1;gz<=cell(m.z)+1&&!along[i];gz++){auto it=grid.find(gk(gx,gz));if(it==grid.end())continue;
+    for(int o:it->second){const V2 D=wxz[edges[o].a],F=wxz[edges[o].z];const double dx=(D.x+F.x)/2-m.x,dz=(D.z+F.z)/2-m.z,q=std::hypot(ux,uz)*std::hypot(F.x-D.x,F.z-D.z);
+     if(dx*dx+dz*dz<=reach&&q>1e-12&&std::fabs(ux*(F.x-D.x)+uz*(F.z-D.z))>=q*std::cos(35*3.14159265358979/180)){along[i]=1;break;}}}}}
+ // A seam between verge tiles starts at the road's edge and heads outward; on the
+ // mitre of a sharp corner it can pass the angle test, but the verge does not turn into it.
+ {std::vector<char> onRoad(wxz.size(),0);for(auto&e:edges)if(e.kind==0)onRoad[e.a]=onRoad[e.z]=1;
+  for(size_t i=0;i<edges.size();i++)if(edges[i].kind==1&&onRoad[edges[i].a]!=onRoad[edges[i].z]&&flank[i]<std::cos(20*3.14159265358979/180))along[i]=0;}
  for(size_t i=0;i<edges.size();i++)if(along[i]){chainK[ckey(edges[i].a,edges[i].kind)].push_back(edges[i].z);chainK[ckey(edges[i].z,edges[i].kind)].push_back(edges[i].a);}
  // Local road width: from p along the inward direction d to the next original
  // road border on the same level (40 m when there is none).
@@ -306,8 +315,8 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
    if(closed){ei=(int)first;v=edges[first].a;}
    std::vector<int> run,node{v};for(int e=ei,at=v;;){run.push_back(e);done[e]=1;at=far_(edges[e],at);node.push_back(at);const int n=next(e,at);if(n<0||done[n])break;e=n;}
    const int E=(int)run.size();std::vector<V2> normal(E),corner(E+1);std::vector<double> len(E),width(E,40),turned(E+1,0);std::vector<int> steps(E),start(E+1,0);
-   // One side for the whole chain: the road, or for the verge the side that is nearer the road along most of it.
-   double side=0;for(int i=0;i<E;i++){const Edge&e=edges[run[i]];side+=roadSideOf(e)*(e.a==node[i]?1:-1)*edgeLen(run[i])*(ring[e.near]<ring[e.far]?4:1);}side=side<0?-1:1;
+   // One side for the whole chain: the road, or for the verge the side where the nearest road edge lies along most of it.
+   double side=0;for(int i=0;i<E;i++){const Edge&e=edges[run[i]];side+=(kind==0?roadSideOf(e):roadAt[run[i]])*(e.a==node[i]?1:-1)*edgeLen(run[i]);}side=side<0?-1:1;
    for(int i=0;i<E;i++){const V2 A=wxz[node[i]],Z=wxz[node[i+1]];len[i]=std::max(1e-6,edgeLen(run[i]));const Edge&e=edges[run[i]];flip[run[i]]=roadSideOf(e)*(e.a==node[i]?1:-1)*side<0;
     normal[i]={-(Z.z-A.z)/len[i]*side,(Z.x-A.x)/len[i]*side};steps[i]=len[i]<opt.minEdge?2:std::max(8,std::min(24,(int)std::ceil(len[i]/0.8)));start[i+1]=start[i]+steps[i];
     if(kind==0)for(double s:{0.0,0.25,0.5,0.75,1.0})width[i]=std::min(width[i],widthFrom({A.x+(Z.x-A.x)*(0.02+0.96*s),A.z+(Z.z-A.z)*(0.02+0.96*s)},normal[i],wy[node[i]]+(wy[node[i+1]]-wy[node[i]])*s));
@@ -345,6 +354,7 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
     a0[p]+=w*cp*cp*dot(dir[p],dir[p]);a0[j]+=w*c*c*dot(dir[j],dir[j])+pull[j]*w;a0[q]+=w*cq*cq*dot(dir[q],dir[q]);
     a1[p]+=w*cp*c*dot(dir[p],dir[j]);a1[j]+=w*c*cq*dot(dir[j],dir[q]);a2[p]+=w*cp*cq*dot(dir[p],dir[q]);
     g[p]+=w*cp*dot(dir[p],b);g[j]+=w*c*dot(dir[j],b);g[q]+=w*cq*dot(dir[q],b);}
+   if(!closed)for(int j:{1,n-2}){const double h=gap[j==1?0:n-2];a0[j]+=(dir[j].x*dir[j].x+dir[j].z*dir[j].z)/(h*h*h);} // open ends leave along the old line
    for(int it=0;it<400;it++){double most=0;for(int k=0;k<n;k++){const int j=it&1?n-1-k:k;if(hi[j]<=0||a0[j]<=0)continue;double r=g[j]+a0[j]*o[j];
      if(closed||j>0)r+=a1[(j+n-1)%n]*o[(j+n-1)%n];if(closed||j>1)r+=a2[(j+n-2)%n]*o[(j+n-2)%n];r+=a1[j]*o[(j+1)%n]+a2[j]*o[(j+2)%n];
      const double t=std::max(0.0,std::min(hi[j],o[j]-1.7*r/a0[j]));most=std::max(most,std::fabs(t-o[j]));o[j]=t;}
