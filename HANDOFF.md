@@ -1,3 +1,28 @@
+# Swaying trees stay on the graphics chip (25 December 2026)
+
+Reported by the owner: 28.8 fps at the start of Finland 1. Their log had up to 153 MB of vertices copied into a single frame there (26-55
+in France 1) and 2.7 GB of memory: every 3D tree within video.tree_wind_radius was moved vertex by vertex on worker threads and copied
+again each frame, once per frame in flight. Now the tree stays in its vertex buffer and the vertex shader moves it (Gfx_SetWind,
+common.glsl Wind): lean, leaf rustle and shadow, in SDL_GPU and OpenGL. The movement is the same.
+- Gone with it: the worker pool and queue (ParallelFor.h, OrderedBatch.h, video.tree_threads), the per-vertex wind cache (48 bytes a
+  vertex) and the queue's rules about draw order. SceneryPack_BeginBatch / FlushBatch / EndBatch are one SceneryPack_SetEye.
+- The off-screen culling of the reflection faces knows how far a tree leans.
+Tests: tree_wind_sdl_gpu and tree_wind_opengl (new: the shader's picture and shadow against the same tree moved in C++, 0 pixels
+differ), tree_wind_cache (the formulas are the old ones), scenery_pack_runtime (nothing copied into the frame once the buffer has settled).
+Spectators and flat tree cards still move on the processor: few vertices.
+UNVERIFIED: the frame rate in Finland 1 before and after (macOS refused to keep the Mac awake for test runs that night).
+
+# No dark band round the car in lit haze (25 December 2026)
+
+Reported by the owner in a Finland 1 replay: a "weird glow/border around the car". fog.frag dims headlight-lit haze near anything that
+stands in front of the beam, up to 12 px out, so that light does not leak through the holes between leaves. It did the same outside a
+solid silhouette, where the air is open. Now both sides along a screen axis must have something in front (Fog_OccluderEvidence), as
+round a hole; the farther side decides how much. Same 24 taps.
+The old fog_beam_render cases demanded the band (a leaf on one side only had to dim its surroundings): replaced by holes between two
+leaves, wide and 2 px, plus a solid silhouette with nothing dimmed outside it. That case fails with the old shader, the hole cases
+without any fade. Look change: haze beside a lone twig or trunk is no longer dimmed either.
+UNVERIFIED: in the game (macOS refused to keep the Mac awake for test runs that night).
+
 # No pale line round near trees and bushes (24 December 2026)
 
 The 3D trees (SceneryPack.cpp State) were cut at half clear AND blended while writing depth: the half clear edge took the sky's colour and

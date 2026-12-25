@@ -105,6 +105,7 @@ struct VertexUniforms {
     float fogParams[4];
     int32_t texCoordIndex[4];
     float target[4];
+    float wind[4], windPhase[4];   // GfxWind
 };
 
 struct FragmentUniforms {
@@ -917,6 +918,13 @@ struct Executor : GfxExecutor {
 
     // ---- uniforms (as gfx_gpu.cpp's) ----
 
+    static void FillWind(const GfxWind &w, VertexUniforms &u)
+    {
+        const float wind[4] = { w.offset, w.rustle, w.bottom, w.height };
+        memcpy(u.wind, wind, sizeof(u.wind));
+        memcpy(u.windPhase, w.phase, sizeof(u.windPhase));
+    }
+
     static bool SameVertexUniforms(const GfxDrawState &a, const GfxDrawState &b)
     {
         for (int i = 0; i < 2; i++)
@@ -924,6 +932,7 @@ struct Executor : GfxExecutor {
                 a.stages[i].textureTransform != b.stages[i].textureTransform)
                 return false;
         return a.viewport.width == b.viewport.width && a.viewport.height == b.viewport.height &&
+               memcmp(&a.wind, &b.wind, sizeof(a.wind)) == 0 &&
                a.screenW == b.screenW && a.screenH == b.screenH && a.lighting == b.lighting &&
                a.colorVertex == b.colorVertex && a.specular == b.specular && a.localViewer == b.localViewer &&
                a.normalizeNormals == b.normalizeNormals && a.diffuseSource == b.diffuseSource &&
@@ -1005,6 +1014,7 @@ struct Executor : GfxExecutor {
         // fog is on with neither vertex nor table fog: the backdrop of a
         // foggy stage is drawn so, its vertices' alpha 0 filling it with fog.
         u.fogFlags[2] = s.fog && s.fogTableMode == GFX_FOG_NONE && s.fogVertexMode == GFX_FOG_NONE;
+        FillWind(s.wind, u);
         u.fogParams[0] = s.fogStart;
         u.fogParams[1] = s.fogEnd;
         u.texCoordIndex[0] = (int32_t)s.stages[0].texCoordIndex;
