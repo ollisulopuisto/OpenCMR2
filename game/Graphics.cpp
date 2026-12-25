@@ -4188,8 +4188,6 @@ void Scene_GetLightColour(DWORD *pColour, int level);
 // previous one when both use the same texture.
 // match 70%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
 // FUNCTION: CMR2 0x004b11c0
-// OpenCMR2 diagnostics: why queued billboards were refused, and the peak queue depth before a draw (cap 800 per frame).
-unsigned g_billboardRefusedDisabled = 0, g_billboardRefusedFull = 0, g_billboardPeakQueue = 0;
 void Billboard_Add(BillboardDef *pDef, Texture *pTexture)
 {
     BillboardQuad *pQuad;
@@ -4204,10 +4202,8 @@ void Billboard_Add(BillboardDef *pDef, Texture *pTexture)
     if (g_billboardsEnabled == 0) {
         if (g_billboardsRequested == 0)
             g_billboardsRequested = 1;
-        ++g_billboardRefusedDisabled;
         return;
     }
-    if (pTexture != NULL && pDef != NULL && (unsigned int)g_unk0x006dd784 >= 800) ++g_billboardRefusedFull;
     if (pTexture == NULL || pDef == NULL || (unsigned int)g_unk0x006dd784 >= 800)
         return;
     pQuad = &g_billboards[g_unk0x006dd784];
@@ -4387,7 +4383,6 @@ void Billboard_Draw(SceneNode *pCamera)
             pQuad++;
         } while (--n != 0);
     }
-    if ((unsigned)g_unk0x006dd784 > g_billboardPeakQueue) g_billboardPeakQueue = (unsigned)g_unk0x006dd784;
     {   // Diagnostic: draw state in force when queued billboards are drawn (about every 600th draw), z-write is turned off just below.
         static unsigned calls = 0;
         if (++calls % 600 == 1) {
@@ -5733,49 +5728,8 @@ void Particle_Interpolate(int t)
 //   pb-9    size         pb-5    field0x50   pb-2    type0x53   pb-1  field0x54
 //   pb+2    active       pb+0    field0x55   pb+4..6 colour      pb+0xb field0x60
 // match 40%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
-// Optional streak look for the speed motes (video.speed_motes_stretch, 0 to 100, default 0 = round dots). The billboard
-// quad is stretched along the screen-space direction from the view axis to the mote, which is the direction a
-// world-fixed point moves across the screen as the car approaches it, and rotated to match (BillboardDef rotation is a
-// 12-bit angle about the view axis, see Billboard_Draw). Nearby motes fade out so a streak never fills the screen.
-// Visual only: reads the camera node and the mote's own position.
-static float g_speedMoteRatio = 0.f;
-void SpeedMote_ApplyStreak(BillboardDef *def, SceneNode *camera)
-{
-    int sizePct = SpeedMote_SizePercent(Sys_GetOption("video.speed_motes_size", 100));
-    if (sizePct != 100) {   // bigger specks for diagnosis; 100 = the original size
-        def->top = (int)((long long)def->top * sizePct / 100); def->bottom = (int)((long long)def->bottom * sizePct / 100);
-        def->left = (int)((long long)def->left * sizePct / 100); def->right = (int)((long long)def->right * sizePct / 100);
-    }
-    {   // Diagnostic: the candidate quad of one mote (before Billboard_Add accepts it) about every 300 draws (camera-space offsets, quad half-sizes, alpha).
-        static unsigned calls = 0;
-        if (camera && ++calls % 300 == 1) {
-            const FixMatrix &cm = camera->world;
-            float dx = def->pos.x - cm.position.x, dy = def->pos.y - cm.position.y, dz = def->pos.z - cm.position.z;
-            const float sc = 1.f / (65536.f * 65536.f);
-            Sys_Log("speed mote candidate quad: depth=%.1f right=%.1f up=%.1f half_w=%.3f half_h=%.3f alpha=%d size_pct=%d (16.16 world units, camera node axes)",
-                (dx * cm.forward.x + dy * cm.forward.y + dz * cm.forward.z) * sc, (dx * cm.right.x + dy * cm.right.y + dz * cm.right.z) * sc,
-                (dx * cm.up.x + dy * cm.up.y + dz * cm.up.z) * sc, (def->right - def->left) / 131072.f, (def->top - def->bottom) / 131072.f,
-                (int)def->a, sizePct);
-        }
-    }
-    int stretch = Sys_GetOption("video.speed_motes_stretch", 0);
-    if (stretch <= 0 || !camera) return;
-    const FixMatrix &m = camera->world;
-    float rx = def->pos.x - m.position.x, ry = def->pos.y - m.position.y, rz = def->pos.z - m.position.z;
-    const float scale = 1.f / (65536.f * 65536.f); // both vectors are 16.16
-    float right = (rx * m.right.x + ry * m.right.y + rz * m.right.z) * scale;
-    float up = (rx * m.up.x + ry * m.up.y + rz * m.up.z) * scale;
-    float depth = (rx * m.forward.x + ry * m.forward.y + rz * m.forward.z) * scale;
-    int angle; float lengthMul, alphaMul;
-    if (!SpeedMote_StreakParams(right, up, depth, g_speedMoteRatio, stretch, &angle, &lengthMul, &alphaMul)) return;
-    def->field_0x20 = (short)angle;
-    def->left = (int)(def->left * lengthMul);
-    def->right = (int)(def->right * lengthMul);
-    def->a = (BYTE)(def->a * alphaMul);
-}
 #define DRAW_PARTICLE (*(Particle *)(pb - offsetof(Particle, field0x55)))
 // FUNCTION: CMR2 0x004b0480
-static unsigned g_speedMotesRefused=0,g_speedMotesDrawn=0,g_speedMotesSpawned=0,g_speedMotesBudgetSkipped=0,g_speedMotesNoGround=0;
 static unsigned g_airMotesRefused=0,g_airMotesDrawn=0,g_airMotesSpawned=0,g_airMotesBudgetSkipped=0;
 void Particle_DrawAll(SceneNode *pCamera, BYTE view)
 {
@@ -5932,13 +5886,8 @@ void Particle_DrawAll(SceneNode *pCamera, BYTE view)
                 }
             }
             def.shade = DRAW_PARTICLE.field0x54;
-            if (g_particleTypeCount > SPEED_MOTE_TYPE && pType == &g_particleTypes[SPEED_MOTE_TYPE])
-                SpeedMote_ApplyStreak(&def, pCamera);
             const int queuedBefore = g_unk0x006dd784;
             Billboard_Add(&def, texture);
-            if (g_particleTypeCount > SPEED_MOTE_TYPE && pType == &g_particleTypes[SPEED_MOTE_TYPE]) {
-                if (g_unk0x006dd784 > queuedBefore) ++g_speedMotesDrawn; else ++g_speedMotesRefused;  // refused = queue disabled or full
-            }
             if (g_particleTypeCount > AIR_MOTE_TYPE && pType == &g_particleTypes[AIR_MOTE_TYPE]) {
                 if (g_unk0x006dd784 > queuedBefore) ++g_airMotesDrawn; else ++g_airMotesRefused;
             }
@@ -5986,7 +5935,7 @@ void Particle_SpawnTagged(int typeIndex, FixVector *pSource, FixVector *pPositio
     // Extra cosmetic clouds must not consume the gameplay/global rand stream.
     static unsigned cloudSeed = 0x5a17d93u;
     auto random = [&]() -> int {
-        if (!g_particleCosmeticRand && typeIndex != DUST_PLUME_TYPE && typeIndex != SPEED_MOTE_TYPE && typeIndex != AIR_MOTE_TYPE) return rand();
+        if (!g_particleCosmeticRand && typeIndex != DUST_PLUME_TYPE && typeIndex != AIR_MOTE_TYPE) return rand();
         cloudSeed = cloudSeed * 1664525u + 1013904223u;
         return (int)((cloudSeed >> 1) % ((unsigned)RAND_MAX + 1u));
     };
@@ -6074,12 +6023,10 @@ void Particle_SpawnTagged(int typeIndex, FixVector *pSource, FixVector *pPositio
                 goto particleFound;
             break;
         }
-        // Optional speed/air motes yield first: when the pool is full, a spawn of any other type takes a mote slot
-        // before it would evict an original particle. Never true with the mote effects off (no motes exist).
-        if ((typeIndex != SPEED_MOTE_TYPE && g_particleTypeCount > SPEED_MOTE_TYPE &&
-            pParticle->pType == &g_particleTypes[SPEED_MOTE_TYPE]) ||
-            (typeIndex != AIR_MOTE_TYPE && g_particleTypeCount > AIR_MOTE_TYPE &&
-            pParticle->pType == &g_particleTypes[AIR_MOTE_TYPE])) {
+        // Optional air motes yield first: when the pool is full, a spawn of any other type takes a mote slot
+        // before it would evict an original particle. Never true with the mote effect off (no motes exist).
+        if (typeIndex != AIR_MOTE_TYPE && g_particleTypeCount > AIR_MOTE_TYPE &&
+            pParticle->pType == &g_particleTypes[AIR_MOTE_TYPE]) {
             selected = g_nextParticle;
             best = 0x7fffffff;
         } else if (best != 0x7fffffff && pParticle->pType->lifetime - pParticle->age > best) {
@@ -7424,40 +7371,6 @@ void DustPlume_Update(Particle *p, ParticleType *, SceneNode *)
     DustPlume_Step(*p, g_particleWind);
 }
 
-void SpeedMote_Update(Particle *p, ParticleType *, SceneNode *)
-{
-    SpeedMote_Step(*p);
-}
-
-void SpeedMote_SetRatio(float ratio) { g_speedMoteRatio = ratio; }
-
-void SpeedMote_Spawn(FixVector *world)
-{
-    if (!world || !g_particles || !g_particleTypes || g_particleTypeCount <= SPEED_MOTE_TYPE || g_particleCount <= 64) return;
-    int motes = 0, active = 0;
-    for (int i=0; i<g_particleCount; ++i) {
-        if (!g_particles[i].active) continue;
-        ++active;
-        if (g_particles[i].pType == &g_particleTypes[SPEED_MOTE_TYPE]) ++motes;
-    }
-    // Never evict original particles: Particle_Spawn reuses the oldest slot when the pool is full.
-    if (!SpeedMote_HasBudget(active, motes, g_particleCount, Sys_GetOption("video.speed_motes_amount", 100))) { ++g_speedMotesBudgetSkipped; return; }
-    FixVector still = {0,0,0};
-    Particle_Spawn(SPEED_MOTE_TYPE, world, &still, world->y, NULL, NULL, 0, NULL, 1);
-    ++g_speedMotesSpawned;
-}
-
-void SpeedMote_GetStats(int *live, unsigned *drawn)
-{
-    int n = 0;
-    if (g_particles && g_particleTypes && g_particleTypeCount > SPEED_MOTE_TYPE)
-        for (int i = 0; i < g_particleCount; ++i)
-            if (g_particles[i].active && g_particles[i].pType == &g_particleTypes[SPEED_MOTE_TYPE]) ++n;
-    *live = n; *drawn = g_speedMotesDrawn;
-}
-
-void SpeedMote_NoteSkippedGround(void) { ++g_speedMotesNoGround; }
-
 void SnowGlint_Update(Particle *p, ParticleType *, SceneNode *)
 {
     SnowGlint_Step(*p);
@@ -7547,22 +7460,6 @@ void AirMote_LogStats(int stepsElapsed)
             if (g_particles[i].active && g_particles[i].pType == &g_particleTypes[AIR_MOTE_TYPE]) ++live;
     Sys_Log("air motes: spawned=%u budget_skipped=%u live=%d billboards_queued=%u refused_by_queue=%u (cumulative; queued = accepted by Billboard_Add, not proof of visible pixels)",
         g_airMotesSpawned, g_airMotesBudgetSkipped, live, g_airMotesDrawn, g_airMotesRefused);
-}
-
-void SpeedMote_LogStats(float speedRatio, int stepsElapsed)
-{
-    static int steps = 0;
-    steps += stepsElapsed > 0 ? 1 : 0;
-    if (steps < 125) return; // about 5 s of 25 Hz steps
-    steps = 0;
-    int live = 0;
-    if (g_particles && g_particleTypes && g_particleTypeCount > SPEED_MOTE_TYPE)
-        for (int i = 0; i < g_particleCount; ++i)
-            if (g_particles[i].active && g_particles[i].pType == &g_particleTypes[SPEED_MOTE_TYPE]) ++live;
-    Sys_Log("speed motes: speed_ratio=%.2f spawned=%u budget_skipped=%u no_ground_height=%u live=%d billboards_queued=%u refused_by_queue=%u (cumulative; queued = accepted by Billboard_Add, not proof of visible pixels)",
-        speedRatio, g_speedMotesSpawned, g_speedMotesBudgetSkipped, g_speedMotesNoGround, live, g_speedMotesDrawn, g_speedMotesRefused);
-    Sys_Log("billboard queue: peak_depth=%u of 800 refused_disabled=%u refused_full=%u (all billboard users, cumulative)",
-        g_billboardPeakQueue, g_billboardRefusedDisabled, g_billboardRefusedFull);
 }
 
 void DustPlume_Emit(FixVector *world, FixVector *velocity, BYTE *colour, BYTE shade, BYTE viewMask)

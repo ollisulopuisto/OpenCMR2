@@ -5600,8 +5600,7 @@ void Race_UpdatePlayerViewAndDrivenCars(BYTE param1, int param2)
         }
         if (player != 0) {
             DustPlume_AdvanceWorld(SceneryFormat::Step(Car_Get(0)->simulationRateHz));
-            // Speed motes are no longer spawned (the user rejected the look); the speed cue is the radial speed lines.
-            // Air motes are different: slow drifting atmosphere dust at any speed (video.air_motes, default off).
+            // Air motes: slow drifting atmosphere dust at any speed (video.air_motes, default off).
             AirMotes_Step(SceneryFormat::Step(Car_Get(0)->simulationRateHz));
             SnowGlint_Step(SceneryFormat::Step(Car_Get(0)->simulationRateHz));
             FogDynamics_Step(SceneryFormat::Step(Car_Get(0)->simulationRateHz));
