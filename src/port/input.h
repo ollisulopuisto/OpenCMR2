@@ -22,16 +22,6 @@ extern "C" {
 typedef struct InputDevice InputDevice;
 typedef struct InputEffect InputEffect;
 
-#define INPUT_OFFSET_X 0x00
-#define INPUT_OFFSET_Y 0x04
-#define INPUT_OFFSET_Z 0x08
-#define INPUT_OFFSET_RX 0x0c
-#define INPUT_OFFSET_RY 0x10
-#define INPUT_OFFSET_RZ 0x14
-#define INPUT_OFFSET_SLIDER(n) (0x18 + 4 * (n))
-#define INPUT_OFFSET_POV(n) (0x20 + 4 * (n))
-#define INPUT_OFFSET_BUTTON(n) (0x30 + (n))
-
 /* Touch: the shared touch controls (src/input/TouchLayout.h). The platform
    layer feeds SDL finger events in normalized window coordinates; the input
    layer merges the resulting driving inputs into the keyboard state the game

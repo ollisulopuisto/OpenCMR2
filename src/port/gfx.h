@@ -331,9 +331,6 @@ void Gfx_SetShadowQuality(int resolution, int softness);
    `tint` (-100..100) green->magenta, `saturation` (0..200) color strength,
    `contrast` (0..200) contrast around middle gray. SDL_GPU only. */
 void Gfx_SetColorGrading(int temperature, int tint, int saturation, int contrast);
-/* OpenCMR2: whether the OpenGL 3.3 renderer is active (SDL_GPU otherwise).
-   Bloom, motion blur, particles and shadows are SDL_GPU-only. */
-int Gfx_IsOpenGL(void);
 void Gfx_Shutdown(void);
 
 /* Resolutions to offer, smallest first. */
@@ -412,7 +409,6 @@ void Gfx_GetPresentTimeTotals(double *execMs, double *waitMs);
 /* OpenCMR2 diagnostics: number of Present() calls since launch (monotonic). */
 unsigned long long Gfx_GetPresentCount(void);
 DWORD Gfx_GetFrameVertices(void);
-DWORD Gfx_GetFrameIndices(void);
 DWORD Gfx_GetFrameTriangles(void);
 
 enum GfxClearFlags {
@@ -466,7 +462,6 @@ void Gfx_SetTransform(int type, const GfxMatrix *matrix);
 void Gfx_GetTransform(int type, GfxMatrix *matrix);
 
 void Gfx_SetLight(int index, const GfxLight *light);
-void Gfx_GetLight(int index, GfxLight *light);
 void Gfx_EnableLight(int index, BOOL enable);
 void Gfx_SetMaterial(const GfxMaterial *material);
 
