@@ -63,9 +63,9 @@ struct Options{
  double degreesPerPoint=3.0; // one extra point per this much turn at the edge's ends
  int maxPoints=10;           // extra points per outline edge
  double minEdge=0.75;        // shorter outline edges stay straight (metres)
- // 0..100: natural variation (per-corner tension, low-frequency wobble along
- // boundaries, apex wear on the inside of tight bends). 0 = the same smooth
- // curve everywhere. Deterministic per stage id and position.
+ // 0..100: natural variation (how far a turn spreads varies slowly along the
+ // stage, plus low-frequency wobble along boundaries). 0 = the same rule
+ // everywhere. Deterministic per stage id and position.
  int variation=0;
  int corridorRings=3;        // also round texture boundaries this many triangle rings from the road (0 = outline only)
  bool mergePairs=true;       // retriangulate split face pairs as strips (fewer slivers) when the surface stays put
