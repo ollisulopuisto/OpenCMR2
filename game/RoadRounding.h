@@ -71,8 +71,8 @@ struct Options{
  bool mergePairs=true;       // retriangulate split face pairs as strips (fewer slivers) when the surface stays put
  double maxNarrow=0.5;       // the outline curve gives up at most this much road per side (metres)...
  double maxNarrowShare=0.08; // ...and at most this share of the local road width (wobble adds up to 0.08 m * variation)
- double maxHairpinCut=1.5;       // the two limits grow to these from a 15 to a 35 degree corner, so
- double maxHairpinShare=0.15;    // hairpins with long straight edges get a wide arc, not flats with small corners
+ double maxHairpinCut=1.0;       // the two limits grow to these from a 15 to a 35 degree corner, so
+ double maxHairpinShare=0.12;    // hairpins with long straight edges get a wide arc, not flats with small corners
  double maxCorner=100;           // sharper corners of the outline and the verge stay (road ends, texture blocks)
  double stiffness=5.0;           // length over which a corner's turn is spread, where the limits allow it (metres)
  bool interiorRows=true;     // also bend the road surface's own longitudinal rows (same texture on both sides)
