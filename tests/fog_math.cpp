@@ -228,6 +228,24 @@ int main(){
         for (int e : {1, 2, 5, 6, 9, 10}) CHECK(!covers(ox, oy, 12, 1, 0, e));
         for (int e : {3, 4, 7, 8, 11}) CHECK(covers(ox, oy, 12, 1, 0, e));
     }
+    // Occluder evidence (Fog_OccluderEvidence): a hole between two leaves is
+    // evidence, the outside of a solid silhouette is not.
+    {
+        const float far_ = 0.99f, seg = 0.95f, leaf = 0.5f, leaf2 = 0.6f;
+        float taps[kFogOccTaps];
+        auto evidence = [&](float px, float nx, float py, float ny) {   // one occluder depth per side, from the third ring out
+            const float s[4] = {px, nx, py, ny};
+            for (int k = 0; k < kFogOccTaps; k++) taps[k] = k / 4 >= 2 ? s[k % 4] : far_;
+            return Fog_OccluderEvidence(taps, far_, seg, 0.f, 0.f, 0.f);
+        };
+        CHECK(evidence(far_, far_, far_, far_) == far_);
+        for (int s = 0; s < 4; s++)                                      // beside, above and below the car
+            CHECK(evidence(s == 0 ? leaf : far_, s == 1 ? leaf : far_, s == 2 ? leaf : far_, s == 3 ? leaf : far_) == far_);
+        CHECK(evidence(leaf, far_, leaf, far_) == far_);                 // outside a corner
+        CHECK(evidence(leaf, leaf2, far_, far_) == leaf2);               // a gap: the farther side decides
+        CHECK(evidence(far_, far_, leaf2, leaf) == leaf2);
+        CHECK(evidence(leaf, 0.97f, far_, far_) == far_);                // the far side is behind the beam segment
+    }
     // Beam depth-gate reference (Fog_BeamGateRef, mirrors the gate line in
     // shaders/fog.frag): forward beams (q < 1) raise the segment reference to
     // the biased lamp reference (own-bodywork occlusion); backward beams

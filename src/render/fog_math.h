@@ -97,6 +97,19 @@ inline void Fog_OccluderTapOffset(int k, float *dxPx, float *dyPx) {
     *dxPx = axis == 0 ? r : axis == 1 ? -r : 0.f;
     *dyPx = axis == 2 ? r : axis == 3 ? -r : 0.f;
 }
+// Occluder evidence of one beam at one pixel (mirrors the side/occRaw lines in
+// shaders/fog.frag): the raw depth the edge fade compares the pixel with, or
+// the pixel's own depth when there is no evidence. Occluders must stand on
+// BOTH sides along an axis, as round a hole in foliage; the weaker (farther)
+// side decides. One side alone is the outside of a solid silhouette, where the
+// air is open: dimming it drew a dark band round the car.
+inline float Fog_OccluderEvidence(const float *taps, float depthRaw, float segRefRaw, float nearZ, float farZ, float depthHalfRange) {
+    float side[4] = { depthRaw, depthRaw, depthRaw, depthRaw };
+    for (int k = 0; k < kFogOccTaps; k++)
+        if (Fog_OccluderCounts(taps[k], segRefRaw, nearZ, farZ, depthHalfRange) && taps[k] < side[k % 4]) side[k % 4] = taps[k];
+    float x = side[0] > side[1] ? side[0] : side[1], y = side[2] > side[3] ? side[2] : side[3];
+    return x < y ? x : y;
+}
 // Beam depth-gate reference (mirrors the gate line in shaders/fog.frag):
 // the per-pixel segment reference, raised to the biased lamp reference for
 // FORWARD beams (q < 1) so the car's own bodywork in front of the lamp
