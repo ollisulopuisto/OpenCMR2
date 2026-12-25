@@ -287,10 +287,13 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
  // strip takes the shape with the least bending (sum of squared curvature) plus a
  // small pull back to the old line. The turn of a corner so spreads over as much
  // of its edges as the band allows, a run of corners becomes one bend, and tight
- // bends stay tight. Bands: the outline only moves toward the road, up to the
- // narrowing limits; the verge moves either way between its corners, which stay.
+ // bends stay tight. Both only move toward the road, by at most the narrowing
+ // limits, the verge also by at most 60% of its strip: a verge drawn past its old
+ // edge would climb the bank beside it, which looks like a step in the line.
  struct Fair{std::vector<double> o;V2 nA{0,0},nZ{0,0};bool on=false;}; // sideways offsets at even steps a->z, along nA(1-s)+nZ s
- std::vector<Fair> fair(edges.size());std::vector<V2> cut(wxz.size(),V2{0,0});std::vector<char> bent(wxz.size(),0);
+ std::vector<Fair> fair(edges.size());std::vector<V2> cut(wxz.size(),V2{0,0});
+ std::vector<char> bent(wxz.size(),0),flip(edges.size(),0); // bent: a corner that moves, 1 on the outline, 2 on the verge; flip: the curve bends into the far face
+ std::unordered_map<int,std::vector<int>> fan;              // verge corners that move: the faces that move with them
  {auto far_=[&](const Edge&e,int v){return e.a==v?e.z:e.a;};
   auto edgeLen=[&](int ei){return std::hypot(wxz[edges[ei].z].x-wxz[edges[ei].a].x,wxz[edges[ei].z].z-wxz[edges[ei].a].z);};
   // The next edge of the chain past v, when both edges agree that they continue each other.
@@ -303,26 +306,37 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
    if(closed){ei=(int)first;v=edges[first].a;}
    std::vector<int> run,node{v};for(int e=ei,at=v;;){run.push_back(e);done[e]=1;at=far_(edges[e],at);node.push_back(at);const int n=next(e,at);if(n<0||done[n])break;e=n;}
    const int E=(int)run.size();std::vector<V2> normal(E),corner(E+1);std::vector<double> len(E),width(E,40),turned(E+1,0);std::vector<int> steps(E),start(E+1,0);
-   for(int i=0;i<E;i++){const V2 A=wxz[node[i]],Z=wxz[node[i+1]];len[i]=std::max(1e-6,edgeLen(run[i]));const double side=kind==0?roadSideOf(edges[run[i]])*(edges[run[i]].a==node[i]?1:-1):1;
+   // One side for the whole chain: the road, or for the verge the side that is nearer the road along most of it.
+   double side=0;for(int i=0;i<E;i++){const Edge&e=edges[run[i]];side+=roadSideOf(e)*(e.a==node[i]?1:-1)*edgeLen(run[i])*(ring[e.near]<ring[e.far]?4:1);}side=side<0?-1:1;
+   for(int i=0;i<E;i++){const V2 A=wxz[node[i]],Z=wxz[node[i+1]];len[i]=std::max(1e-6,edgeLen(run[i]));const Edge&e=edges[run[i]];flip[run[i]]=roadSideOf(e)*(e.a==node[i]?1:-1)*side<0;
     normal[i]={-(Z.z-A.z)/len[i]*side,(Z.x-A.x)/len[i]*side};steps[i]=len[i]<opt.minEdge?2:std::max(8,std::min(24,(int)std::ceil(len[i]/0.8)));start[i+1]=start[i]+steps[i];
-    if(kind==0)for(double s:{0.0,0.25,0.5,0.75,1.0})width[i]=std::min(width[i],widthFrom({A.x+(Z.x-A.x)*(0.02+0.96*s),A.z+(Z.z-A.z)*(0.02+0.96*s)},normal[i],wy[node[i]]+(wy[node[i+1]]-wy[node[i]])*s));}
+    if(kind==0)for(double s:{0.0,0.25,0.5,0.75,1.0})width[i]=std::min(width[i],widthFrom({A.x+(Z.x-A.x)*(0.02+0.96*s),A.z+(Z.z-A.z)*(0.02+0.96*s)},normal[i],wy[node[i]]+(wy[node[i+1]]-wy[node[i]])*s));
+    else for(int k=0,f=flip[run[i]]?e.far:e.near;k<3;k++){const int t=faces[f].weld[k];if(t!=e.a&&t!=e.z)width[i]=std::fabs(Cross(A,Z,wxz[t]))/len[i];}} // of the strip
    std::vector<double> give(E+1,0);std::vector<char> loose(E+1,0); // the most a sample at the corner may move, and whether the corner itself may
    for(int i=0;i<=E;i++){const int p=i>0?i-1:closed?E-1:-1,n=i<E?i:closed?0:-1;
     if(p<0||n<0)corner[i]=normal[p<0?n:p];else{V2 b{normal[p].x+normal[n].x,normal[p].z+normal[n].z};const double l=std::hypot(b.x,b.z);corner[i]={b.x/l,b.z/l};
      turned[i]=std::acos(std::max(-1.0,std::min(1.0,normal[p].x*normal[n].x+normal[p].z*normal[n].z)))*57.29577951308232;}
-    if(kind==0){const double w=std::min(p<0?40:width[p],n<0?40:width[n]),sharp=std::max(0.0,std::min(1.0,(turned[i]-15)/20));
-     give[i]=std::max(0.0,std::min(opt.maxNarrow+(opt.maxHairpinCut-opt.maxNarrow)*sharp,(opt.maxNarrowShare+(opt.maxHairpinShare-opt.maxNarrowShare)*sharp)*w));
-     // An outside corner has to move in; an inside one keeps its place unless it is sharp.
-     if(p>=0&&n>=0&&outlineDegree[node[i]]==2&&!pinned[node[i]]&&turned[i]>0.5){const V2 back{wxz[node[p]].x-wxz[node[i]].x,wxz[node[p]].z-wxz[node[i]].z};loose[i]=back.x*corner[i].x+back.z*corner[i].z>0||turned[i]>30;}}}
+    const double w=std::min(p<0?40:width[p],n<0?40:width[n]),sharp=std::max(0.0,std::min(1.0,(turned[i]-15)/20)),most=opt.maxNarrow+(opt.maxHairpinCut-opt.maxNarrow)*sharp;
+    give[i]=std::max(0.0,std::min(most,kind==0?(opt.maxNarrowShare+(opt.maxHairpinShare-opt.maxNarrowShare)*sharp)*w:0.6*w));
+    // An outside corner has to move in; an inside one keeps its place unless it is sharp.
+    if(p<0||n<0||pinned[node[i]]||turned[i]<=0.5||(closed&&i==E))continue;const V2 back{wxz[node[p]].x-wxz[node[i]].x,wxz[node[p]].z-wxz[node[i]].z};
+    if(back.x*corner[i].x+back.z*corner[i].z<=0&&turned[i]<=30)continue;
+    if(kind==0)loose[i]=outlineDegree[node[i]]==2;
+    else if(!outlineDegree[node[i]]){ // the verge's faces from one edge round the corner to the next; nothing else may end there
+     const int v=node[i];auto strip=[&](int ei){return flip[ei]?edges[ei].far:edges[ei].near;};std::vector<int> round{strip(run[p])};uint64_t by=ekey(edges[run[p]].a,edges[run[p]].z);const uint64_t last=ekey(edges[run[n]].a,edges[run[n]].z);
+     for(int guard=0;guard<16;guard++){const Face&f=faces[round.back()];uint64_t on=0;for(int k=0;k<3;k++)if(f.weld[k]==v||f.weld[(k+1)%3]==v){const uint64_t e=ekey(f.weld[k],f.weld[(k+1)%3]);if(e!=by)on=e;}
+      if(on==last){loose[i]=round.back()==strip(run[n]);break;}
+      const auto it=edgeFaces.find(on);const auto known=edgeOf.find(on);if(it==edgeFaces.end()||it->second.size()!=2||(known!=edgeOf.end()&&along[known->second]))break;
+      round.push_back(it->second[0]==round.back()?it->second[1]:it->second[0]);by=on;}
+     if(loose[i])fan[v]=round;}}
+   if(closed)loose[E]=loose[0],give[E]=give[0];
    const int n=closed?start[E]:start[E]+1;if(n<5)continue;
-   std::vector<V2> base(n),dir(n);std::vector<double> lo(n,0),hi(n,0),gap(n,0),pull(n,0),o(n,0);
-   for(int i=0;i<E;i++){const V2 A=wxz[node[i]],Z=wxz[node[i+1]];double nearCap=0,farCap=0;
-    if(kind==1){const Edge&e=edges[run[i]];auto depth=[&](int f){for(int k=0;k<3;k++){const int t=faces[f].weld[k];if(t!=e.a&&t!=e.z)return std::fabs(Cross(A,Z,wxz[t]))/len[i];}return 0.0;};
-     nearCap=std::min({0.2*len[i],1.5,0.7*depth(e.near)});farCap=std::min({0.2*len[i],1.5,0.7*depth(e.far)});if(roadSideOf(e)*(e.a==node[i]?1:-1)<0)std::swap(nearCap,farCap);}
+   std::vector<V2> base(n),dir(n);std::vector<double> hi(n,0),gap(n,0),pull(n,0),o(n,0);
+   for(int i=0;i<E;i++){const V2 A=wxz[node[i]],Z=wxz[node[i+1]];
     for(int k=0;k<=steps[i];k++){int j=start[i]+k;if(j>=n){if(!closed)break;j=0;}const double s=double(k)/steps[i];base[j]={A.x+(Z.x-A.x)*s,A.z+(Z.z-A.z)*s};dir[j]={corner[i].x*(1-s)+corner[i+1].x*s,corner[i].z*(1-s)+corner[i+1].z*s};
      if(k<steps[i])gap[j]=len[i]/steps[i];
      if(k==0||k==steps[i]){const int c=k?i+1:i;hi[j]=loose[c]?give[c]:0;continue;}
-     if(kind==0)hi[j]=give[i]*(1-s)+give[i+1]*s;else{hi[j]=nearCap;lo[j]=-farCap;}}}
+     hi[j]=give[i]*(1-s)+give[i+1]*s;}}
    // The pull varies slowly along the stage, so equal corners do not all get the same curve.
    for(int j=0;j<n;j++)pull[j]=std::pow(opt.stiffness,-4)*std::exp(1.5*var*Noise(seed^0x7e57,base[j].x,base[j].z,45));
    std::vector<double> a0(n,0),a1(n,0),a2(n,0),g(n,0);
@@ -331,40 +345,38 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
     a0[p]+=w*cp*cp*dot(dir[p],dir[p]);a0[j]+=w*c*c*dot(dir[j],dir[j])+pull[j]*w;a0[q]+=w*cq*cq*dot(dir[q],dir[q]);
     a1[p]+=w*cp*c*dot(dir[p],dir[j]);a1[j]+=w*c*cq*dot(dir[j],dir[q]);a2[p]+=w*cp*cq*dot(dir[p],dir[q]);
     g[p]+=w*cp*dot(dir[p],b);g[j]+=w*c*dot(dir[j],b);g[q]+=w*cq*dot(dir[q],b);}
-   for(int it=0;it<400;it++){double most=0;for(int k=0;k<n;k++){const int j=it&1?n-1-k:k;if(hi[j]<=lo[j]||a0[j]<=0)continue;double r=g[j]+a0[j]*o[j];
+   for(int it=0;it<400;it++){double most=0;for(int k=0;k<n;k++){const int j=it&1?n-1-k:k;if(hi[j]<=0||a0[j]<=0)continue;double r=g[j]+a0[j]*o[j];
      if(closed||j>0)r+=a1[(j+n-1)%n]*o[(j+n-1)%n];if(closed||j>1)r+=a2[(j+n-2)%n]*o[(j+n-2)%n];r+=a1[j]*o[(j+1)%n]+a2[j]*o[(j+2)%n];
-     const double t=std::max(lo[j],std::min(hi[j],o[j]-1.7*r/a0[j]));most=std::max(most,std::fabs(t-o[j]));o[j]=t;}
+     const double t=std::max(0.0,std::min(hi[j],o[j]-1.7*r/a0[j]));most=std::max(most,std::fabs(t-o[j]));o[j]=t;}
     if(most<2e-4)break;}
-   for(int i=0;i<=E;i++)if(loose[i]&&!(closed&&i==E)){const int at=node[i],j=start[i];if(o[j]<1e-3)continue;bent[at]=1;cut[at]={corner[i].x*o[j],corner[i].z*o[j]};if(turned[i]>10&&o[j]>=hi[j]-1e-4)st.cappedCorners++;}
+   for(int i=0;i<=E;i++)if(loose[i]&&!(closed&&i==E)){const int at=node[i],j=start[i];if(o[j]<1e-3)continue;bent[at]=char(1+kind);cut[at]={corner[i].x*o[j],corner[i].z*o[j]};if(kind==0&&turned[i]>10&&o[j]>=hi[j]-1e-4)st.cappedCorners++;}
    for(int i=0;i<E;i++){Fair&f=fair[run[i]];const bool fwd=edges[run[i]].a==node[i];f.on=true;f.nA=corner[fwd?i:i+1];f.nZ=corner[fwd?i+1:i];f.o.resize(steps[i]+1);for(int k=0;k<=steps[i];k++)f.o[fwd?k:steps[i]-k]=o[(start[i]+k)%n];}}}
  // Desired shape per edge: point count and target offsets (curve + variation).
- struct Want{int count=0,side=0;bool wobble=false;std::vector<V2> lin,off;std::vector<double> s;}; // side (kind 1): 1 all toward near, -1 all toward far, 0 both
+ struct Want{int count=0;bool wobble=false;std::vector<V2> lin,off;std::vector<double> s;};
  std::vector<Want> want(edges.size());std::vector<double> coarse(edges.size(),1.0);std::vector<char> noWobble(edges.size(),0);
  constexpr int kFine=48;struct Shape{std::vector<V2> p;std::vector<double> acc;double total=0;int wobble=-1;};std::vector<Shape> shape(edges.size());
  auto makeWant=[&](size_t ei){const Edge&e=edges[ei];Want&w=want[ei];w=Want{};
   const V2 A=wxz[e.a],Z=wxz[e.z];const double len=std::hypot(Z.x-A.x,Z.z-A.z);if(len<opt.minEdge||coarse[ei]>60)return;
   auto points=[&](double turned,double step){return std::min(opt.maxPoints,(int)(turned/(step*coarse[ei])+0.7));};
-  const double side=roadSideOf(e);const V2 in{-(Z.z-A.z)/len*side,(Z.x-A.x)/len*side}; // toward the near face
+  const double side=roadSideOf(e)*(flip[ei]?-1:1);const V2 in{-(Z.z-A.z)/len*side,(Z.x-A.x)/len*side}; // toward the face it bends into
   if(e.kind<=1){const Fair&f=fair[ei];if(!f.on)return;Shape&c=shape[ei];
-   // Wobble: low amplitude on the road's own edge (into the road only), larger on
-   // the verge; it starts and ends flat, so it adds no kink at the corners.
+   // Wobble: low amplitude on the road's own edge, larger on the verge, toward the
+   // road only; it starts and ends flat, so it adds no kink at the corners.
    const double amp=noWobble[ei]||!longit[ei]||len<3?0:var*(e.kind==0?0.08:0.3)*std::min(1.0,len*len/196);
    if(c.wobble!=(amp>0)){c.wobble=amp>0;c.p.resize(kFine+1);c.acc.assign(kFine+1,0);const int m=(int)f.o.size()-1;
     for(int i=0;i<=kFine;i++){const double s=double(i)/kFine,x=s*m;const int k=std::min(m-1,(int)x);const double t=x-k;
      auto at=[&](int q){return q<0?3*f.o[0]-3*f.o[1]+f.o[2]:q>m?3*f.o[m]-3*f.o[m-1]+f.o[m-2]:f.o[q];};const double y0=at(k-1),y1=at(k),y2=at(k+1),y3=at(k+2);
-     double off=y1+0.5*t*(y2-y0+t*(2*y0-5*y1+4*y2-y3+t*(3*(y1-y2)+y3-y0)));if(e.kind==0)off=std::max(0.0,off);
-     if(amp>0){const double q=Noise(seed,A.x+(Z.x-A.x)*s,A.z+(Z.z-A.z)*s,14),bell=std::sin(3.14159265358979*s),wob=amp*(e.kind==0?0.5*(1+q):q)*bell*bell;off+=wob;st.maxWobble=std::max(st.maxWobble,std::fabs(wob));}
+     double off=std::max(0.0,y1+0.5*t*(y2-y0+t*(2*y0-5*y1+4*y2-y3+t*(3*(y1-y2)+y3-y0))));
+     if(amp>0){const double q=Noise(seed,A.x+(Z.x-A.x)*s,A.z+(Z.z-A.z)*s,14),bell=std::sin(3.14159265358979*s),wob=amp*0.5*(1+q)*bell*bell;off+=wob;st.maxWobble=std::max(st.maxWobble,wob);}
      c.p[i]={A.x+(Z.x-A.x)*s+(f.nA.x*(1-s)+f.nZ.x*s)*off,A.z+(Z.z-A.z)*s+(f.nA.z*(1-s)+f.nZ.z*s)*off};}
     double bend[kFine+1];for(int i=1;i<kFine;i++)bend[i]=turn(c.p[i-1],c.p[i],c.p[i+1]);bend[0]=bend[1];bend[kFine]=bend[kFine-1];c.total=0;for(int i=1;i<=kFine;i++)c.total+=(bend[i]+bend[i-1])/2;
     for(int i=1;i<=kFine;i++)c.acc[i]=c.acc[i-1]+(bend[i]+bend[i-1])/2+std::max(1e-9,0.15*c.total/kFine);}
    // Verge edges get a point per 1.5x the outline's turn step (they are seen from further away).
    w.count=points(c.total,opt.degreesPerPoint*(e.kind==0?1:1.5));if(w.count<=0)return;w.wobble=amp>0;
-   double least=1e9,most=-1e9;std::vector<double> d(w.count);
    for(int j=1;j<=w.count;j++){const double target=c.acc[kFine]*j/(w.count+1);int i=1;while(i<kFine&&c.acc[i]<target)i++;const double t=(target-c.acc[i-1])/(c.acc[i]-c.acc[i-1]);
     const V2 p{c.p[i-1].x+(c.p[i].x-c.p[i-1].x)*t,c.p[i-1].z+(c.p[i].z-c.p[i-1].z)*t};const double s=std::max(0.005,std::min(0.995,((p.x-A.x)*(Z.x-A.x)+(p.z-A.z)*(Z.z-A.z))/(len*len)));
-    d[j-1]=(p.x-A.x)*in.x+(p.z-A.z)*in.z;least=std::min(least,d[j-1]);most=std::max(most,d[j-1]);w.s.push_back(s);w.lin.push_back({A.x+(Z.x-A.x)*s,A.z+(Z.z-A.z)*s});}
-   w.side=e.kind==0||least>=-0.01?1:most<=0.01?-1:0;
-   for(double x:d){if(w.side)x=w.side*std::max(x*w.side,0.01);w.off.push_back({in.x*x,in.z*x});} // the ledge beside the curve keeps a real width
+    const double d=std::max(0.01,(p.x-A.x)*in.x+(p.z-A.z)*in.z); // the ledge beside the curve keeps a real width
+    w.s.push_back(s);w.lin.push_back({A.x+(Z.x-A.x)*s,A.z+(Z.z-A.z)*s});w.off.push_back({in.x*d,in.z*d});}
    return;}
   // Boundaries and rows between road and road: a centripetal Catmull-Rom curve through the corners.
   const int pa=other(e.a,e.z,e.kind),pz=other(e.z,e.a,e.kind);
@@ -380,10 +392,10 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
   for(int j=1;j<=w.count;j++){const double s=double(j)/(w.count+1);const V2 lin{A.x+(Z.x-A.x)*s,A.z+(Z.z-A.z)*s},c=curve(t1+(t2-t1)*s);double dx=c.x-lin.x,dz=c.z-lin.z;
    const double d=std::hypot(dx,dz),cp=0.25*len;if(d>cp){dx*=cp/d;dz*=cp/d;}w.lin.push_back(lin);w.off.push_back({dx,dz});w.s.push_back(s);}};
  for(size_t ei=0;ei<edges.size();ei++)makeWant(ei);
- // A verge edge that bends to one side only, like the outline, cuts just the face
- // it bends into; the other side stays whole and its texture runs on over the cut
- // strip (a ledge), so banks beside the edge cannot hold the curve back.
- auto host=[&](int ei){const Edge&e=edges[ei];return e.kind==0?e.near:e.kind==1&&want[ei].side?(want[ei].side>0?e.near:e.far):-1;};
+ // Outline and verge edges cut just the face they bend into (the host); the other
+ // side stays whole and its texture runs on over the cut strip (a ledge), so banks
+ // beside the edge cannot hold the curve back. Seams (-1) cut both.
+ auto host=[&](int ei){const Edge&e=edges[ei];return e.kind==0?e.near:e.kind>1||!fair[ei].on?-1:flip[ei]?e.far:e.near;};
  auto giver=[&](int ei){const int h=host(ei);return h<0?-1:h==edges[ei].near?edges[ei].far:edges[ei].near;};
  // Local vertex ids of an edge's ends in a face (a->z order).
  auto ends=[&](int fi,const Edge&e,uint32_t&la,uint32_t&lz){bool fwd;const Face&f=faces[fi];int k=edgeCorner(f,e.a,e.z,fwd);int ka=fwd?k:(k+1)%3,kz=fwd?(k+1)%3:k;la=f.local[ka];lz=f.local[kz];};
@@ -393,8 +405,8 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
  // (every curve keeps its shape, with fewer points), and only then whole curves.
  for(int pass=0;pass<240;pass++){std::vector<uint32_t> add(nm,0);long long tris=0;std::vector<std::vector<int>> users(nm);
   for(size_t ei=0;ei<edges.size();ei++){if(!want[ei].count)continue;const Edge&e=edges[ei];uint32_t a0,z0,a1,z1;ends(e.near,e,a0,z0);ends(e.far,e,a1,z1);
-   const bool strip=host((int)ei)>=0;int m0=faces[e.near].mesh,m1=faces[e.far].mesh;add[m0]+=want[ei].count+(e.kind==0);users[m0].push_back((int)ei);
-   if(m1!=m0||a0!=a1||z0!=z1||strip){add[m1]+=want[ei].count+(e.kind==0?2:0);if(m1!=m0)users[m1].push_back((int)ei);}tris+=2*want[ei].count+(e.kind==0?2:0);}
+   const bool strip=e.kind<=1;int m0=faces[e.near].mesh,m1=faces[e.far].mesh;add[m0]+=want[ei].count+(strip?flip[ei]?2:1:0);users[m0].push_back((int)ei);
+   if(m1!=m0||a0!=a1||z0!=z1||strip){add[m1]+=want[ei].count+(strip?flip[ei]?1:2:0);if(m1!=m0)users[m1].push_back((int)ei);}tris+=2*want[ei].count+(strip?2:0);}
   // Whole model: at most about 2.5x the original triangles (memory, draw cost), never past the 16-bit limit.
   const long long limit=std::min<long long>(65000,(long long)(nf*2.5)+4000);
   std::vector<int> pool;bool global=nf+tris>limit;
@@ -416,30 +428,31 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
  // Current corner positions: outline corners moved toward the road, on the
  // original road surface there; everything else where it was.
  std::vector<V2> cxz=wxz;std::vector<double> cy=wy,cutScale(wxz.size(),1.0),scale(edges.size(),1.0);
- std::vector<std::vector<int>> outlineAt(wxz.size());for(size_t i=0;i<edges.size();i++)if(edges[i].kind==0){outlineAt[edges[i].a].push_back((int)i);outlineAt[edges[i].z].push_back((int)i);}
+ std::vector<std::vector<int>> outlineAt(wxz.size());for(size_t i=0;i<edges.size();i++)if(edges[i].kind<=1&&along[i])for(int v:{edges[i].a,edges[i].z})if(!bent[v]||bent[v]==edges[i].kind+1)outlineAt[v].push_back((int)i);
+ // The faces on the side a corner moves to: the road, or the verge's own.
+ auto shifts=[&](int fi,int v){if(bent[v]==1)return faces[fi].road;if(bent[v]!=2)return false;const auto&r=fan.at(v);return std::find(r.begin(),r.end(),fi)!=r.end();};
  // A moved corner and the curve on both sides of it give way together, or the corner would stick out again.
  auto cornerScale=[&](int v){double r=cutScale[v];for(int ei:outlineAt[v])r=std::min(r,scale[ei]);return r;};
  auto placeCorner=[&](int v){cxz[v]=wxz[v];cy[v]=wy[v];const double r=bent[v]?cornerScale(v):0;if(r<=0)return;double dx=cut[v].x*r,dz=cut[v].z*r;
-  for(int tries=0;tries<8;tries++,dx*=.5,dz*=.5){V2 q{(double)(float)(wxz[v].x+dx),(double)(float)(wxz[v].z+dz)};for(int f:vertFaces[v]){const Face&F=faces[f];if(F.road&&flat(F)&&std::fabs(area(F))>1e-6&&inside(F,q)){cxz[v]=q;cy[v]=(double)(float)planeY(F,q);return;}}}};
+  for(int tries=0;tries<8;tries++,dx*=.5,dz*=.5){V2 q{(double)(float)(wxz[v].x+dx),(double)(float)(wxz[v].z+dz)};for(int f:vertFaces[v]){const Face&F=faces[f];if(shifts(f,v)&&flat(F)&&std::fabs(area(F))>1e-6&&inside(F,q)){cxz[v]=q;cy[v]=(double)(float)planeY(F,q);return;}}}};
  for(size_t v=0;v<wxz.size();v++)placeCorner((int)v);
  auto moved=[&](int v){return cxz[v].x!=wxz[v].x||cxz[v].z!=wxz[v].z;};
  std::vector<std::vector<Point>> plan(edges.size());
  auto build=[&](size_t ei){const Edge&e=edges[ei];const Want&w=want[ei];plan[ei].clear();if(!w.count||scale[ei]<=0)return;
   std::vector<int> cand{e.near,e.far};for(int v:{e.a,e.z})for(int f:vertFaces[v])if(f!=e.near&&f!=e.far)cand.push_back(f);
   std::sort(cand.begin()+2,cand.end());cand.erase(std::unique(cand.begin()+2,cand.end()),cand.end());
-  const double ra=e.kind==0&&bent[e.a]?cornerScale(e.a):scale[ei],rz=e.kind==0&&bent[e.z]?cornerScale(e.z):scale[ei];
+  const double ra=bent[e.a]==e.kind+1?cornerScale(e.a):scale[ei],rz=bent[e.z]==e.kind+1?cornerScale(e.z):scale[ei];
   for(int j=0;j<w.count;j++){V2 lin=w.lin[j];const double s=w.s[j],r=s<0.5?ra+(scale[ei]-ra)*2*s:scale[ei]+(rz-scale[ei])*(2*s-1);double dx=w.off[j].x*r,dz=w.off[j].z*r;const Face*host=nullptr;V2 p=lin;
    if(e.kind>=2){dx+=(cxz[e.a].x-wxz[e.a].x)*(1-s)+(cxz[e.z].x-wxz[e.z].x)*s;dz+=(cxz[e.a].z-wxz[e.a].z)*(1-s)+(cxz[e.z].z-wxz[e.z].z)*s;} // follow moved ends
    for(int tries=0;tries<8&&!host;tries++){V2 q{lin.x+dx,lin.z+dz};for(int f:cand){const Face&F=faces[f];if(flat(F)&&std::fabs(area(F))>1e-6&&inside(F,q)){p=q;host=&F;break;}}if(!host){dx*=.5;dz*=.5;}}
    double y=host?planeY(*host,p):wy[e.a]+(wy[e.z]-wy[e.a])*w.s[j];
    plan[ei].push_back({(double)(float)p.x,(double)(float)p.z,(double)(float)y,w.s[j]});}};
  for(size_t ei=0;ei<edges.size();ei++)build(ei);
- // The outline cuts road faces only, a one-sided verge edge the face it bends into; the other side stays whole (see ledges).
  auto cuts=[&](int fi,int ei){const int h=host(ei);return h<0||h==fi;};
  // Polygon of a face: corners and the split points of its edges, in corner order.
  struct PV{V2 p;double y;int face,corner,edge,j;};
  auto polygon=[&](int fi){std::vector<PV> poly;const Face&f=faces[fi];
-  for(int k=0;k<3;k++){poly.push_back({f.road?cxz[f.weld[k]]:wxz[f.weld[k]],f.road?cy[f.weld[k]]:wy[f.weld[k]],fi,k,-1,-1});
+  for(int k=0;k<3;k++){{const int v=f.weld[k];const bool m=shifts(fi,v);poly.push_back({m?cxz[v]:wxz[v],m?cy[v]:wy[v],fi,k,-1,-1});}
    auto it=edgeOf.find(ekey(f.weld[k],f.weld[(k+1)%3]));if(it==edgeOf.end()||!cuts(fi,it->second))continue;int ei=it->second;const auto&pts=plan[ei];if(pts.empty())continue;
    bool fwd=edges[ei].a==f.weld[k];for(size_t q=0;q<pts.size();q++){size_t j=fwd?q:pts.size()-1-q;poly.push_back({{pts[j].x,pts[j].z},pts[j].y,fi,-1,ei,(int)j});}}
   return poly;};
@@ -490,10 +503,10 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
   while(!stack.empty()){auto [i,j]=stack.back();stack.pop_back();if(j-i<2)continue;int k=best[size_t(i)*m+j].k;tri.push_back({i,k,j});stack.push_back({i,k});stack.push_back({k,j});}
   if(worst)*worst=root.lo;return true;};
  // Faces touched by split edges or moved corners.
- auto split=[&](int fi){const Face&f=faces[fi];for(int k=0;k<3;k++){if(f.road&&moved(f.weld[k]))return true;auto it=edgeOf.find(ekey(f.weld[k],f.weld[(k+1)%3]));if(it!=edgeOf.end()&&cuts(fi,it->second)&&!plan[it->second].empty())return true;}return false;};
+ auto split=[&](int fi){const Face&f=faces[fi];for(int k=0;k<3;k++){if(moved(f.weld[k])&&shifts(fi,f.weld[k]))return true;auto it=edgeOf.find(ekey(f.weld[k],f.weld[(k+1)%3]));if(it!=edgeOf.end()&&cuts(fi,it->second)&&!plan[it->second].empty())return true;}return false;};
  auto faceEdges=[&](int fi,std::vector<int>&out_){out_.clear();const Face&f=faces[fi];for(int k=0;k<3;k++){auto it=edgeOf.find(ekey(f.weld[k],f.weld[(k+1)%3]));if(it!=edgeOf.end()&&cuts(fi,it->second)&&!plan[it->second].empty())out_.push_back(it->second);}};
  std::vector<int> touched;for(size_t ei=0;ei<edges.size();ei++)if(!plan[ei].empty()){const int h=host((int)ei);touched.push_back(h>=0?h:edges[ei].near);if(h<0)touched.push_back(edges[ei].far);}
- for(size_t v=0;v<wxz.size();v++)if(moved((int)v))for(int f:vertFaces[v])if(faces[f].road)touched.push_back(f);
+ for(size_t v=0;v<wxz.size();v++)if(moved((int)v))for(int f:vertFaces[v])if(shifts(f,(int)v))touched.push_back(f);
  std::sort(touched.begin(),touched.end());touched.erase(std::unique(touched.begin(),touched.end()),touched.end());
  std::vector<std::vector<std::array<int,3>>> faceTris(nf);std::vector<std::vector<PV>> facePoly(nf);
  // The strip pass needs the same score the validated single-face cut produced.
@@ -542,14 +555,14 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
    bool hit=false;for(auto&a:mine){for(auto&b:theirs)if(overlap(a.data(),b.data())){hit=true;break;}if(hit)break;}
    if(hit){ok=false;if(!faceTris[h].empty()||mate[h]>=0)culprits.push_back(h);}}
   return ok;};
- // Ledge of an outline or one-sided verge edge: old edge, then the curve back (in
+ // Ledge of an outline or verge edge: old edge, then the curve back (in
  // the cut face's corner order). Vertex tags: corner 0/1 = old end a/z, 2/3 = moved end a/z.
  std::vector<std::vector<PV>> ledgePoly(edges.size());std::vector<std::vector<std::array<int,3>>> ledgeTris(edges.size());
- auto ledge=[&](int ei){const Edge&e=edges[ei];auto&poly=ledgePoly[ei];auto&tri=ledgeTris[ei];poly.clear();tri.clear();const int h=host(ei),g=giver(ei);const bool road=e.kind==0;if(h<0||(plan[ei].empty()&&!(road&&(moved(e.a)||moved(e.z)))))return true;
+ auto ledge=[&](int ei){const Edge&e=edges[ei];auto&poly=ledgePoly[ei];auto&tri=ledgeTris[ei];poly.clear();tri.clear();const int h=host(ei),g=giver(ei);auto in=[&](int v){return h>=0&&moved(v)&&shifts(h,v);};if(h<0||(plan[ei].empty()&&!in(e.a)&&!in(e.z)))return true;
   bool fwd;edgeCorner(faces[h],e.a,e.z,fwd);const int c0=fwd?0:1,v0=fwd?e.a:e.z,v1=fwd?e.z:e.a;const auto&pts=plan[ei];
-  poly.push_back({wxz[v0],wy[v0],g,c0,ei,-1});poly.push_back({wxz[v1],wy[v1],g,1-c0,ei,-1});if(road&&moved(v1))poly.push_back({cxz[v1],cy[v1],g,3-c0,ei,-1});
+  poly.push_back({wxz[v0],wy[v0],g,c0,ei,-1});poly.push_back({wxz[v1],wy[v1],g,1-c0,ei,-1});if(in(v1))poly.push_back({cxz[v1],cy[v1],g,3-c0,ei,-1});
   for(size_t q=0;q<pts.size();q++){size_t j=fwd?pts.size()-1-q:q;poly.push_back({{pts[j].x,pts[j].z},pts[j].y,g,-1,ei,(int)j});}
-  if(road&&moved(v0))poly.push_back({cxz[v0],cy[v0],g,2+c0,ei,-1});
+  if(in(v0))poly.push_back({cxz[v0],cy[v0],g,2+c0,ei,-1});
   return triangulate(poly,area(faces[h])>0?1:-1,tri,nullptr)&&surfaceOk(poly,tri,{h});};
  // Validate. In a face that cannot be cut cleanly the curves give way step by
  // step: first the seams inside the road, then the verge, the outline last.
@@ -565,13 +578,13 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
   std::sort(bad.begin(),bad.end());bad.erase(std::unique(bad.begin(),bad.end()),bad.end());
   if(bad.empty()&&badLedge.empty())break;
   std::fill(ledgeDirty.begin(),ledgeDirty.end(),0);
-  std::vector<int> es,vs_,around_,shrink=badLedge;for(int ei:badLedge)if(edges[ei].kind==0)for(int v:{edges[ei].a,edges[ei].z})if(moved(v))vs_.push_back(v);
+  std::vector<int> es,vs_,around_,shrink=badLedge;for(int ei:badLedge)for(int v:{edges[ei].a,edges[ei].z})if(moved(v))vs_.push_back(v);
   for(int fi:bad){faceEdges(fi,es);auto tier=[&](int ei){return std::min(edges[ei].kind,2);};int top=0;for(int ei:es)top=std::max(top,tier(ei));
    for(int ei:es)if(iter>=30||tier(ei)==top)shrink.push_back(ei);
-   if(faces[fi].road&&(top==0||iter>=30))for(int k=0;k<3;k++)if(moved(faces[fi].weld[k]))vs_.push_back(faces[fi].weld[k]);}
+   if(top<=1||iter>=30)for(int k=0;k<3;k++)if(moved(faces[fi].weld[k])&&shifts(fi,faces[fi].weld[k])&&(iter>=30||bent[faces[fi].weld[k]]==top+1||es.empty()))vs_.push_back(faces[fi].weld[k]);}
   std::sort(shrink.begin(),shrink.end());shrink.erase(std::unique(shrink.begin(),shrink.end()),shrink.end());
   auto redo=[&](int ei){build(ei);dirty[edges[ei].near]=dirty[edges[ei].far]=1;ledgeDirty[ei]=1;};
-  for(int ei:shrink){const bool seam=edges[ei].kind>=2;scale[ei]*=seam?0.5:0.8;if(scale[ei]<(seam?0.2:0.1)||iter>=30)scale[ei]=0;redo(ei);if(edges[ei].kind==0)for(int v:{edges[ei].a,edges[ei].z})if(bent[v])around_.push_back(v);}
+  for(int ei:shrink){const bool seam=edges[ei].kind>=2;scale[ei]*=seam?0.5:0.8;if(scale[ei]<(seam?0.2:0.1)||iter>=30)scale[ei]=0;redo(ei);if(!seam)for(int v:{edges[ei].a,edges[ei].z})if(bent[v]==edges[ei].kind+1)around_.push_back(v);}
   for(int v:vs_){cutScale[v]=iter<30&&cutScale[v]>0.1?cutScale[v]*0.8:0;around_.push_back(v);}
   std::sort(around_.begin(),around_.end());around_.erase(std::unique(around_.begin(),around_.end()),around_.end());
   for(int v:around_){placeCorner(v);for(int ei:outlineAt[v])redo(ei);for(int f:vertFaces[v]){dirty[f]=1;for(int k=0;k<3;k++){auto it=edgeOf.find(ekey(faces[f].weld[k],faces[f].weld[(k+1)%3]));if(it!=edgeOf.end())ledgeDirty[it->second]=1;
@@ -590,7 +603,7 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
   if(edges[ei].kind==0)st.roundedEdges++;else if(edges[ei].kind==3)st.interiorRounded++;else st.corridorRounded++;if(want[ei].wobble)st.wobbleEdges++;
   const Edge&e=edges[ei];V2 A=wxz[e.a],Z=wxz[e.z];for(auto&q:plan[ei])st.maxOffset=std::max(st.maxOffset,std::hypot(q.x-(A.x+(Z.x-A.x)*q.s),q.z-(A.z+(Z.z-A.z)*q.s)));}
  if(!st.roundedEdges)return false;
- for(size_t v=0;v<wxz.size();v++)if(moved((int)v)){st.cutCorners++;st.maxCut=std::max(st.maxCut,std::hypot(cxz[v].x-wxz[v].x,cxz[v].z-wxz[v].z));}
+ for(size_t v=0;v<wxz.size();v++)if(bent[v]==1&&moved((int)v)){st.cutCorners++;st.maxCut=std::max(st.maxCut,std::hypot(cxz[v].x-wxz[v].x,cxz[v].z-wxz[v].z));}
  // Re-emit every mesh: original vertex/light prefix untouched, new vertices appended.
  std::vector<std::vector<int>> meshLedges(nm);for(size_t ei=0;ei<edges.size();ei++)if(!ledgeTris[ei].empty()){meshLedges[faces[giver((int)ei)].mesh].push_back((int)ei);st.ledges++;}
  std::vector<uint8_t> headers(in+ms,in+ss),tris,verts,lights;tris.reserve(size_t(nt)*76*2);
@@ -601,7 +614,7 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
   uint32_t ntri=0;
   // Vertex id and colour of a polygon vertex as used by face `fi`'s record.
   auto vertexOf=[&](const PV&v,uint32_t&id,uint8_t col[4]){const Face&f=faces[v.face];const uint8_t*tr=f.rec;
-   if(v.corner>=0&&v.edge<0){id=f.local[v.corner];memcpy(col,tr+52+v.corner*4,4);const int w=f.weld[v.corner];if(!f.road||!moved(w))return;
+   if(v.corner>=0&&v.edge<0){id=f.local[v.corner];memcpy(col,tr+52+v.corner*4,4);const int w=f.weld[v.corner];if(!moved(w)||!shifts(v.face,w))return;
     auto it=made.find(std::make_tuple(-1,0,id,0u));if(it==made.end()){uint8_t nvx[48];memcpy(nvx,&vv[size_t(id)*48],48);PutF32(nvx,(float)cxz[w].x);PutF32(nvx+4,(float)cy[w]);PutF32(nvx+8,(float)cxz[w].z);int32_t lv;memcpy(&lv,&ll[size_t(id)*4],4);
      const uint32_t nid=uint32_t(vv.size()/48);vv.insert(vv.end(),nvx,nvx+48);ll.insert(ll.end(),(uint8_t*)&lv,(uint8_t*)&lv+4);it=made.emplace(std::make_tuple(-1,0,id,0u),nid).first;st.addedVertices++;}
     id=it->second;return;}
