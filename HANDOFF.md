@@ -1,3 +1,9 @@
+# Sound volume counts once (26 December 2026)
+
+The mixer turned every sound below full volume down twice (audio_sdl.cpp: once in the gain, once per sample, since 28 October): 6 dB down
+came out as 12. Now once, as DirectSound. Heard as: quieter sounds are louder against the loud ones. The owner's call.
+Test: replay_export_hooks (0, -6.02 and -20 dB; fails with it applied twice). UNVERIFIED: how the balance sounds in the game.
+
 # New trees are not copied into their first frames (25 December 2026)
 
 After "Swaying trees stay on the graphics chip" a tour of 24 places in Finland 1 was no faster (51.2 before, 50.9 fps after, one run each)
