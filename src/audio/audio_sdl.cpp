@@ -31,7 +31,7 @@ struct AudioBuffer {
     bool loop = false;
     double position = 0.0;      // in frames
     DWORD frequency;
-    float leftGain = 1.0f, rightGain = 1.0f;
+    float gain = 1.0f;          // of volume
     LONG volume = 0;
 };
 
@@ -61,11 +61,9 @@ float DecibelGain(LONG hundredths)
     return powf(10.0f, hundredths / 2000.0f);
 }
 
-void UpdateGains(AudioBuffer *b)
+void UpdateGain(AudioBuffer *b)
 {
-    float volume = DecibelGain(b->volume);
-    b->leftGain = volume;
-    b->rightGain = volume;
+    b->gain = DecibelGain(b->volume);
 }
 
 inline float SampleAt(const AudioData *d, DWORD frame, int channel)
@@ -91,9 +89,6 @@ void MixBuffer(AudioBuffer *b, float *out, int frames)
         return;
     }
 
-    const float gains[2] = {b->leftGain, b->rightGain};
-    float volume = DecibelGain(b->volume);
-
     for (int i = 0; i < frames; i++) {
         if (b->position >= total) {
             if (!b->loop) {
@@ -109,11 +104,8 @@ void MixBuffer(AudioBuffer *b, float *out, int frames)
         float l = SampleAt(d, f0, 0) * (1.0f - t) + SampleAt(d, f1, 0) * t;
         float r = SampleAt(d, f0, 1) * (1.0f - t) + SampleAt(d, f1, 1) * t;
 
-        float baseL = l * volume;
-        float baseR = r * volume;
-
-        out[i * 2] += baseL * gains[0];
-        out[i * 2 + 1] += baseR * gains[1];
+        out[i * 2] += l * b->gain;
+        out[i * 2 + 1] += r * b->gain;
         b->position += step;
     }
 }
@@ -317,7 +309,7 @@ extern "C" AudioBuffer *Audio_DuplicateBuffer(AudioBuffer *source)
     b->data->refs++;
     b->frequency = source->frequency;
     b->volume = source->volume;
-    UpdateGains(b);
+    UpdateGain(b);
     s_buffers.push_back(b);
     return b;
 }
@@ -426,7 +418,7 @@ extern "C" void Audio_SetVolume(AudioBuffer *buffer, LONG volume)
         return;
     Lock lock;
     buffer->volume = volume < AUDIO_VOLUME_MIN ? AUDIO_VOLUME_MIN : (volume > 0 ? 0 : volume);
-    UpdateGains(buffer);
+    UpdateGain(buffer);
 }
 
 extern "C" void Audio_SetFrequency(AudioBuffer *buffer, DWORD frequency)

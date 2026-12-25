@@ -61,6 +61,14 @@ static int Mixer()   // while the export holds it, nobody else takes a sample, a
     CHECK(first > 50 && step > 50);
     CHECK(std::abs(c[(size_t)(slice - 1) * channels] - first - 2 * step) <= 2);
     CHECK(std::abs(step - slice * first / (slice - 1)) <= 2);   // the second follows the first without a gap
+    // Volume counts once: 6.02 dB down is half (it was applied twice, a quarter).
+    for (LONG volume : {0, -602, -2000}) {
+        Audio_SetVolume(buffer, volume);
+        Audio_SetPlayPosition(buffer, length);                   // bytes: one second in, loud enough to measure
+        CHECK(Audio_MixOffline(a.data(), slice) == slice);
+        const float full = (float)(length / 2 + slice - 1) / 8, wanted = volume == 0 ? full : volume == -602 ? full / 2 : full / 10;
+        CHECK(std::abs(a[(size_t)(slice - 1) * channels] - wanted) <= full / 100 + 2);
+    }
     Audio_SetExportHold(FALSE);
     Audio_SetPaused(FALSE);
     CHECK(!Audio_IsPaused() && Audio_MixOffline(a.data(), slice) == 0);
