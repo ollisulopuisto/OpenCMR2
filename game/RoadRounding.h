@@ -544,11 +544,11 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
   if(bestG<0)return false;mate[fi]=bestG;mate[bestG]=fi;mergedPoly[fi]=poly;mergedTris[fi]=tri;mergedPoly[bestG].clear();mergedTris[bestG].clear();return true;};
  // A cut face must not cover any triangle around it (a point moved past a
  // neighbouring face would otherwise fold the cover at a shared corner).
- auto coverOk=[&](int fi,std::vector<int>&culprits){culprits.clear();V2 of[3];corners(fi,of);
+ auto coverOk=[&](int fi,std::vector<int>&culprits){culprits.clear();V2 of[3],om[3];corners(fi,of);if(mate[fi]>=0)corners(mate[fi],om);
   const int own=mate[fi]<0?fi:mergedPoly[fi].empty()?mate[fi]:fi; // the half of a pair that holds its triangles
   std::vector<int> around;for(int k=0;k<3;k++)for(int h:vertFaces[faces[fi].weld[k]])if(h!=fi&&h!=mate[fi])around.push_back(h);
   std::sort(around.begin(),around.end());around.erase(std::unique(around.begin(),around.end()),around.end());
-  bool ok=true;for(int h:around){V2 oh[3];corners(h,oh);if(std::fabs(area(faces[h]))<1e-6||overlap(of,oh))continue; // overlapping originals (bridges, folds) are not ours to judge
+  bool ok=true;for(int h:around){V2 oh[3];corners(h,oh);if(std::fabs(area(faces[h]))<1e-6||overlap(of,oh)||(mate[fi]>=0&&overlap(om,oh)))continue; // overlapping originals (bridges, folds) are not ours to judge
    std::vector<std::array<V2,3>> mine,theirs;
    auto take=[&](int f,std::vector<std::array<V2,3>>&to){const int o=mate[f]<0?f:mergedPoly[f].empty()?mate[f]:f;const auto&poly=mate[f]<0?facePoly[o]:mergedPoly[o];for(auto&t:mate[f]<0?faceTris[o]:mergedTris[o])to.push_back({poly[t[0]].p,poly[t[1]].p,poly[t[2]].p});};
    take(own,mine);take(h,theirs);if(theirs.empty())theirs.push_back({oh[0],oh[1],oh[2]});
