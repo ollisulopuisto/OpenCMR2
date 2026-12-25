@@ -227,7 +227,8 @@ crests their full smoothness (50,927 -> 74,850 triangles without banks). With ba
 Looked at: France 1 (54 points) and nine points each on Finland 4, Greece 4, Italy 5, UK 3, Australia 5, Sweden 4, Kenya 3 and arcade 1:
 no gaps, walls straight. Frame rate on the M2, France 1 demo, on and off alternating: 107.7-109.6 against 107.7-109.9 fps (one run
 of 64.8 with banks on, while an iPad install ran, was not repeatable). Not looked at: driving up a bank.
-The angular inside corner in the owner's picture was perspective: the original road edge turns 19-23 degrees there, the drawn one 5 at most.
+WRONG, corrected 25 December: "the angular inside corner in the owner's picture was perspective". The bends really were angular, see the entry
+on smoother bends: verge edges lost their curves to the triangle budget and road corners were short arcs between straight pieces.
 # Windows: prepared 3D trees and spectators were rejected for their path separators (24 December 2026)
 
 convert.py wrote manifest paths with the system's separator; the game refuses a backslash (SafePath), so no tree or spectator of a pack
