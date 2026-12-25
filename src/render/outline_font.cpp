@@ -446,7 +446,8 @@ void Upsample(const Bitmap &bm, const Cell &c, int scaleUp, std::vector<float> &
         const float *rows[4] = {};
         for (int j = 0; j < 4; j++) {
             int ty = iy - 1 + j;
-            rows[j] = (ty >= 0 && ty < c.h) ? base + (size_t)(c.y + ty) * bm_w + c.x : nullptr;
+            // a font file can place a cell outside its texture
+            rows[j] = (ty >= 0 && ty < c.h && c.y + ty >= 0 && c.y + ty < bm.height) ? base + (size_t)(c.y + ty) * bm_w : nullptr;
         }
         for (int x = 0; x < w; x++) {
             const auto &column = columns[x];
@@ -457,7 +458,7 @@ void Upsample(const Bitmap &bm, const Cell &c, int scaleUp, std::vector<float> &
                     continue;
                 for (int i = 0; i < 4; i++) {
                     int tx = column.first + i;
-                    float av = (tx >= 0 && tx < c.w) ? row[tx] : 0.0f;
+                    float av = (tx >= 0 && tx < c.w && c.x + tx >= 0 && c.x + tx < bm_w) ? row[c.x + tx] : 0.0f;
                     v += wy[j] * column.weights[i] * av;
                 }
             }
@@ -488,7 +489,7 @@ void WriteField(const std::vector<float> &coverage, const Cell &c, int texels, f
         int oy = c.y * texels + ty;
         if (oy < 0 || oy >= outHeight)
             continue;
-        uint8_t *p = &out[((size_t)oy * outWidth + (size_t)c.x * texels) * 4];
+        uint8_t *p = out.data() + ((ptrdiff_t)oy * outWidth + (ptrdiff_t)c.x * texels) * 4;
         const size_t row_base = (size_t)(ty * kOversample) * w;
         for (int tx = 0; tx < c.w * texels; tx++, p += 4) {
             int ox = c.x * texels + tx;
@@ -632,6 +633,10 @@ extern "C" void OutlineFont_Replace(const char *name, GfxTexture *texture, const
     GfxLockedRect r;
     if (!ReadBitmap(texture, bm))
         return;
+    // Cells larger than the texture are not glyphs but a damaged font file.
+    list.erase(std::remove_if(list.begin(), list.end(),
+                              [&](const OutlineFontGlyph &g) { return g.width > bm.width || g.height > bm.height; }),
+               list.end());
     // The stage fonts of the 640x480 and 1024x768 archives share names and
     // sizes (hel_13pt, lcd_640) but not their glyphs: the key is what the
     // field is built from, the texels and the cells.

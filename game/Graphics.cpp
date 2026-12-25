@@ -2751,8 +2751,68 @@ int Graphics_RenderNodeCubeMapFaces(SceneNode *pNode, int bit, bool insideThisCa
 }
 
 // FUNCTION: CMR2 0x004a6e30
+// PORT: whether the image lies within its file, and its rows within a texture
+// of its format. Bytes is what LoadDDSTexture copies.
+static bool DDS_ImageFits(const DDSFile *pDDS, size_t *pBytes)
+{
+    const size_t left = CFileBuffer::BytesLeft(pDDS);
+    const size_t start = offsetof(DDSFile, data);
+
+    if (left < start)
+        return false;
+    const DDSHeader &h = pDDS->desc;
+    const unsigned long long width = h.dwWidth, height = h.dwHeight;
+    if (width < 1 || width > 16384 || height < 1 || height > 16384)
+        return false;
+    unsigned long long level = width * height * 4, bytes;
+    if (h.ddpfPixelFormat.dwFourCC == MAKEFOURCC('D', 'X', 'T', '1'))
+        level = ((width + 3) / 4) * ((height + 3) / 4) * 8;
+    else if (h.ddpfPixelFormat.dwFourCC == MAKEFOURCC('D', 'X', 'T', '5'))
+        level = ((width + 3) / 4) * ((height + 3) / 4) * 16;
+    if (h.dwFlags & DDS_LINEARSIZE)
+        bytes = h.dwLinearSize < level ? h.dwLinearSize : level;
+    else if (h.ddpfPixelFormat.dwRGBBitCount > 32)
+        return false;
+    else
+        bytes = (h.ddpfPixelFormat.dwRGBBitCount * width >> 3) * height;
+    *pBytes = (size_t)bytes;
+    // much less data than pixels: the size is not the image's
+    return bytes <= level && bytes <= left - start && level / 8 <= left;
+}
+
+// PORT: a small grey image in place of one that cannot be read, for the
+// callers count on a texture. Owned as the file it stands for (flag 0x1000).
+static BYTE *Texture_SubstituteImage(Texture *pTexture, void *pDamaged)
+{
+    static BYTE s_image[18 + 4 * 4 * 3];
+
+    Sys_Log("texture %s is damaged", pTexture->name);
+    memset(s_image, 0x80, sizeof(s_image));
+    memset(s_image, 0, 18);
+    s_image[2] = 2;
+    s_image[12] = s_image[14] = 4;
+    s_image[16] = 24;
+    if (pTexture->flags & 0x1000)
+        return s_image;
+    CFileBuffer::FreeGenericFileBuffer(pDamaged);
+    BYTE *pCopy = (BYTE *)CFileBuffer::AllocateLockedBuffer(sizeof(s_image));
+    memcpy(pCopy, s_image, sizeof(s_image));
+    return pCopy;
+}
+
+static bool TGA_ImageFits(const TGAImageInfo *pInfo)
+{
+    return pInfo->width > 0 && pInfo->height > 0 &&
+           CFileBuffer::Holds(pInfo->pixels, (size_t)pInfo->width * pInfo->height * pInfo->bytesPerPixel);
+}
+
 Texture *CGraphics::LoadDDSTexture(DDSFile *pDDS, Texture *pTexture)
 {
+    size_t imageBytes;
+
+    if (!DDS_ImageFits(pDDS, &imageBytes))
+        return LoadTGATexture(Texture_SubstituteImage(pTexture, pDDS), pTexture);
+
     GfxLockedRect desc;
     DDSHeader header;
     GfxTexture *pTemp;
@@ -2791,7 +2851,7 @@ Texture *CGraphics::LoadDDSTexture(DDSFile *pDDS, Texture *pTexture)
     Gfx_LockTexture(pTemp, 0, 0, &desc);
     pSrc = pDDS->data;
     if (header.dwFlags & DDS_LINEARSIZE) {
-        memcpy(desc.pixels, pSrc, header.dwLinearSize);
+        memcpy(desc.pixels, pSrc, imageBytes);
     } else {
         // PORT: the original stepped the source by the height instead of
         // the row size (it only ever loaded compressed files).
@@ -3871,7 +3931,7 @@ void Graphics_LoadTextureRecordList(BYTE *param1, char *param2, unsigned int par
                     CGenericFileLoader::StrUpperPolish((BYTE *)pName);
                     strcpy(CFrontend::m_stringDest, CInstallInfo::GetTexturesDirectory());
                     // PORT: preserve the variadic ABI (macOS ARM64).
-                    sprintf(fileName, g_fontTgaFormat, CFrontend::m_stringDest,
+                    snprintf(fileName, sizeof(fileName), g_fontTgaFormat, CFrontend::m_stringDest,
                             strchr(pName, '\\') + 1);
                     if (param4 == 6) {
                         if (Graphics_FindAndEnsureResidentTexture(fileName) != 0)
@@ -6318,7 +6378,9 @@ Texture *CGraphics::CreateTextureFromImageData(char *name, void *pData, unsigned
     }
     if (isDDS)
         strncpy(name + strlen(name) - 4, m_ddsExtension, 4);
-    sprintf(pTexture->name, "%s", name);
+    if (pTexture == NULL)   // PORT: all 2048 are in use
+        return NULL;
+    snprintf(pTexture->name, sizeof(pTexture->name), "%s", name);
     pTexture->flags |= flags | 0x1000;
     if (isDDS)
         return LoadDDSTexture((DDSFile *)pData, pTexture);
@@ -6365,7 +6427,11 @@ Texture *CGraphics::LoadDDSThenTGATexture(char *name, unsigned int flags)
             break;
         }
     }
-    sprintf(pTexture->name, "%s", name);
+    if (pTexture == NULL) { // PORT: all 2048 are in use
+        CFileBuffer::FreeGenericFileBuffer(pData);
+        return NULL;
+    }
+    snprintf(pTexture->name, sizeof(pTexture->name), "%s", name);
     SceneryPack_RegisterSource(pTexture,pData,CGenericFileLoader::GetGenericFileSize());
     pTexture->flags |= flags;
     if ((pTexture->flags & 0x20) && (g_pGraphics->field913_0x3bc & 0x10))
@@ -6414,9 +6480,13 @@ Texture *CGraphics::LoadTGATexture(BYTE *pTGA, Texture *pTexture)
     WORD *pDst16;
     DWORD *pDst32;
 
-    pInfo = ParseTGAHeader(pTGA);
-    if (pInfo == NULL)
+    if (pTGA == NULL)
         return NULL;
+    pInfo = CFileBuffer::Holds(pTGA, sizeof(TGAHeader)) ? ParseTGAHeader(pTGA) : NULL;
+    if (pInfo == NULL || !TGA_ImageFits(pInfo)) {
+        pTGA = Texture_SubstituteImage(pTexture, pTGA);
+        pInfo = ParseTGAHeader(pTGA);
+    }
     if (pInfo->bytesPerPixel == 4)
         pTexture->flags |= 1;
     height = pInfo->height;
@@ -6678,8 +6748,8 @@ Texture *CGraphics::LoadTGABumpMap(BYTE *pTGA, Texture *pTexture)
 
     if (m_pTextureManager->textureInfo5 == NULL)
         return NULL;
-    pInfo = ParseTGAHeader(pTGA);
-    if (pInfo == NULL)
+    pInfo = CFileBuffer::Holds(pTGA, sizeof(TGAHeader)) ? ParseTGAHeader(pTGA) : NULL;
+    if (pInfo == NULL || !TGA_ImageFits(pInfo))
         return NULL;
     if (pInfo->bytesPerPixel == 3)
         return NULL;
