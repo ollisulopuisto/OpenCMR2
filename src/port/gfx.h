@@ -532,6 +532,9 @@ GfxVertex *Gfx_LockVertexBuffer(GfxVertexBuffer *buffer);
    flushed); NULL if the range is outside the buffer. Valid until the buffer is next locked or destroyed. */
 const GfxVertex *Gfx_PeekVertexBuffer(GfxVertexBuffer *buffer, DWORD first, DWORD count);
 void Gfx_UnlockVertexBuffer(GfxVertexBuffer *buffer);
+/* After the unlock: the contents will stay. Draws then use the buffer at once; otherwise they copy its vertices into the
+   frame until it has gone a few frames without a lock. */
+void Gfx_SetVertexBufferFinal(GfxVertexBuffer *buffer);
 
 void Gfx_DrawPrimitiveVB(int primitive, GfxVertexBuffer *buffer, DWORD firstVertex, DWORD vertexCount);
 /* Indices are relative to firstVertex. */
