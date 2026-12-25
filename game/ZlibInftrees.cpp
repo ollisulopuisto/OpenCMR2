@@ -253,7 +253,7 @@ local int huft_build(uIntf *b, uInt n, uInt s, const uIntf *d, const uIntf *e, i
 
         /* allocate new table */
         if (*hn + z > MANY)     /* (note: doesn't matter for fixed) */
-          return Z_MEM_ERROR;   /* not enough memory */
+          return Z_DATA_ERROR;  /* PORT: overflow of MANY, as zlib 1.1.4 */
         u[h] = q = hp + *hn;
         *hn += z;
 

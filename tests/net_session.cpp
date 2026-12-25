@@ -279,6 +279,69 @@ void Impostor(uint16_t port, const NetGuid &instance, const char *password, NetP
     enet_host_destroy(client);
 }
 
+void Append32(std::vector<uint8_t> &out, uint32_t value)
+{
+    for (int i = 0; i < 4; i++)
+        out.push_back((uint8_t)(value >> (i * 8)));
+}
+
+// Joins by the rules and sends its own player's messages, all of one size. Returns whether the host dropped it.
+bool Flood(uint16_t port, const NetGuid &instance, const char *password, int count, size_t size)
+{
+    ENetHost *client = enet_host_create(nullptr, 1, 2, 0, 0);
+    ENetAddress to;
+    enet_address_set_host(&to, "127.0.0.1");
+    to.port = port;
+    ENetPeer *peer = enet_host_connect(client, &to, 2, 0);
+    ENetEvent e;
+    bool accepted = false, dropped = false;
+    auto send = [&](const std::vector<uint8_t> &data) {
+        enet_peer_send(peer, 0, enet_packet_create(data.data(), data.size(), ENET_PACKET_FLAG_RELIABLE));
+    };
+    auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (std::chrono::steady_clock::now() < end && !dropped) {
+        if (accepted && enet_list_empty(&peer->outgoingSendReliableCommands) &&
+            enet_list_empty(&peer->outgoingCommands) && enet_list_empty(&peer->sentReliableCommands))
+            break;  // the host has everything
+        if (enet_host_service(client, &e, 10) <= 0)
+            continue;
+        if (e.type == ENET_EVENT_TYPE_CONNECT) {
+            std::vector<uint8_t> join = { 1 /*JOIN*/, 1 /*version*/ };
+            join.insert(join.end(), instance.bytes, instance.bytes + 16);
+            Append32(join, (uint32_t)strlen(password));
+            join.insert(join.end(), password, password + strlen(password));
+            send(join);
+        } else if (e.type == ENET_EVENT_TYPE_RECEIVE) {
+            const uint8_t *data = e.packet->data;
+            if (!accepted && data[0] == 3 /*ACCEPT*/) {
+                accepted = true;
+                // our machine's number follows the description, its two texts and the host's number
+                size_t at = 1 + 4 + 16 + 16 + 8 * 4;
+                for (int text = 0; text < 2; text++) at += 4 + data[at];
+                const uint8_t machine = data[at + 1];
+                const uint32_t player = (uint32_t)machine << 16 | 1;
+                std::vector<uint8_t> add = { 6 /*PLAYER_ADD*/ };
+                Append32(add, player);
+                add.push_back(machine);
+                Append32(add, 0); Append32(add, 0); Append32(add, 0);   // no names, no data
+                send(add);
+                std::vector<uint8_t> message = { 10 /*DATA*/, machine };
+                Append32(message, player);
+                Append32(message, 0);
+                message.resize(message.size() + size, 'x');
+                for (int i = 0; i < count; i++) send(message);
+            }
+            enet_packet_destroy(e.packet);
+        } else if (e.type == ENET_EVENT_TYPE_DISCONNECT) {
+            dropped = true;
+        }
+    }
+    CHECK(accepted);
+    if (!dropped) enet_peer_disconnect_now(peer, 0);
+    enet_host_destroy(client);
+    return dropped;
+}
+
 } // namespace
 
 int main()
@@ -465,6 +528,21 @@ int main()
     Impostor(port, found.desc.guidInstance, "pw", host.player);
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
     CHECK(a.Count(host.player) == 0 && b.Count(host.player) == 0);
+
+    // One that sends more than Send takes in a message is dropped too, and nobody gets it.
+    host.received.clear();
+    CHECK(Flood(port, found.desc.guidInstance, "pw", 1, 300 * 1024));
+    // One that sends more than the game reads: what waits stays bounded (16 MB), whatever arrives.
+    CHECK(!Flood(port, found.desc.guidInstance, "pw", 80, 256 * 1024));
+    host.Drain();
+    size_t waiting = 0;
+    for (const auto &message : host.received)
+        if (message.from != NET_ID_SYSTEM) waiting += message.data.size();
+    CHECK(waiting > 8 * 1024 * 1024 && waiting <= 16 * 1024 * 1024);
+    for (Node *node : { &host, &a, &b }) {
+        CHECK(node->WaitSystem(NET_SYS_DESTROYPLAYER) && node->WaitSystem(NET_SYS_DESTROYPLAYER));
+        node->received.clear();
+    }
 
     // A guest that leaves properly: everyone hears it.
     {

@@ -10,7 +10,10 @@
 #include "main.h"
 #include "BFL.h"
 
+#include <stdint.h>
 #include <stdio.h>
+#include <string.h>
+#include <map>
 #include "zlib/zlib.h"
 
 char CFileBuffer::m_unk0x00520f1c[4] = "rb"; // gzopen mode
@@ -33,79 +36,109 @@ void *CFileBuffer::ReallocateLockedBuffer(void *buffer, size_t iSize)
     return AllocateLockedBuffer(iSize);
 }
 
+namespace {
+
+// PORT: the files in memory and their sizes. Game files can come from anyone
+// (mods, saves, stages), so their readers ask BytesLeft where the data ends.
+std::map<const char *, size_t> s_loadedFiles;
+
+// Offsets in an archive are signed 32-bit, and none comes near this; a size
+// above it is a damaged header, not a reason to ask for gigabytes.
+const unsigned int kMaxArchiveSize = 0x40000000;
+// Zeros after every file, so that text read from it always ends.
+const size_t kEndMark = 4;
+
+// Reads a whole file, unpacking a CMPR archive. NULL when it cannot be found,
+// or when it is shorter than it says.
+void *ReadWholeFile(const char *gamePath, DWORD *pSize)
+{
+    char hostPath[1024];
+    BFLHeader header;
+    void *buffer = NULL;
+    gzFile archive;
+    SysFile *file;
+    DWORD size;
+
+    if (!Sys_ResolvePath(gamePath, FALSE, hostPath, sizeof(hostPath)))
+        return NULL;
+    archive = gzopen(hostPath, CFileBuffer::m_unk0x00520f1c);
+    if (archive == NULL) {
+        Sys_SetLastMissingFile(gamePath);
+        return NULL;
+    }
+    // check if its a BFL
+    if (gzread(archive, &header, 8) == 8 && memcmp(header.ident, "CMPR", 4) == 0) {
+        size = header.archiveSize;
+        if (size <= kMaxArchiveSize)
+            buffer = CFileBuffer::AllocateLockedBuffer(size + kEndMark);
+        if (buffer != NULL && gzread(archive, buffer, size) != (int)size) {
+            free(buffer);
+            buffer = NULL;
+        }
+        gzclose(archive);
+        if (buffer == NULL)
+            Sys_Log("%s is damaged: it should hold %u bytes", gamePath, size);
+    } else {
+        gzclose(archive);
+        file = Sys_OpenFile(gamePath, SYS_FILE_READ);
+        if (file == NULL)
+            return NULL;
+        size = Sys_GetFileSize(file);
+        if (size != 0xffffffff)
+            buffer = CFileBuffer::AllocateLockedBuffer((size_t)size + kEndMark);
+        if (buffer != NULL && Sys_ReadFile(file, buffer, size) != size) {
+            free(buffer);
+            buffer = NULL;
+        }
+        Sys_CloseFile(file);
+    }
+    if (buffer != NULL) {
+        s_loadedFiles[(const char *)buffer] = size;
+        *pSize = size;
+    } else {
+        Sys_SetLastMissingFile(gamePath);
+    }
+    return buffer;
+}
+
+} // namespace
+
+// PORT: how many bytes the loaded file that holds p has from there on;
+// SIZE_MAX when p is not in one (the game's own memory).
+size_t CFileBuffer::BytesLeft(const void *p)
+{
+    std::map<const char *, size_t>::const_iterator it = s_loadedFiles.upper_bound((const char *)p);
+
+    if (it == s_loadedFiles.begin())
+        return SIZE_MAX;
+    --it;
+    size_t at = (size_t)((const char *)p - it->first);
+    // the end itself is still the file's: nothing is left there
+    return at <= it->second ? it->second - at : SIZE_MAX;
+}
+
 // match 76%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
 // FUNCTION: CMR2 0x004aa220
 // PORT: files are found through Sys (game data or user directory, any case).
-// A missing install file asks to retry, as the original asked for the CD;
-// the original's retry recursion is gone.
+// A missing or damaged install file asks to retry, as the original asked for
+// the CD; the original's retry recursion is gone.
 void *CFileBuffer::GetGenericFileBuffer(char *fileName, BOOL isLocalFile)
 {
     // isLocalFile is basically is it on the HDD? this function is called by loadnetworkleaderboards,loadcontrollerconfig,etc. with param2 as 1
-    void *unk0x004bdee0, *lpBuffer;
-    BFLHeader pFileHeaderOut;
-    DWORD fileSize, fileSizeRead;
-    size_t iHeaderSize;
-    bool bIsBFL;
-    SysFile *file;
+    void *lpBuffer;
+    DWORD fileSize = 0;
     char _fileName[MAX_PATH];
-    char hostPath[1024];
 
-    lpBuffer = NULL;
-    bIsBFL = FALSE;
     snprintf(_fileName, sizeof(_fileName), "%s", fileName);
 
-    unk0x004bdee0 = NULL;
-    if (Sys_ResolvePath(_fileName, FALSE, hostPath, sizeof(hostPath)))
-        unk0x004bdee0 = gzopen(hostPath, m_unk0x00520f1c);
-    if (!unk0x004bdee0)
+    lpBuffer = ReadWholeFile(_fileName, &fileSize);
+    // an install file: ask until it can be opened
+    while (lpBuffer == NULL && !isLocalFile && g_pGraphics)
     {
-        if (isLocalFile || !g_pGraphics)
-            return NULL;
-
-        // an install file: ask until it can be opened
-        do
-        {
-            if (CInstallInfo::ShowNoCDErrorMessage() && Sys_ResolvePath(_fileName, FALSE, hostPath, sizeof(hostPath)))
-                unk0x004bdee0 = gzopen(hostPath, m_unk0x00520f1c);
-        } while (!unk0x004bdee0);
+        if (CInstallInfo::ShowNoCDErrorMessage())
+            lpBuffer = ReadWholeFile(_fileName, &fileSize);
     }
-
-    // check if its a BFL
-    iHeaderSize = gzread(unk0x004bdee0, &pFileHeaderOut, 8);
-    if (iHeaderSize == 8U && pFileHeaderOut.ident[0] == 0x43 && pFileHeaderOut.ident[1] == 0x4d && pFileHeaderOut.ident[2] == 0x50 && pFileHeaderOut.ident[3] == 0x52)
-    {
-        if (pFileHeaderOut.archiveSize == 0xffffffff)
-            return NULL;
-
-        lpBuffer = AllocateLockedBuffer(pFileHeaderOut.archiveSize);
-        CGenericFileLoader::m_fileSize = pFileHeaderOut.archiveSize;
-        gzread(unk0x004bdee0, lpBuffer, pFileHeaderOut.archiveSize);
-        bIsBFL = TRUE;
-    }
-
-    gzclose(unk0x004bdee0);
-
-    if (!bIsBFL)
-    {
-        file = Sys_OpenFile(_fileName, SYS_FILE_READ);
-        if (file == NULL)
-            return NULL;
-
-        fileSize = Sys_GetFileSize(file);
-        CGenericFileLoader::m_fileSize = fileSize;
-
-        if (fileSize == 0xffffffff) {
-            Sys_CloseFile(file);
-            return NULL;
-        }
-
-        lpBuffer = AllocateLockedBuffer(fileSize);
-        fileSizeRead = Sys_ReadFile(file, lpBuffer, fileSize);
-        Sys_CloseFile(file);
-        if (fileSizeRead != fileSize)
-            return NULL;
-    }
-
+    CGenericFileLoader::m_fileSize = fileSize;
     return lpBuffer;
 }
 
@@ -115,6 +148,7 @@ void *CFileBuffer::GetGenericFileBuffer(char *fileName, BOOL isLocalFile)
 void CFileBuffer::FreeGenericFileBuffer(void *param1)
 {
     Disk_ReleaseBuffer(param1);
+    s_loadedFiles.erase((const char *)param1);
     free(param1);
 }
 
@@ -235,6 +269,10 @@ BYTE Profile_LoadAndLinkSavedRecord(int param_1, int param_2)
 
     RallyData_ValidateIndex(param_1);
     pBuffer = (DriverProfile *)Profile_ReadLocalFile((char *)Profile_BuildSavePath((char *)&g_pProfileIdentifiers[param_2]), 0);
+    if (pBuffer != NULL && !SavedGames_IsValidProfile(pBuffer, CGenericFileLoader::m_fileSize)) {
+        CFileBuffer::FreeGenericFileBuffer(pBuffer);
+        pBuffer = NULL;
+    }
     if (pBuffer != NULL) {
         pBuffer->options &= 0xffff807f;
         for (i = 0; i < 4; i++) {
@@ -408,6 +446,11 @@ BYTE Profile_ReadFileIdentifier(DriverProfileIdentifier *pOut, char *param2)
     void *pBuffer;
 
     pBuffer = CFileBuffer::GetGenericFileBuffer(param2, 1);
+    if (pBuffer != NULL && !SavedGames_IsValidProfile(pBuffer, CGenericFileLoader::m_fileSize)) {
+        Sys_Log("profile: ignoring invalid %s", param2);
+        CFileBuffer::FreeGenericFileBuffer(pBuffer);
+        return FALSE;
+    }
     if (pBuffer != NULL) {
         *pOut = ((DriverProfile *)pBuffer)->identifier;
         CFileBuffer::FreeGenericFileBuffer(pBuffer);

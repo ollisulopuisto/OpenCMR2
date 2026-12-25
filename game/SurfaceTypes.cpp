@@ -1419,6 +1419,7 @@ BYTE SurfaceText_LoadRegionalStringTable(void)
 {
     char *names[10];
     char **pList;
+    DWORD size;
 
     names[5] = g_strLangEnglish;
     names[6] = g_strLangFrench;
@@ -1450,9 +1451,9 @@ BYTE SurfaceText_LoadRegionalStringTable(void)
     }
     sprintf(CFrontend::m_stringDest, g_strTxtFormat, pList[CGameInfo::GetGameLanguage()]);
     g_unk0x0058dc54 = CGenericFileLoader::FindFile((GenericFile *)StageTiming_GetStageFile6(), CFrontend::m_stringDest,
-                                                   (BYTE *)g_surfaceTexturePath, 0, 0);
+                                                   (BYTE *)g_surfaceTexturePath, &size, 0);
     if (g_unk0x0058dc54 != NULL) {
-        CFrontend::BuildLocalizedTextStringTable(1, 0x104, (BYTE **)&g_unk0x0058dc54);
+        CFrontend::BuildLocalizedTextStringTable(1, 0x104, (BYTE **)&g_unk0x0058dc54, &size);
         CGame::RegisterCallback(Surface_FreeTextureData, 0);
         return 1;
     }
