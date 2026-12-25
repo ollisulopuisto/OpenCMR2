@@ -45,7 +45,7 @@ class GameActivity : SDLActivity() {
 
     override fun getArguments() =
         arrayOf("--data", GameData.directory(this).absolutePath) + EffectSettings.arguments(this) +
-            if (SceneryPack.isInstalled(this))
+            if (SceneryPack.needsSceneryFlag(this))
                 arrayOf("--scenery-dir", SceneryPack.directory(this).absolutePath)
             else emptyArray()
 
