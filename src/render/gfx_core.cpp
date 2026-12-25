@@ -207,6 +207,10 @@ bool CulledOffscreen(int primitive, const GfxVertex *vertices, DWORD vertexCount
         box = found->second;
     } else
         box = BoxOf(vertices, vertexCount);
+    if (s_state.wind.height > 0.0f) {   // the shader leans it this far to one side
+        box.lo[0] += std::min(0.0f, s_state.wind.offset);
+        box.hi[0] += std::max(0.0f, s_state.wind.offset);
+    }
     return BoxOutsideClip(box);
 }
 
@@ -970,6 +974,12 @@ extern "C" void Gfx_SetDistanceFade(float start, float end)
 {
     s_state.fadeStart = start;
     s_state.fadeEnd = end;
+    Touch();
+}
+
+extern "C" void Gfx_SetWind(const GfxWind *wind)
+{
+    s_state.wind = wind != NULL && wind->height > 0.0f ? *wind : GfxWind{};
     Touch();
 }
 

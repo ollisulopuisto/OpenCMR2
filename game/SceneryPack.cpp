@@ -1,8 +1,6 @@
 #include "SceneryMotion.h"
 #include "SpectatorReact.h"
 #include "SceneryMip.h"
-#include "ParallelFor.h"
-#include "OrderedBatch.h"
 #include "CrowdMesh.h"
 #include "SceneryPack.h"
 #include "RoadCrestDraw.h"
@@ -64,10 +62,7 @@ uint64_t animationTime=0;
 const StageObject *diagnosticObject=nullptr;
 bool diagnosticArticulated=false;
 unsigned diagnosticFrame=0,diagnosticChanges=0;uint64_t diagnosticTime=0;
-static unsigned long long timeWindMathNs=0,timeSubmitNs=0;
-static unsigned long long windBatchSmall=0,windBatchLarge=0,windBatchTrees=0;
-// Timers. depth counters keep a flush that runs inside a draw from being counted twice.
-static unsigned long long timeReplacementNs=0,timeOtherNs=0,timeCalls=0;static int drawDepth=0,replacementDepth=0;static std::vector<GfxVertex> windScratch;
+static unsigned long long timeReplacementNs=0,timeOtherNs=0,timeCalls=0;static std::vector<GfxVertex> windScratch;
 unsigned long long crowdDrawsTotal=0,crowdTrianglesTotal=0,treeTrianglesTotal=0,treeRustledVerticesTotal=0;
 unsigned loggedSecond=0,treeReplacementDraws=0,treeWindDraws=0,crowdDraws=0;unsigned long long crowdTriangles=0;
 // Distance LOD latch for the 3D tree replacement (video.tree_3d_radius): per-tree near/far state
@@ -78,16 +73,12 @@ static std::unordered_map<const void*,std::unordered_map<StageObject*,bool>> tre
 static int treeLodRadius=250;static bool treeViewCull=true;static unsigned treeViewCulled=0;static unsigned treeLodCardDraws=0;static bool treeLodLogged=false;
 std::unordered_map<const Mesh*,CrowdMesh::Template<GfxVertex>> crowdMeshes;
 
-// vb: GPU-resident copy of `vertices` for trees drawn without wind (past video.tree_wind_radius),
-// created on first such draw and destroyed in SceneryPack_Clear. Static trees used to copy every
-// vertex into the frame's streaming buffer each frame (tens of MB per frame on France1, held once
-// per frame in flight by the SDL_GPU cycling).
-struct Part { int rowTree=-1;std::vector<GfxVertex> vertices; PackTexture *texture=nullptr; std::vector<SceneryMotion::WindVertex> wind; float windBottom=0,windHeight=0; GfxVertexBuffer *vb=nullptr; };
+// vb: GPU-resident copy of `vertices`, created on the first draw and destroyed in SceneryPack_Clear. The sway is the vertex
+// shader's (Gfx_SetWind), so no tree is copied into the frame's streaming buffer.
+struct Part { int rowTree=-1;std::vector<GfxVertex> vertices; PackTexture *texture=nullptr; GfxVertexBuffer *vb=nullptr; };
 // Card lighting (SceneryTreeShade.h): shade = multiply by the card's colour cardColour; litCard = keep the pass's
 // lighting state as the card does instead of drawing unlit.
 struct CardLight{bool shade=false,litCard=false;DWORD cardColour=0xffffffff;};
-struct PendingTree{GfxMatrix m;std::vector<Part> *parts;SceneryMotion::WindFrame frame;CardLight light;};
-static OrderedBatch<PendingTree,std::vector<std::vector<GfxVertex>>> pendingTrees;
 // fitted: per stage mesh, the parts mapped onto that mesh's card. The fit is a pure function of the
 // card's vertex bytes (Build/Map read positions and UVs; bottom/height come from the same bytes), and
 // stages repeat identical cards in many sector meshes, so meshes with byte-identical cards share one
@@ -332,7 +323,7 @@ static void LogStackedSummary(){
     if(stackedMeshes.empty())return;unsigned n=0;for(auto &m:stackedMeshes)n+=m.second;
     Sys_Log("scenery: stacked tree billboards this stage: %u of %zu two-card meshes stand as one tree",n,stackedMeshes.size());
 }
-void SceneryPack_Clear(){LogGenericSummary();LogStackedSummary();DestroyPartBuffers();genericParts.clear();stripTemplates.clear();stripSite.Clear();stripRoute.clear();std::vector<GfxVertex>().swap(stripScratch);std::vector<GfxVertex>().swap(windScratch);std::vector<WORD>().swap(stripIndices);genericLogged=false;rowParts.clear();rowVertexCount=0;rowLogged=false;pendingTrees.Clear();fixedParts.clear();brushParts.clear();crowdMeshes.clear();assets.clear();windIdentities.clear();windLogged.clear();treeOriginalLogged.clear();archives.clear();sourceIdentities.clear();identities.clear();unmatched.clear();for(auto t:ownedTextures)Gfx_DestroyTexture(t);ownedTextures.clear();textures.clear();loaded=false;identityContract=false;treeLogged=false;spectatorLogged=false;root.clear();animationTime=0;for(auto &c:reactCars)c=ReactCar();diagnosticObject=nullptr;diagnosticArticulated=false;diagnosticFrame=diagnosticChanges=loggedSecond=treeReplacementDraws=treeWindDraws=0;diagnosticTime=0;treeLodNear.clear();treeLodCardDraws=0;treeLodLogged=false;treeViewCulled=0;stackedMeshes.clear();}
+void SceneryPack_Clear(){LogGenericSummary();LogStackedSummary();DestroyPartBuffers();genericParts.clear();stripTemplates.clear();stripSite.Clear();stripRoute.clear();std::vector<GfxVertex>().swap(stripScratch);std::vector<GfxVertex>().swap(windScratch);std::vector<WORD>().swap(stripIndices);genericLogged=false;rowParts.clear();rowVertexCount=0;rowLogged=false;fixedParts.clear();brushParts.clear();crowdMeshes.clear();assets.clear();windIdentities.clear();windLogged.clear();treeOriginalLogged.clear();archives.clear();sourceIdentities.clear();identities.clear();unmatched.clear();for(auto t:ownedTextures)Gfx_DestroyTexture(t);ownedTextures.clear();textures.clear();loaded=false;identityContract=false;treeLogged=false;spectatorLogged=false;root.clear();animationTime=0;for(auto &c:reactCars)c=ReactCar();diagnosticObject=nullptr;diagnosticArticulated=false;diagnosticFrame=diagnosticChanges=loggedSecond=treeReplacementDraws=treeWindDraws=0;diagnosticTime=0;treeLodNear.clear();treeLodCardDraws=0;treeLodLogged=false;treeViewCulled=0;stackedMeshes.clear();}
 // Reflection faces (SceneryPack.h): 0 outside them, else the cube render's number, which a part's
 // copy carries once it holds that render's vertices.
 static unsigned reflectionEpoch=0,reflectionRenders=0;static bool reflectionCheck=false;
@@ -362,14 +353,8 @@ template<class Fill> static void FillOnceAndDraw(ReliefCopy &copy,Fill fill){
 }
 void SceneryPack_Advance(int step){if(step>0)animationTime+=(unsigned)step;}
 void SceneryPack_SetReactionSource(int slot,int x,int z,int speed,bool valid){if(slot<0||slot>=8)return;reactCars[slot]={x/65536.f,z/65536.f,speed/65536.f,valid,animationTime};}
-static bool treeBatch=false;
-static float batchEye[4]={0,0,0,0}; // xyz + valid flag, set by SceneryPack_BeginBatch(eye)
+static float batchEye[4]={0,0,0,0}; // xyz + valid flag, set by SceneryPack_SetEye
 static const void *batchEyeKey=nullptr; // active camera identity: the near/far latch is per camera (split-screen)
-static void FlushTrees();
-static ParallelWork::Pool &treePool(){
-    // video.tree_threads: 0 = automatic (cores, at most 8), 1 = no worker threads. Read once.
-    static ParallelWork::Pool pool((unsigned)std::max(0,Sys_GetOption("video.tree_threads",0)));return pool;
-}
 // The vertices a stage mesh is drawn from: its slot of the shared vertex buffers (D3DTextureManager::pVertexBuffers,
 // SHARED_VERTEX_BUFFERS), or nullptr (no buffers, range outside). Stage objects with the same card share pVertexData but each has its
 // own slot, which Scene_RelightSector writes with that object's colour, so pVertexData holds the colour of whichever
@@ -575,7 +560,7 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
         }
         ++crowdDraws;crowdTriangles+=vertices.size()/3;++crowdDrawsTotal;crowdTrianglesTotal+=vertices.size()/3;
         if(!spectatorLogged){Sys_Log("options: spectator sidecar active (first successful override draw)");spectatorLogged=true;}
-        FlushTrees();State(*(const GfxMatrix*)billboard);Gfx_SetTexture(0,t->surface);Gfx_DrawPrimitive(GFX_TRIANGLELIST,vertices.data(),vertices.size());Gfx_PopState();
+        State(*(const GfxMatrix*)billboard);Gfx_SetTexture(0,t->surface);Gfx_DrawPrimitive(GFX_TRIANGLELIST,vertices.data(),vertices.size());Gfx_PopState();
         if(selected&&(!diagnosticObject||(asset->frames.size()==4&&!diagnosticArticulated))){diagnosticObject=object;diagnosticFrame=frame;diagnosticChanges=0;diagnosticArticulated=asset->frames.size()==4;}
         if(diagnosticObject==object){
             if(diagnosticFrame!=frame)++diagnosticChanges;
@@ -733,8 +718,11 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
     const bool windOn=Sys_GetOption("video.tree_wind",0)!=0&&windScale>0.005f;
     // One frame for the whole billboard: a stacked crown and trunk sway as one tree (the wind terms below use the
     // whole mesh's bottom and height, so the crown's base moves with the trunk's top).
-    SceneryMotion::WindFrame windFrame={};
-    if(windOn){double t0=Sys_GetTicksPrecise();windFrame=SceneryMotion::MakeWindFrame(height,animationTime,phase,Sys_GetOption("video.tree_rustle",100)/100.f);windFrame.ampScale=windScale;timeWindMathNs+=(unsigned long long)((Sys_GetTicksPrecise()-t0)*1e6);}
+    GfxWind wind={};
+    if(windOn){
+        const auto f=SceneryMotion::MakeWindFrame(height,animationTime,phase,Sys_GetOption("video.tree_rustle",100)/100.f,windScale);
+        wind={f.offset,f.rustle,bottom,height,{f.phase[0],f.phase[1],f.phase[2],f.phase[3]}};
+    }
     // The card keeps the pass's lighting state when its mesh says so (flag 0x20, every stage billboard seen);
     // otherwise it would switch to a stage lighting mode, which the tree does not reproduce: drawn unlit.
     // Each card has its own colour (a stacked crown and trunk card are relit separately).
@@ -757,93 +745,31 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
             lights[k].cardColour=SceneryTreeShade::Scale(cardColour[items[k].group],1.f/tree->shadeMean);
         }
     }
-    if(!windOn){
-        FlushTrees(); // keep the recorded order: anything deferred before this tree goes first
-        for(int k=0;k<itemCount;k++){if(!visible[k])continue;
-            State(m,true,lights[k]);
-            for(auto &p:fittedTrees[k]->parts){
-                treeTrianglesTotal+=p.vertices.size()/3;
-                Gfx_SetTexture(0,p.texture->surface);
-                if(!p.vb&&!p.vertices.empty()&&(p.vb=Gfx_CreateVertexBuffer((DWORD)p.vertices.size()))){
-                    GfxVertex *dst=Gfx_LockVertexBuffer(p.vb);
-                    if(dst){memcpy(dst,p.vertices.data(),p.vertices.size()*sizeof(GfxVertex));Gfx_UnlockVertexBuffer(p.vb);}
-                    else{Gfx_DestroyVertexBuffer(p.vb);p.vb=nullptr;}
-                }
-                if(p.vb)Gfx_DrawPrimitiveVB(GFX_TRIANGLELIST,p.vb,0,(DWORD)p.vertices.size());
-                else Gfx_DrawPrimitive(GFX_TRIANGLELIST,p.vertices.data(),p.vertices.size());
-            }
-            Gfx_PopState();
-        }
-        return true;
-    }
-    // Wind: the vertex math of every part is a pure function of the part, the per-tree frame and the cached
-    // per-vertex terms. Build the caches here, on the render thread, then either run the math now or defer
-    // it to FlushTrees so a batch of trees can be computed on several threads. The draws are always recorded
-    // on the render thread, in the order the trees were drawn.
     for(int k=0;k<itemCount;k++){if(!visible[k])continue;
-        std::vector<Part> &fittedParts=fittedTrees[k]->parts;
-        for(auto &p:fittedParts){
-            treeTrianglesTotal+=p.vertices.size()/3;
-            if(p.wind.size()!=p.vertices.size()||p.windBottom!=bottom||p.windHeight!=height){
-                FlushTrees(); // no pending job may read a cache that is about to change
-                double t0=Sys_GetTicksPrecise();
-                p.wind.resize(p.vertices.size());
-                for(size_t q=0;q<p.vertices.size();q++)p.wind[q]=SceneryMotion::MakeWindVertex(p.vertices[q].u0,p.vertices[q].v0,p.vertices[q].y,bottom,height);
-                p.windBottom=bottom;p.windHeight=height;
-                timeWindMathNs+=(unsigned long long)((Sys_GetTicksPrecise()-t0)*1e6);
+        State(m,true,lights[k]);
+        Gfx_SetWind(&wind);
+        for(auto &p:fittedTrees[k]->parts){
+            treeTrianglesTotal+=p.vertices.size()/3;if(windOn)treeRustledVerticesTotal+=p.vertices.size();
+            Gfx_SetTexture(0,p.texture->surface);
+            if(!p.vb&&!p.vertices.empty()&&(p.vb=Gfx_CreateVertexBuffer((DWORD)p.vertices.size()))){
+                GfxVertex *dst=Gfx_LockVertexBuffer(p.vb);
+                if(dst){memcpy(dst,p.vertices.data(),p.vertices.size()*sizeof(GfxVertex));Gfx_UnlockVertexBuffer(p.vb);}
+                else{Gfx_DestroyVertexBuffer(p.vb);p.vb=nullptr;}
             }
-            treeRustledVerticesTotal+=p.vertices.size();
+            if(p.vb)Gfx_DrawPrimitiveVB(GFX_TRIANGLELIST,p.vb,0,(DWORD)p.vertices.size());
+            else Gfx_DrawPrimitive(GFX_TRIANGLELIST,p.vertices.data(),p.vertices.size());
         }
-        pendingTrees.Push({m,&fittedParts,windFrame,lights[k]});
+        Gfx_PopState();
     }
-    if(!treeBatch)FlushTrees();
     return true;
 }
-
-void FlushTrees(){
-    if(pendingTrees.Empty())return;
-    const size_t batchSize=pendingTrees.Size();
-    if(batchSize<8)++windBatchSmall;else ++windBatchLarge;windBatchTrees+=batchSize;
-    double t0=Sys_GetTicksPrecise();
-    // Workers touch only their own output slot and read the shared, now immutable, part data.
-    pendingTrees.ComputeAll(treePool(),[](const PendingTree &t,std::vector<std::vector<GfxVertex>> &out){
-        out.resize(t.parts->size());
-        for(size_t k=0;k<t.parts->size();k++){
-            const Part &p=(*t.parts)[k];out[k].resize(p.vertices.size());
-            SceneryMotion::WindPart(p.vertices.data(),out[k].data(),p.wind.data(),p.vertices.size(),t.frame);
-        }
-    },8); // Keep tiny batches on caller: no worker wake/wait for 1..7 trees.
-    double t1=Sys_GetTicksPrecise();
-    pendingTrees.RecordAll([](const PendingTree &t,std::vector<std::vector<GfxVertex>> &out){
-        State(t.m,true,t.light);
-        for(size_t k=0;k<t.parts->size();k++){Gfx_SetTexture(0,(*t.parts)[k].texture->surface);Gfx_DrawPrimitive(GFX_TRIANGLELIST,out[k].data(),out[k].size());}
-        Gfx_PopState();
-    });
-    timeWindMathNs+=(unsigned long long)((t1-t0)*1e6);timeSubmitNs+=(unsigned long long)((Sys_GetTicksPrecise()-t1)*1e6);
-    // A flush from inside a draw is already inside that draw's timers; one from the batch loop is not.
-    unsigned long long dt=(unsigned long long)((Sys_GetTicksPrecise()-t0)*1e6);
-    if(replacementDepth==0)timeReplacementNs+=dt;
-    if(drawDepth==0)timeOtherNs+=dt;
-}
-void SceneryPack_BeginBatch(const float *eye, const void *eyeKey){
-    // Read once per viewport batch, not thousands of string lookups per forest frame.
+void SceneryPack_SetEye(const float *eye, const void *eyeKey){
+    // Read once per viewport, not thousands of string lookups per forest frame.
     // Nonpositive radius means unlimited; promote to float before squared thresholds.
     treeLodRadius=std::max(0,Sys_GetOption("video.tree_3d_radius",250));treeViewCull=Sys_GetOption("video.tree_view_cull",1)!=0;
     batchEyeKey=eyeKey;
-    treeBatch=true;
     if(eye){batchEye[0]=eye[0];batchEye[1]=eye[1];batchEye[2]=eye[2];batchEye[3]=1.f;}
     else batchEye[3]=0.f;
-}
-void SceneryPack_BeginBatch(){SceneryPack_BeginBatch(nullptr,nullptr);}
-void SceneryPack_FlushBatch(){FlushTrees();}
-void SceneryPack_EndBatch(){
-    FlushTrees();treeBatch=false;
-    static uint64_t loggedAt=0;static unsigned long long small=0,large=0,trees=0;
-    if(animationTime<loggedAt){loggedAt=animationTime;small=windBatchSmall;large=windBatchLarge;trees=windBatchTrees;}
-    if(animationTime-loggedAt>=65536ull*25){
-        if(windBatchTrees!=trees)Sys_Log("tree wind batches: %llu small(serial), %llu large(pool), %llu trees since last log",windBatchSmall-small,windBatchLarge-large,windBatchTrees-trees);
-        loggedAt=animationTime;small=windBatchSmall;large=windBatchLarge;trees=windBatchTrees;
-    }
 }
 
 bool SceneryPack_GetAnimationStatus(unsigned long long *tick,unsigned *frame,unsigned *changes){
@@ -855,16 +781,15 @@ bool SceneryPack_GetAnimationStatus(unsigned long long *tick,unsigned *frame,uns
 }
 
 extern "C" double Sys_GetTicksPrecise(void);
-void SceneryPack_GetTimeSplit(unsigned long long *windMathNs,unsigned long long *submitNs){if(windMathNs)*windMathNs=timeWindMathNs;if(submitNs)*submitNs=timeSubmitNs;}
 void SceneryPack_GetTimeTotals(unsigned long long *replacementNs,unsigned long long *totalNs,unsigned long long *calls){
  if(replacementNs)*replacementNs=timeReplacementNs;if(totalNs)*totalNs=timeOtherNs;if(calls)*calls=timeCalls;
 }
 // Diagnostics: wall-clock time spent inside the scenery sidecar draws (whole-tree and card paths), nanoseconds since launch.
 // The clock reads are themselves a small cost; this build is for measuring, not for the final default.
-struct DrawTimer{double t0=Sys_GetTicksPrecise();DrawTimer(){++drawDepth;}~DrawTimer(){--drawDepth;timeOtherNs+=(unsigned long long)((Sys_GetTicksPrecise()-t0)*1e6);++timeCalls;}};
+struct DrawTimer{double t0=Sys_GetTicksPrecise();~DrawTimer(){timeOtherNs+=(unsigned long long)((Sys_GetTicksPrecise()-t0)*1e6);++timeCalls;}};
 bool SceneryPack_Draw(StageObject *object,const float *billboard){
     DrawTimer drawTimer;
-    {double t0=Sys_GetTicksPrecise();++replacementDepth;bool done=DrawReplacement(object,billboard,CGraphics::m_textureCount,CGraphics::GetTextureBuffer(),CGraphics::m_pTextureManager?CGraphics::m_pTextureManager->pVertexBuffers:nullptr);--replacementDepth;timeReplacementNs+=(unsigned long long)((Sys_GetTicksPrecise()-t0)*1e6);if(done)return true;}
+    {double t0=Sys_GetTicksPrecise();bool done=DrawReplacement(object,billboard,CGraphics::m_textureCount,CGraphics::GetTextureBuffer(),CGraphics::m_pTextureManager?CGraphics::m_pTextureManager->pVertexBuffers:nullptr);timeReplacementNs+=(unsigned long long)((Sys_GetTicksPrecise()-t0)*1e6);if(done)return true;}
     if(!object||!object->pMesh||!billboard||!Sys_GetOption("video.scenery_overrides",1))return false;
     auto mesh=object->pMesh;
     if(!(mesh->flags&2)||!mesh->pTriangles||mesh->triangleCount<1||mesh->triangleCount>64||!mesh->pVertexData||mesh->field_0x10<3||mesh->field_0x10>64)return false;
@@ -892,7 +817,7 @@ bool SceneryPack_Draw(StageObject *object,const float *billboard){
         auto &v=vertices[ix];float motion=SceneryMotion::Offset(v.y,bottom,height,animationTime,(unsigned)(phase*1000),true);
         out.push_back({v.x+motion,v.y,v.z,v.nx,v.ny,v.nz,drawn?drawn[ix].diffuse:v.diffuseColour,drawn?drawn[ix].specular:v.specularColour,v.textureCoordinates[0][0],v.textureCoordinates[0][1],0,0});
     }
-    FlushTrees();State(*(const GfxMatrix*)billboard);Gfx_SetTexture(0,source->pSurface);Gfx_DrawPrimitive(GFX_TRIANGLELIST,out.data(),out.size());Gfx_PopState();
+    State(*(const GfxMatrix*)billboard);Gfx_SetTexture(0,source->pSurface);Gfx_DrawPrimitive(GFX_TRIANGLELIST,out.data(),out.size());Gfx_PopState();
     ++treeWindDraws;
     if(windLogged.insert(stem).second)Sys_Log("options: tree wind active %s (original2Dcard, fixed base; NOT3Dreplacement)",stem.c_str());
     return true;
@@ -994,7 +919,7 @@ static bool DrawTreeRow(Mesh *mesh,MeshPart *part,Texture *source){
  if(!cached->second.ready)return false;
  if(!rowLogged){Sys_Log("options: reconstructed tree rows active %s (%zu triangles in first run; visual only, hand reconstructed)",stem.c_str(),cached->second.count/3);rowLogged=true;}
  // Refresh source lighting/fog colours, not stale cached daylight values.
- FlushTrees();State(world,true);
+ State(world,true);
  for(auto&draw:cached->second.draws){
   for(size_t i=0;i<draw.vertices.size();i++){
    auto&q=draw.vertices[i];float u=draw.weights[i][0],t=draw.weights[i][1];float w[]={ (1-u)*(1-t),u*(1-t),(1-u)*t,u*t };

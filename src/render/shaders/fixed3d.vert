@@ -29,7 +29,7 @@ vec4 MaterialColor(int source, vec4 material, vec4 color1, vec4 color2)
     return material;
 }
 
-vec4 TexCoord(int stage, vec3 eyePosition, vec3 eyeNormal)
+vec4 TexCoord(int stage, vec2 tex0, vec3 eyePosition, vec3 eyeNormal)
 {
     int index = texCoordIndex[stage];
     int transform = texCoordIndex[stage + 2];
@@ -39,7 +39,7 @@ vec4 TexCoord(int stage, vec3 eyePosition, vec3 eyeNormal)
         vec3 e = normalize(-eyePosition);
         tc = vec4(2.0 * dot(e, eyeNormal) * eyeNormal - e, 1.0);
     } else {
-        vec2 uv = (index & 0xffff) == 1 ? inTex1 : inTex0;
+        vec2 uv = (index & 0xffff) == 1 ? inTex1 : tex0;
         tc = vec4(uv, 1.0, 0.0);
     }
     if (transform != 0) {
@@ -53,8 +53,11 @@ void main()
 {
     vec4 color1 = inDiffuse.zyxw;
     vec4 color2 = inSpecular.zyxw;
-    vec4 eye = worldView * vec4(inPosition, 1.0);
-    vec4 worldPos = world * vec4(inPosition, 1.0);
+    vec3 position = inPosition;
+    vec2 tex0 = inTex0;
+    Wind(position, tex0);
+    vec4 eye = worldView * vec4(position, 1.0);
+    vec4 worldPos = world * vec4(position, 1.0);
     vec3 n = mat3(worldView) * inNormal;
     if (fogFlags.y != 0 && dot(n, n) > 0.0)
         n = normalize(n);
@@ -112,8 +115,8 @@ void main()
 
     outDiffuse = diffuse;
     outSpecular = specular;
-    outTex0 = TexCoord(0, eye.xyz, n);
-    outTex1 = TexCoord(1, eye.xyz, n);
+    outTex0 = TexCoord(0, tex0, eye.xyz, n);
+    outTex1 = TexCoord(1, tex0, eye.xyz, n);
     outEyeDepth = eye.z;
     outEyePosition = eye.xyz;
     outFog = fogFlags.z != 0 ? color2.a : 1.0;
