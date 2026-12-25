@@ -2056,6 +2056,7 @@ void FrontendNetwork_ReadSetupPacket(NetSetupPacket *pPacket)
         pState->field_0x53c = pPacket->field_0x1bc;
         pState->field_0x6d0 = pPacket->field_0x1c0;
     }
+    RallyData_LimitWeatherClasses();
 }
 
 
@@ -2172,6 +2173,10 @@ void FrontendNetwork_HandleHostMessage(NetPlayerID *pFrom, BYTE *pMsg)
         return;
     case 2:
     case 3:
+        // PORT: a rally or stage there is not is no setup
+        if (pSetup->gameMode >= 8 && pSetup->gameMode <= 10 &&
+            (pSetup->country >= 8 || (pSetup->gameMode != 8 && pSetup->stage >= 11)))
+            return;
         for (i = 0; i < 0xb; i++)
             pState[i] = pSetup->stageStates[i];
         GameInfo_SetConfiguredGameMode(pSetup->gameMode);
@@ -8346,9 +8351,11 @@ unsigned int FrontendProfile_ApplyDriverProfileBlock(const SavedGameImage *pBloc
         profile.identifier = image.playerIdentifiers[i];
         memcpy(RallyData_GetDriverGroupRecord(i), &image.playerCars[i], sizeof(image.playerCars[i]));
         memcpy(RallyData_GetPlayerCarSetup(i), &image.playerCarSetups[i], sizeof(image.playerCarSetups[i]));
+        if ((BYTE)RallyData_GetPlayerCarSetup(i)->tyres > 6)    // seven kinds, an index
+            RallyData_GetPlayerCarSetup(i)->tyres = 0;
         if ((profile.identifier.flags & 0x200000) == 0) {
             BYTE *buffer = (BYTE *)Profile_ReadLocalFile(Profile_BuildSavePath((char *)&profile.identifier), 0);
-            if (buffer != NULL && CGenericFileLoader::m_fileSize == sizeof(DriverProfile)) {
+            if (SavedGames_IsValidProfile(buffer, CGenericFileLoader::m_fileSize)) {
                 profile = *(DriverProfile *)buffer;
                 profile.identifier = image.playerIdentifiers[i];
                 CFileBuffer::FreeGenericFileBuffer(buffer);
@@ -8362,7 +8369,7 @@ unsigned int FrontendProfile_ApplyDriverProfileBlock(const SavedGameImage *pBloc
     {
     for (int i = 0; i < 16; i++) {
         SaveSlot &slot = *(SaveSlot *)RallyData_GetDriverEntryRecord(i);
-        slot.car = image.drivers[i].car;
+        slot.car = image.drivers[i].car < 22 ? image.drivers[i].car : 0;
         slot.seconds = image.drivers[i].seconds;
         slot.time = image.drivers[i].time;
         RallyTiming_SetStageTieBreak(i, image.tieBreak[i]);
@@ -8380,6 +8387,7 @@ unsigned int FrontendProfile_ApplyDriverProfileBlock(const SavedGameImage *pBloc
     memcpy(RallyData_GetDriverSelectionFlagRecord(0), image.selectionFlags, sizeof(image.selectionFlags));
     memcpy(RallyData_GetDriverPairRecord(0), image.values, sizeof(image.values));
     memcpy(RallyData_GetDriverSecondaryPairRecord(0), image.secondaryValues, sizeof(image.secondaryValues));
+    RallyData_LimitWeatherClasses();
     RallyData_SetCountrySelectionBits(image.stage.country);
     RallyData_SetStageSelectionAndRefreshFlags(image.stage.stage);
     RallyData_SetSelectionStateByte(image.selectionState);

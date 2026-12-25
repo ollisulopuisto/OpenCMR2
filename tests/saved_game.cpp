@@ -111,6 +111,7 @@ int main()
             profile.setup = {1, 2, 3, 2, 5, 123};
             memset(RallyData_GetDriverGroupRecord(i), 0x21 + i, sizeof(SavedGameCarRecord));
             memset(RallyData_GetPlayerCarSetup(i), 0x41 + i, sizeof(CarSetup));
+            RallyData_GetPlayerCarSetup(i)->tyres = 6 - i;
         }
         for (int i = 0; i < 16; i++) {
             SaveSlot &slot = *(SaveSlot *)RallyData_GetDriverEntryRecord(i);
@@ -119,8 +120,8 @@ int main()
             RallyTiming_SetOverallTimeRaw(i, 20000 + i * 100);
             g_rallyStageTables.tieBreak[i] = i + 1;
         }
-        memset(RallyData_GetDriverSettingPair(0), 0x61, 0xa0);
-        memset(RallyData_GetDriverPrimaryPairRecord(0), 0x62, 0x50);
+        for (int i = 0; i < 40; i++) RallyData_GetDriverSettingPair(0)[i] = (i + 7) % 9;    // weather classes
+        for (int i = 0; i < 20; i++) RallyData_GetDriverPrimaryPairRecord(0)[i] = (i + 8) % 9;
         memset(RallyData_GetDriverSelectionFlagRecord(0), 0x63, 0x14);
         memset(RallyData_GetDriverPairRecord(0), 0x64, 0x50);
         memset(RallyData_GetDriverSecondaryPairRecord(0), 0x65, 0x50);
@@ -136,10 +137,10 @@ int main()
         Check(bytes.size() == 0x7f4, "original disk size");
         Check(Word(bytes, 0x30) == unsigned(1 | (2 << 7) | (players << 10) | ((players > 1) << 14)), "original packed options");
         Check(!memcmp(bytes.data() + 0x10, title, sizeof(title)), "literal save name at original offset");
-        Check(bytes[0xc4] == 'A' && bytes[0xf4] == 0x21 && bytes[0x614] == 0x41, "player records at original offsets");
+        Check(bytes[0xc4] == 'A' && bytes[0xf4] == 0x21 && bytes[0x614] == 6 && bytes[0x615] == 0x41, "player records at original offsets");
         Check((Word(bytes, 0xb4) & 0x1fff) == unsigned(1 | (2 << 3) | (3 << 6) | (2 << 8) | (5 << 10)), "original packed setup");
         Check(Word(bytes, 0x7d8) == (5 | (3 << 5)) && bytes[0x7d4] == 2 && bytes[0x7dc] == 1, "original stage and tie break offsets");
-        Check(bytes[0x630] == 0x61 && bytes[0x6d0] == 0x62 && bytes[0x720] == 0x63 && bytes[0x734] == 0x64 && bytes[0x784] == 0x65, "original table offsets");
+        Check(bytes[0x630] == 7 && bytes[0x634] == 8 && bytes[0x6d0] == 8 && bytes[0x720] == 0x63 && bytes[0x734] == 0x64 && bytes[0x784] == 0x65, "original table offsets");
         SavedGames_LoadRecords();
         Check(SavedGames_GetCount() == players, "enumerate multiple saved games");
         int index = -1;
@@ -190,6 +191,19 @@ int main()
         broken = image;
         broken.stage.stage = 11;
         Check(!FrontendProfile_ApplyDriverProfileBlock(&broken), "reject stage beyond the menu label table");
+        broken = image;
+        broken.settingPairs[3][1] = 9;
+        broken.primaryValues[19] = -1;
+        broken.drivers[1].car = 22;
+        broken.drivers[15].car = 63;
+        broken.playerCarSetups[0].tyres = -1;
+        Check(FrontendProfile_ApplyDriverProfileBlock(&broken) == 1 && RallyData_GetDriverSettingPair(3)[1] == 0 &&
+              *RallyData_GetDriverPrimaryPairRecord(19) == 0 && RallyData_GetDriverSettingPair(3)[0] == image.settingPairs[3][0],
+              "weather classes there are not become the first");
+        Check(((SaveSlot *)RallyData_GetDriverEntryRecord(0))->car == 0 && ((SaveSlot *)RallyData_GetDriverEntryRecord(1))->car == 0 &&
+              ((SaveSlot *)RallyData_GetDriverEntryRecord(14))->car == 14 && ((SaveSlot *)RallyData_GetDriverEntryRecord(15))->car == 0 &&
+              RallyData_GetPlayerCarSetup(0)->tyres == 0 && RallyData_GetPlayerCarSetup(0)->gearbox == 0x41,
+              "cars and tyres there are not become the first");
         broken = image;
         memset(broken.playerIdentifiers[0].name, 'X', sizeof(broken.playerIdentifiers[0].name));
         Check(!FrontendProfile_ApplyDriverProfileBlock(&broken), "reject unterminated player name");
