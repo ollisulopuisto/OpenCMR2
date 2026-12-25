@@ -51,9 +51,11 @@ inline bool Smooth(unsigned char *rgba, int w, int h)
         for (int k = -kRadius; k <= kRadius; k++) v += weight[k + kRadius] * across[(size_t)std::min(h - 1, std::max(0, i + k)) * w + x];
         blurred[(size_t)i * w + x] = v;
     }
-    std::vector<float> order(blurred);
-    std::nth_element(order.begin(), order.begin() + (n - covered), order.end());
-    const float level = order[n - covered];
+    // The vertical pass has finished with the horizontal scratch. Reuse it
+    // for selecting the coverage level, keeping blurred in pixel order.
+    std::copy(blurred.begin(), blurred.end(), across.begin());
+    std::nth_element(across.begin(), across.begin() + (n - covered), across.end());
+    const float level = across[n - covered];
     const std::vector<unsigned char> was(rgba, rgba + n * 4);
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
         const size_t p = (size_t)y * w + x;
