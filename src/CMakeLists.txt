@@ -60,6 +60,7 @@ add_custom_target(opencmr2_build_identity
 # Platform layer plus the game objects; tests link this too.
 add_library(opencmr2_platform STATIC
     platform/sys.cpp
+    platform/prepared_packs.cpp
     platform/keys.cpp
     platform/msvcrt.cpp
     port/disk.cpp

@@ -222,7 +222,7 @@ crests (`--road-crest-rounding`), the complete cockpit (`--cockpit-cabin-hull`,
 `--cockpit-full-interior`), 3D hedges and forest strips in every country (`--generic-strips`,
 needs the prepared textures of `--textures uprez`), reacting spectators (`--spectator-react`)
 and particles lit by car lights (`--particle-light`). Pass the option with `0` to turn one
-off. On iPhone/iPad, Android and Linux they stay off by default until tested there.
+off. On iPhone/iPad they are on as well; on Android and Linux they stay off by default until tested there.
 
 ## Running
 
@@ -310,7 +310,9 @@ force feedback takes them.
 On Android, install the APK and copy the installation folder to the
 device first. On first launch, choose it in the system's folder picker: the
 game files are copied into the app once (about 700 MB), as Android gives
-apps no direct access to other folders. The on-screen controls press the
+apps no direct access to other folders. The 3D trees and better textures
+prepared on a computer are a second folder, imported under **Effects**:
+[prepared packs](docs/PREPARED-PACKS.md). The on-screen controls press the
 default keyboard keys, so they work in the menus and on the stages whatever
 the keyboard is bound to, and
 hide while a gamepad is used, external or built into a handheld. Start pauses
@@ -584,6 +586,8 @@ isolated uv setup with `--install-enhancement-deps` on the same command. No
 Python/packages are downloaded without that explicit flag; uv itself must be
 installed already. No proprietary asset downloads or public artwork are added.
 `--prepare-only` validates/prepares and exits without launching.
+`--export-packs DIR` writes the prepared packs as one folder for an
+[iPad or Android phone](docs/PREPARED-PACKS.md).
 
 `--cars LIST --mods-dir PATH` selects hash-verified local owned ZIP car
 alternatives; help lists names and conflict groups. Slots are replacements,
@@ -805,6 +809,8 @@ is not an iOS development-signing setup.
 Copy your owned PC game installation into **Files > OpenCMR2 > Data** after
 installing the app. `Data` must directly contain `Game`, `FrontEnd`, `Sounds`,
 and the rest of the PC installation. No copyrighted game data ships in the app.
+The 3D trees and better textures prepared on a computer go into a folder `Packs`
+beside `Data`: [prepared packs](docs/PREPARED-PACKS.md).
 Files import and gameplay remain device-unverified. First trials need a working
 controller/keyboard route; iPhone/iPad touch controls still need design approval
 and native testing. Desktop helper processes such as ffmpeg are unavailable on

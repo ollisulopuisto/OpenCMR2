@@ -130,6 +130,8 @@ enum SysSeekOrigin {
 SysFile *Sys_OpenFile(const char *path, int mode);
 // Explicit --scenery-dir is read-only and never affects save/settings roots.
 BOOL Sys_HasSceneryDirectory(void);
+// A checked Packs folder was found (platform/prepared_packs.h). video.prepared_packs 0 leaves it alone from the next stage on.
+BOOL Sys_HasPreparedPacks(void);
 // Launch-only labels from the selected, verified car overlay; NULL otherwise.
 const char *Sys_GetCarDisplayName(int archiveSlot, BOOL brief);
 SysFile *Sys_OpenSceneryFile(const char *relative);

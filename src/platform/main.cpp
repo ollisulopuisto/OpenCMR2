@@ -31,7 +31,7 @@ int main(int argc, char **argv)
     SDL_SetMainReady();
     if (!Platform_Init(argc, argv))
         return Platform_WasSetupCanceled() ? 0 : 1;
-    for(int i=1;i<argc;i++)if(!std::strcmp(argv[i],"--prepare-only")){Platform_Shutdown();return 0;}
+    if(Platform_IsPrepareOnly()){Platform_Shutdown();return 0;}
     Diagnostics::StartProfileFromEnvironment();
     unsigned int code = CMain::Initialize(Sys_GetCommandLine());
     Diagnostics::StopProfile();
