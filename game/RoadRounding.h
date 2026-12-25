@@ -5,10 +5,10 @@
 // Works on any stage's original render model (temp.c3d) with no per-stage
 // data: road triangles are found by their texture names (one game-wide
 // pattern per country prefix), the road outline is the chain of welded edges
-// between a road and a non-road triangle, and each outline edge is split into
-// points on a centripetal Catmull-Rom curve through the chain. Both triangles
-// on the edge are re-fanned to the same points, so road and ground stay
-// stitched (no T-junction cracks). Every new point takes its height from the
+// between a road and a non-road triangle, and each chain is bent into one smooth
+// curve (see "Fair curves" below), as is the outer edge of the verge. Everything
+// on an edge gets the same points, so road and ground stay stitched (no
+// T-junction cracks). Every new point takes its height from the
 // original triangle it lies in, so the visible surface stays on the original
 // ground: nothing that stands on it floats. Contact (HPC), FIN barriers, AI
 // route and physics are never touched; only the render copy changes.
@@ -17,8 +17,8 @@
 // collision triangle under the wheel, so road drawn past the original outline
 // would look like tarmac and grip like grass. Road/ground outline points
 // therefore only move toward the road: outside corners of a bend are cut (the
-// road's corner moves in), inside corners keep their vertex and the curve
-// bulges into the road, and wobble only eats into the road. The ground beside
+// road's corner moves in), inside corners keep their vertex unless they are
+// sharp and the curve bulges into the road, and wobble only eats into the road. The ground beside
 // the road is not touched: the strip between the curve and the old outline
 // becomes a ledge, drawn with the verge's texture but lying on the original
 // road surface, so even a steep bank next to the road stays where it is. Boundaries
@@ -144,8 +144,9 @@ inline uint64_t StageSeed(const char*stage){uint64_t h=1469598103934665603ULL;fo
 // when the layout is not the plain ground-only stage layout, the stage has no
 // road pattern or no road outline, or a limit would be exceeded.
 //
-// Every boundary edge gets points on a centripetal Catmull-Rom curve through
-// its chain (optionally varied, see Options::variation). Each point lies on an
+// Outline and verge edges get points on their chain's fair curve (optionally
+// varied, see Options::variation), seams between road and road on a centripetal
+// Catmull-Rom curve. Each point lies on an
 // original triangle near the edge and takes that triangle's height. Every face
 // with split edges is retriangulated as a polygon (quality ear clipping), and
 // two faces of the same material may be retriangulated together as a strip;
@@ -290,7 +291,6 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
     double ax=b.a.x-p.x,az=b.a.z-p.z,t=(ax*ez-az*ex)/den,u=(ax*d.z-az*d.x)/den;if(t>0.05&&u>=-1e-6&&u<=1+1e-6)best=std::min(best,t);}}
   return best;};
  auto roadSideOf=[&](const Edge&e){const Face&f=faces[e.near];for(int k=0;k<3;k++)if(f.weld[k]!=e.a&&f.weld[k]!=e.z)return Cross(wxz[e.a],wxz[e.z],wxz[f.weld[k]])>0?1.0:-1.0;return 0.0;};
- auto narrowCap=[&](double width){return std::max(0.0,std::min(opt.maxNarrow,opt.maxNarrowShare*width));};
  // Fair curves. A chain of outline edges (kind 0) or verge edges (kind 1) is bent
  // as one elastic strip: every sample may move sideways within a band, and the
  // strip takes the shape with the least bending (sum of squared curvature) plus a
