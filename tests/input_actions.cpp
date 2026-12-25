@@ -875,6 +875,24 @@ void CheckTouchDrivingActions()
     Check(Input_IsSmoothSteering(0), "or ease after it, if asked");
     Check(Input_GetAction(0, INPUT_STEER_RIGHT) == steer, "with the same travel");
     Sys_SetOption("input.touch_response", 0);
+    {   // Steering curve: the stronger, the less at the same place, but never less at the end of the travel.
+        int before = INPUT_FULL;
+        for (int curve = 0; curve < 5; curve++) {
+            Sys_SetOption("input.touch_curve", curve);
+            Input_ReloadTouchConfig();
+            Input_TouchEvent(1, 123, 0.2f + 0.065f, 0.6f);
+            Input_Update();
+            const int now = Input_GetAction(0, INPUT_STEER_RIGHT);
+            Check(now < before && now > 0, "a stronger steering curve is gentler on the way");
+            Check(curve != 2 || now == steer, "the middle one is the standard");
+            before = now;
+            Input_TouchEvent(1, 123, 0.4f, 0.6f);
+            Input_Update();
+            Check(Input_GetAction(0, INPUT_STEER_RIGHT) == INPUT_FULL, "and still ends at full lock");
+        }
+        Sys_SetOption("input.touch_curve", 2);
+        Input_ReloadTouchConfig();
+    }
     Sys_SetOption("input.touch_travel", 2);
     Input_ReloadTouchConfig();
     Input_TouchEvent(1, 123, 0.2f + 0.065f, 0.6f);
