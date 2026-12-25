@@ -64,6 +64,7 @@ const size_t kMaxPlayerData = 64 * 1024;
 const size_t kMaxPlayers = 64;
 const size_t kMaxMachines = 16;
 const size_t kMaxInbox = 16384;
+const size_t kMaxInboxBytes = 16 * 1024 * 1024;
 const uint32_t kBrowseIdleMs = 3000;        // the search stops when the game stops asking
 const uint32_t kQueryIntervalMs = 1000;
 const uint32_t kSessionExpiryMs = 4000;
@@ -511,6 +512,7 @@ HRESULT Session::Open(const NetSessionDesc *d, DWORD flags)
     if (d == nullptr)
         return NET_ERR_INVALIDPARAMS;
     inbox.clear();
+    inboxBytes = 0;
 
     if (flags & NET_OPEN_CREATE) {
         ResetSession();
@@ -576,6 +578,7 @@ HRESULT Session::Close()
     enet_host_flush(host);
     ResetSession();
     inbox.clear();
+    inboxBytes = 0;
     return NET_OK;
 }
 
@@ -815,7 +818,7 @@ void Session::Deliver(NetPlayerID from, NetPlayerID to, const uint8_t *data, siz
             continue;
         if (to != NET_ID_ALL && to != p.first)
             continue;
-        if (inbox.size() >= kMaxInbox) {
+        if (inbox.size() >= kMaxInbox || inboxBytes + size > kMaxInboxBytes) {
             LOG("net: the game is not reading its messages; dropping");
             return;
         }
@@ -823,6 +826,7 @@ void Session::Deliver(NetPlayerID from, NetPlayerID to, const uint8_t *data, siz
         m.from = from;
         m.to = p.first;
         m.data.assign(data, data + size);
+        inboxBytes += size;
         inbox.push_back(std::move(m));
     }
 }
@@ -873,7 +877,7 @@ HRESULT Session::Send(NetPlayerID from, NetPlayerID to, BOOL guaranteed, const v
 
 void Session::QueueSystem(DWORD type, const Player *player)
 {
-    if (inbox.size() >= kMaxInbox)
+    if (inbox.size() >= kMaxInbox || (type == NET_SYS_SETPLAYERDATA && inboxBytes + player->data.size() > kMaxInboxBytes))
         return;
     Inbound m;
     m.from = NET_ID_SYSTEM;
@@ -891,6 +895,7 @@ void Session::QueueSystem(DWORD type, const Player *player)
         m.shortName = sessionName;
         m.longName = password;
     }
+    inboxBytes += m.data.size();
     inbox.push_back(std::move(m));
 }
 
@@ -1016,6 +1021,7 @@ HRESULT Session::Receive(NetPlayerID *from, NetPlayerID *to, void *data, DWORD *
     if (to != nullptr)
         *to = m.to;
     *dataSize = (DWORD)need;
+    inboxBytes -= m.data.size();
     inbox.pop_front();
     return NET_OK;
 }
@@ -1367,7 +1373,8 @@ void Session::HostReceive(Machine &from, const uint8_t *data, size_t size, uint8
         NetPlayerID src = r.U32();
         NetPlayerID dst = r.U32();
         auto it = players.find(src);
-        valid = r.ok() && origin == machine && it != players.end() && it->second.machine == machine &&
+        // no longer than Send takes; ENet alone would take 32 MB
+        valid = r.ok() && size <= kMaxMessage + 10 && origin == machine && it != players.end() && it->second.machine == machine &&
                 (dst == NET_ID_ALL || players.count(dst));
         if (valid) {
             const uint8_t *payload = data + 10;
@@ -1465,7 +1472,7 @@ void Session::ClientReceive(const uint8_t *data, size_t size, uint8_t)
         uint8_t origin = r.U8();
         NetPlayerID src = r.U32();
         NetPlayerID dst = r.U32();
-        if (state == State::Joined && r.ok() && origin != localMachine)
+        if (state == State::Joined && r.ok() && size <= kMaxMessage + 10 && origin != localMachine)
             Deliver(src, dst, data + 10, size - 10, origin);
         break;
     }

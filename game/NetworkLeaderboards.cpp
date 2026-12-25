@@ -44,6 +44,16 @@ bool CNetworkLeaderboards::LoadLeaderboards(void) {
             
             memcpy(&m_leaderboards, leaderboards->leaderboards, sizeof(leaderboards->leaderboards));
             hasLoaded = TRUE;
+
+            // PORT: the counts are indices into the table
+            if (m_totalLeaderboards < 0 || m_totalLeaderboards > MAX_LEADERBOARDS ||
+                m_leaderboardId < -1 || m_leaderboardId >= MAX_LEADERBOARDS) {
+                Reset();
+                hasLoaded = FALSE;
+            }
+            for (NetworkLeaderboard &board : m_leaderboards)
+                for (NetworkLeaderboardEntry &entry : board.entries)
+                    entry.name[sizeof(entry.name) - 1] = 0;
             
         }
 
@@ -194,6 +204,9 @@ void NetworkLeaderboard_ClearPublishedBoard(void)
 void NetworkLeaderboard_PublishBoard(BYTE *p)
 {
     memcpy(g_unk0x00533900, p, sizeof(g_unk0x00533900));
+    // PORT: it can come from another machine: end the names
+    for (NetworkLeaderboardEntry &entry : ((NetworkLeaderboard *)g_unk0x00533900)->entries)
+        entry.name[sizeof(entry.name) - 1] = 0;
     g_unk0x00535b8c = 1;
 }
 

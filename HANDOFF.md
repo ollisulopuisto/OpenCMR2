@@ -15,6 +15,26 @@ SceneryPackTest (Kotlin).
 NOT CARRIED: replacement cars, road packs. VERIFIED: ctest on the Mac, the changed files against the iOS SDK, the Android import compiled
 and run with stand-ins for Android's classes. UNVERIFIED: a real iPad or phone (copying in Finder, time of the check, memory, frame
 rate), the APK build, Windows and Linux builds.
+# Damaged and hostile files, and messages of other players (25 December 2026)
+
+Files from anyone (archives, cars, stages, translations, saves, profiles) and the messages of a network game were read as the original did:
+sizes, indices and names were believed. Several overwrote memory with the file's or the sender's own bytes. Files of the original game load
+as before: all 28284 archive members are found and all 1211 models pass (a local run over the owned game, nothing of it is in the tests).
+- CFileBuffer::BytesLeft / Holds: where the loaded file around a pointer ends. Readers ask it; memory that is not a loaded file has no end.
+- Archives: a long name overran the stack; entries outside the archive, archives cut short. A damaged install file is named in the message
+  that asks to try again. The bundled zlib 1.1.3 freed twice (CVE-2002-0059, fixed as in 1.1.4).
+- DDS wrote past its texture, TGA read past its file: cut, or a small grey image and a line in the log. WAV sizes, an endless chunk search,
+  font tables, translations with too few lines, a credits line over 255 characters.
+- 3D models: Sector_FindModelFault checks every table, index and link before use. A damaged one ends the game with a message, for the
+  callers cannot do without it. A mesh of 2000 vertices or more fitted no buffer and drew wrong: now it is not drawn.
+- Network: chat of any length, split and stage numbers, 63-letter names in 4-letter tables, a car index of the sender's, short messages,
+  setups of a rally there is not. A message is 256 KB at most and 16 MB wait at most.
+- Saves and profiles: a car, tyre or weather class there is not becomes the first; a profile that is not whole is not listed.
+Tests: damaged_archives, _gzip, _media, _models, _profiles, _messages, net_session, saved_game. Each fails without its fix, except a font
+cell outside its texture, which only the sanitizer build sees. All are clean with OPENCMR2_SANITIZE.
+NOT DONE: the other tables of a stage (.hpc .cat .ai0-2 .tm0-2 .srf .cod .tsc .tre .xhi .bsp .csp) are still believed.
+UNVERIFIED: the game itself was not run; Windows and Linux not built.
+
 # iPad: a steering curve to choose, gentler in the middle (25 December 2026)
 
 The owner after a drive: "oversteer in middle of ctrl range", then asked for the curve as a setting. The steering still grows from
@@ -23,7 +43,6 @@ Options > Touch controls > Steering curve (input.touch_curve): straight, mild (a
 the way gives 50, 33, 22, 14 or 9 % of lock, the end always full lock. Also for the rails and the buttons' steering pad.
 Tests: touch_layout (fails with the old curve), input_actions (each setting reaches the game). UNVERIFIED: feel on the iPad, and the new
 row on the menu's screen.
-
 # Swaying trees stay on the graphics chip (25 December 2026)
 
 Reported by the owner: 28.8 fps at the start of Finland 1. Their log had up to 153 MB of vertices copied into a single frame there (26-55

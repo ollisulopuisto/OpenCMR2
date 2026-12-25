@@ -178,6 +178,7 @@ private:
     std::map<uint8_t, Machine> machines;
     std::map<NetPlayerID, Player> players;
     std::deque<Inbound> inbox;
+    size_t inboxBytes = 0;                  // of the messages' data in it
     std::vector<std::vector<uint8_t>> pendingReliable;  // sent while migrating
     std::map<_ENetPeer *, uint32_t> pendingPeers;       // host: connected, not yet joined
     std::mt19937_64 rng;
