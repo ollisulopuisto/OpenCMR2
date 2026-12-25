@@ -415,17 +415,21 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
  struct Point{double x,z,y,s;};
  // Current corner positions: outline corners moved toward the road, on the
  // original road surface there; everything else where it was.
- std::vector<V2> cxz=wxz;std::vector<double> cy=wy,cutScale(wxz.size(),1.0);
- auto placeCorner=[&](int v){cxz[v]=wxz[v];cy[v]=wy[v];if(!bent[v]||cutScale[v]<=0)return;double dx=cut[v].x*cutScale[v],dz=cut[v].z*cutScale[v];
+ std::vector<V2> cxz=wxz;std::vector<double> cy=wy,cutScale(wxz.size(),1.0),scale(edges.size(),1.0);
+ std::vector<std::vector<int>> outlineAt(wxz.size());for(size_t i=0;i<edges.size();i++)if(edges[i].kind==0){outlineAt[edges[i].a].push_back((int)i);outlineAt[edges[i].z].push_back((int)i);}
+ // A moved corner and the curve on both sides of it give way together, or the corner would stick out again.
+ auto cornerScale=[&](int v){double r=cutScale[v];for(int ei:outlineAt[v])r=std::min(r,scale[ei]);return r;};
+ auto placeCorner=[&](int v){cxz[v]=wxz[v];cy[v]=wy[v];const double r=bent[v]?cornerScale(v):0;if(r<=0)return;double dx=cut[v].x*r,dz=cut[v].z*r;
   for(int tries=0;tries<8;tries++,dx*=.5,dz*=.5){V2 q{(double)(float)(wxz[v].x+dx),(double)(float)(wxz[v].z+dz)};for(int f:vertFaces[v]){const Face&F=faces[f];if(F.road&&flat(F)&&std::fabs(area(F))>1e-6&&inside(F,q)){cxz[v]=q;cy[v]=(double)(float)planeY(F,q);return;}}}};
  for(size_t v=0;v<wxz.size();v++)placeCorner((int)v);
  auto moved=[&](int v){return cxz[v].x!=wxz[v].x||cxz[v].z!=wxz[v].z;};
- std::vector<std::vector<Point>> plan(edges.size());std::vector<double> scale(edges.size(),1.0);
+ std::vector<std::vector<Point>> plan(edges.size());
  auto build=[&](size_t ei){const Edge&e=edges[ei];const Want&w=want[ei];plan[ei].clear();if(!w.count||scale[ei]<=0)return;
   std::vector<int> cand{e.near,e.far};for(int v:{e.a,e.z})for(int f:vertFaces[v])if(f!=e.near&&f!=e.far)cand.push_back(f);
   std::sort(cand.begin()+2,cand.end());cand.erase(std::unique(cand.begin()+2,cand.end()),cand.end());
-  for(int j=0;j<w.count;j++){V2 lin=w.lin[j];double dx=w.off[j].x*scale[ei],dz=w.off[j].z*scale[ei];const Face*host=nullptr;V2 p=lin;
-   if(e.kind>=2){const double s=w.s[j];dx+=(cxz[e.a].x-wxz[e.a].x)*(1-s)+(cxz[e.z].x-wxz[e.z].x)*s;dz+=(cxz[e.a].z-wxz[e.a].z)*(1-s)+(cxz[e.z].z-wxz[e.z].z)*s;} // follow moved ends
+  const double ra=e.kind==0&&bent[e.a]?cornerScale(e.a):scale[ei],rz=e.kind==0&&bent[e.z]?cornerScale(e.z):scale[ei];
+  for(int j=0;j<w.count;j++){V2 lin=w.lin[j];const double s=w.s[j],r=s<0.5?ra+(scale[ei]-ra)*2*s:scale[ei]+(rz-scale[ei])*(2*s-1);double dx=w.off[j].x*r,dz=w.off[j].z*r;const Face*host=nullptr;V2 p=lin;
+   if(e.kind>=2){dx+=(cxz[e.a].x-wxz[e.a].x)*(1-s)+(cxz[e.z].x-wxz[e.z].x)*s;dz+=(cxz[e.a].z-wxz[e.a].z)*(1-s)+(cxz[e.z].z-wxz[e.z].z)*s;} // follow moved ends
    for(int tries=0;tries<8&&!host;tries++){V2 q{lin.x+dx,lin.z+dz};for(int f:cand){const Face&F=faces[f];if(flat(F)&&std::fabs(area(F))>1e-6&&inside(F,q)){p=q;host=&F;break;}}if(!host){dx*=.5;dz*=.5;}}
    double y=host?planeY(*host,p):wy[e.a]+(wy[e.z]-wy[e.a])*w.s[j];
    plan[ei].push_back({(double)(float)p.x,(double)(float)p.z,(double)(float)y,w.s[j]});}};
@@ -441,11 +445,25 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
   return poly;};
  auto minAngle=[](V2 a,V2 b,V2 c){auto ang=[](V2 p,V2 q,V2 r){double ax=q.x-p.x,az=q.z-p.z,bx=r.x-p.x,bz=r.z-p.z;double l=std::hypot(ax,az)*std::hypot(bx,bz);if(l<1e-18)return 0.0;return std::acos(std::max(-1.0,std::min(1.0,(ax*bx+az*bz)/l)));};
   return std::min({ang(a,b,c),ang(b,c,a),ang(c,a,b)});};
+ // The cut surface must stay within 4.5 cm of the original surface (sampled at
+ // each new triangle's centroid and edge midpoints against the original
+ // triangles `cand` around it).
+ auto vicinity=[&](std::initializer_list<int> around){std::vector<int> cand;for(int fi:around){cand.push_back(fi);for(int k=0;k<3;k++)for(int g:vertFaces[faces[fi].weld[k]])cand.push_back(g);}
+  std::sort(cand.begin(),cand.end());cand.erase(std::unique(cand.begin(),cand.end()),cand.end());return cand;};
+ auto lies=[&](const PV&a,const PV&b,const PV&c,const std::vector<int>&cand){static const double W[4][3]={{.5,.5,0},{0,.5,.5},{.5,0,.5},{1/3.,1/3.,1/3.}};
+  for(auto&w:W){const V2 p{a.p.x*w[0]+b.p.x*w[1]+c.p.x*w[2],a.p.z*w[0]+b.p.z*w[1]+c.p.z*w[2]};const double y=a.y*w[0]+b.y*w[1]+c.y*w[2];double best=1e30;
+   for(int g:cand){const Face&G=faces[g];if(std::fabs(area(G))<1e-6||!inside(G,p))continue;double o=planeY(G,p);if(std::fabs(o-y)<std::fabs(best-y))best=o;}
+   if(best>=1e29||std::fabs(best-y)>0.045)return false;} // off every nearby original triangle counts as off the surface
+  return true;};
+ auto surfaceOk=[&](const std::vector<PV>&poly,const std::vector<std::array<int,3>>&tri,std::initializer_list<int> around){const std::vector<int> cand=vicinity(around);
+  for(auto&t:tri)if(!lies(poly[t[0]],poly[t[1]],poly[t[2]],cand))return false;
+  return true;};
  // Best triangulation of a simple polygon (maximise the smallest angle, then
  // the angle sum; dynamic programming over valid diagonals). False if the
  // polygon is not simple or cannot be cut into triangles that all keep the
- // face's plan orientation.
- auto triangulate=[&](const std::vector<PV>&poly,double sign,std::vector<std::array<int,3>>&tri,double*worst){tri.clear();const int m=(int)poly.size();
+ // face's plan orientation. With `ground` only triangles that lie on the original
+ // surface count: slower, for faces whose best-shaped cut leaves it.
+ auto triangulate=[&](const std::vector<PV>&poly,double sign,std::vector<std::array<int,3>>&tri,double*worst,const std::vector<int>*ground=nullptr){tri.clear();const int m=(int)poly.size();
   auto P=[&](int i){return poly[i].p;};auto orient=[&](V2 a,V2 b,V2 c){return Cross(a,b,c)*sign;};
   auto hit=[&](V2 a,V2 b,V2 c,V2 d){double d1=orient(a,b,c),d2=orient(a,b,d),d3=orient(c,d,a),d4=orient(c,d,b);
    if(((d1>1e-12&&d2<-1e-12)||(d1<-1e-12&&d2>1e-12))&&((d3>1e-12&&d4<-1e-12)||(d3<-1e-12&&d4>1e-12)))return true;
@@ -466,23 +484,11 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
   for(int len=2;len<m;len++)for(int i=0;i+len<m;i++){int j=i+len;if(!ok[size_t(i)*m+j])continue;Best&b=best[size_t(i)*m+j];
    for(int k=i+1;k<j;k++){const Best&L=best[size_t(i)*m+k],&R=best[size_t(k)*m+j];if(L.lo<0||R.lo<0)continue;
     if(orient(P(i),P(k),P(j))<=1e-6)continue;double q=minAngle(P(i),P(k),P(j));double lo=std::min({L.lo,R.lo,q}),sum=L.sum+R.sum+q;
-    if(lo>b.lo+1e-9||(std::fabs(lo-b.lo)<=1e-9&&sum>b.sum)){b.lo=lo;b.sum=sum;b.k=k;}}}
+    if((lo>b.lo+1e-9||(std::fabs(lo-b.lo)<=1e-9&&sum>b.sum))&&(!ground||lies(poly[i],poly[k],poly[j],*ground))){b.lo=lo;b.sum=sum;b.k=k;}}}
   const Best&root=best[size_t(0)*m+m-1];if(root.lo<0||root.k<0)return false;
   std::vector<std::pair<int,int>> stack{{0,m-1}};
   while(!stack.empty()){auto [i,j]=stack.back();stack.pop_back();if(j-i<2)continue;int k=best[size_t(i)*m+j].k;tri.push_back({i,k,j});stack.push_back({i,k});stack.push_back({k,j});}
   if(worst)*worst=root.lo;return true;};
- // The cut surface must stay within 4.5 cm of the original surface (sampled at
- // each new triangle's centroid and edge midpoints against the original
- // triangles around `around`).
- auto surfaceOk=[&](const std::vector<PV>&poly,const std::vector<std::array<int,3>>&tri,std::initializer_list<int> around){
-  std::vector<int> cand;for(int fi:around){cand.push_back(fi);for(int k=0;k<3;k++)for(int g:vertFaces[faces[fi].weld[k]])cand.push_back(g);}
-  std::sort(cand.begin(),cand.end());cand.erase(std::unique(cand.begin(),cand.end()),cand.end());
-  static const double W[4][3]={{.5,.5,0},{0,.5,.5},{.5,0,.5},{1/3.,1/3.,1/3.}};
-  for(auto&t:tri)for(auto&w:W){V2 p{poly[t[0]].p.x*w[0]+poly[t[1]].p.x*w[1]+poly[t[2]].p.x*w[2],poly[t[0]].p.z*w[0]+poly[t[1]].p.z*w[1]+poly[t[2]].p.z*w[2]};
-   double y=poly[t[0]].y*w[0]+poly[t[1]].y*w[1]+poly[t[2]].y*w[2];double best=1e30;
-   for(int g:cand){const Face&G=faces[g];if(std::fabs(area(G))<1e-6||!inside(G,p))continue;double o=planeY(G,p);if(std::fabs(o-y)<std::fabs(best-y))best=o;}
-   if(best>=1e29||std::fabs(best-y)>0.045)return false;} // off every nearby original triangle counts as off the surface
-  return true;};
  // Faces touched by split edges or moved corners.
  auto split=[&](int fi){const Face&f=faces[fi];for(int k=0;k<3;k++){if(f.road&&moved(f.weld[k]))return true;auto it=edgeOf.find(ekey(f.weld[k],f.weld[(k+1)%3]));if(it!=edgeOf.end()&&cuts(fi,it->second)&&!plan[it->second].empty())return true;}return false;};
  auto faceEdges=[&](int fi,std::vector<int>&out_){out_.clear();const Face&f=faces[fi];for(int k=0;k<3;k++){auto it=edgeOf.find(ekey(f.weld[k],f.weld[(k+1)%3]));if(it!=edgeOf.end()&&cuts(fi,it->second)&&!plan[it->second].empty())out_.push_back(it->second);}};
@@ -519,7 +525,9 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
  // on its own is cut together with the neighbour that makes it work.
  auto pairUp=[&](int fi){if(mate[fi]>=0)return false;double best=0;int bestG=-1;std::vector<PV> poly;std::vector<std::array<int,3>> tri;
   for(int k=0;k<3;k++){int gi;std::vector<PV> mp;std::vector<std::array<int,3>> mt;double w=0;if(!join(fi,k,gi,mp)||mate[gi]>=0)continue;
-   if(!triangulate(mp,area(faces[fi])>0?1:-1,mt,&w)||w<=best||!surfaceOk(mp,mt,{fi,gi}))continue;best=w;bestG=gi;poly=mp;tri=mt;}
+   if(!triangulate(mp,area(faces[fi])>0?1:-1,mt,&w))continue;
+   if(!surfaceOk(mp,mt,{fi,gi})){const std::vector<int> ground=vicinity({fi,gi});if(!triangulate(mp,area(faces[fi])>0?1:-1,mt,&w,&ground))continue;}
+   if(w<=best)continue;best=w;bestG=gi;poly=mp;tri=mt;}
   if(bestG<0)return false;mate[fi]=bestG;mate[bestG]=fi;mergedPoly[fi]=poly;mergedTris[fi]=tri;mergedPoly[bestG].clear();mergedTris[bestG].clear();return true;};
  // A cut face must not cover any triangle around it (a point moved past a
  // neighbouring face would otherwise fold the cover at a shared corner).
@@ -543,24 +551,32 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
   for(size_t q=0;q<pts.size();q++){size_t j=fwd?pts.size()-1-q:q;poly.push_back({{pts[j].x,pts[j].z},pts[j].y,g,-1,ei,(int)j});}
   if(road&&moved(v0))poly.push_back({cxz[v0],cy[v0],g,2+c0,ei,-1});
   return triangulate(poly,area(faces[h])>0?1:-1,tri,nullptr)&&surfaceOk(poly,tri,{h});};
- // Validate; a face that cannot be cut cleanly halves its edges' offsets, then straightens them.
+ // Validate. In a face that cannot be cut cleanly the curves give way step by
+ // step: first the seams inside the road, then the verge, the outline last.
  {std::vector<char> dirty(nf,1),ledgeDirty(edges.size(),1);
- for(int iter=0;iter<30;iter++){std::vector<int> bad;
+ for(int iter=0;iter<40;iter++){std::vector<int> bad,badLedge;
   for(int fi:touched)if(dirty[fi]&&mate[fi]>=0){const int g=mate[fi];dirty[g]=1;mate[fi]=mate[g]=-1;mergedPoly[fi].clear();mergedPoly[g].clear();mergedTris[fi].clear();mergedTris[g].clear();}
   std::vector<int> alone;
   for(int fi:touched){if(!dirty[fi])continue;dirty[fi]=0;if(!split(fi)){facePoly[fi].clear();faceTris[fi].clear();continue;}facePoly[fi]=polygon(fi);
    if(!triangulate(facePoly[fi],area(faces[fi])>0?1:-1,faceTris[fi],opt.mergePairs?&faceWorst[fi]:nullptr)||!surfaceOk(facePoly[fi],faceTris[fi],{fi})){alone.push_back(fi);faceTris[fi].clear();}}
-  for(int fi:alone)if(mate[fi]<0&&!pairUp(fi))bad.push_back(fi);
+  for(int fi:alone)if(mate[fi]<0){const std::vector<int> ground=vicinity({fi});if(!triangulate(facePoly[fi],area(faces[fi])>0?1:-1,faceTris[fi],opt.mergePairs?&faceWorst[fi]:nullptr,&ground)&&!pairUp(fi))bad.push_back(fi);}
   {std::vector<int> culprits;for(int fi:touched){if(faceTris[fi].empty()&&mate[fi]<0)continue;if(!coverOk(fi,culprits)){bad.push_back(fi);bad.insert(bad.end(),culprits.begin(),culprits.end());}}}
-  for(size_t ei=0;ei<edges.size();ei++)if(edges[ei].kind<=1&&ledgeDirty[ei]){ledgeDirty[ei]=0;if(!ledge((int)ei))bad.push_back(host((int)ei));}
+  for(size_t ei=0;ei<edges.size();ei++)if(edges[ei].kind<=1&&ledgeDirty[ei]){ledgeDirty[ei]=0;if(!ledge((int)ei))badLedge.push_back((int)ei);}
   std::sort(bad.begin(),bad.end());bad.erase(std::unique(bad.begin(),bad.end()),bad.end());
-  if(bad.empty())break;
+  if(bad.empty()&&badLedge.empty())break;
   std::fill(ledgeDirty.begin(),ledgeDirty.end(),0);
-  std::vector<int> es,vs_;for(int fi:bad){faceEdges(fi,es);for(int ei:es){scale[ei]=iter<9?scale[ei]*0.7:0;build(ei);dirty[edges[ei].near]=dirty[edges[ei].far]=1;ledgeDirty[ei]=1;}if(faces[fi].road)for(int k=0;k<3;k++)if(moved(faces[fi].weld[k]))vs_.push_back(faces[fi].weld[k]);}
-  std::sort(vs_.begin(),vs_.end());vs_.erase(std::unique(vs_.begin(),vs_.end()),vs_.end());
-  for(int v:vs_){cutScale[v]=iter<12?cutScale[v]*0.7:0;placeCorner(v);for(int f:vertFaces[v]){dirty[f]=1;for(int k=0;k<3;k++){auto it=edgeOf.find(ekey(faces[f].weld[k],faces[f].weld[(k+1)%3]));if(it!=edgeOf.end())ledgeDirty[it->second]=1;
-   if(it!=edgeOf.end()&&edges[it->second].kind!=0&&!plan[it->second].empty()){build(it->second);dirty[edges[it->second].near]=dirty[edges[it->second].far]=1;}}}}
-  if(iter==29)return false;}}
+  std::vector<int> es,vs_,around_,shrink=badLedge;for(int ei:badLedge)if(edges[ei].kind==0)for(int v:{edges[ei].a,edges[ei].z})if(moved(v))vs_.push_back(v);
+  for(int fi:bad){faceEdges(fi,es);auto tier=[&](int ei){return std::min(edges[ei].kind,2);};int top=0;for(int ei:es)top=std::max(top,tier(ei));
+   for(int ei:es)if(iter>=30||tier(ei)==top)shrink.push_back(ei);
+   if(faces[fi].road&&(top==0||iter>=30))for(int k=0;k<3;k++)if(moved(faces[fi].weld[k]))vs_.push_back(faces[fi].weld[k]);}
+  std::sort(shrink.begin(),shrink.end());shrink.erase(std::unique(shrink.begin(),shrink.end()),shrink.end());
+  auto redo=[&](int ei){build(ei);dirty[edges[ei].near]=dirty[edges[ei].far]=1;ledgeDirty[ei]=1;};
+  for(int ei:shrink){const bool seam=edges[ei].kind>=2;scale[ei]*=seam?0.5:0.8;if(scale[ei]<(seam?0.2:0.1)||iter>=30)scale[ei]=0;redo(ei);if(edges[ei].kind==0)for(int v:{edges[ei].a,edges[ei].z})if(bent[v])around_.push_back(v);}
+  for(int v:vs_){cutScale[v]=iter<30&&cutScale[v]>0.1?cutScale[v]*0.8:0;around_.push_back(v);}
+  std::sort(around_.begin(),around_.end());around_.erase(std::unique(around_.begin(),around_.end()),around_.end());
+  for(int v:around_){placeCorner(v);for(int ei:outlineAt[v])redo(ei);for(int f:vertFaces[v]){dirty[f]=1;for(int k=0;k<3;k++){auto it=edgeOf.find(ekey(faces[f].weld[k],faces[f].weld[(k+1)%3]));if(it!=edgeOf.end())ledgeDirty[it->second]=1;
+   if(it!=edgeOf.end()&&edges[it->second].kind>=2&&!plan[it->second].empty())redo(it->second);}}}
+  if(iter==39)return false;}}
  if(opt.mergePairs)for(int fi:touched){if(mate[fi]>=0||faceTris[fi].empty())continue;int bestG=-1;double bestGain=0.05;std::vector<PV> bestPoly;std::vector<std::array<int,3>> bestTri;
   const double sign=area(faces[fi])>0?1:-1,wf=faceWorst[fi];
   for(int k=0;k<3;k++){int gi;std::vector<PV> mp;std::vector<std::array<int,3>> mt;double wm=0;if(!join(fi,k,gi,mp)||mate[gi]>=0||!triangulate(mp,sign,mt,&wm))continue;
