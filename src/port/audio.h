@@ -22,9 +22,6 @@ typedef struct AudioStream AudioStream;
 
 #define AUDIO_VOLUME_MAX 0
 #define AUDIO_VOLUME_MIN (-10000)
-#define AUDIO_PAN_LEFT (-10000)
-#define AUDIO_PAN_CENTER 0
-#define AUDIO_PAN_RIGHT 10000
 
 /* Opens the output device. channels is 1, 2, 4, 6 (5.1) or 8 (7.1). */
 BOOL Audio_Init(int sampleRate, int channels);
@@ -38,9 +35,6 @@ BOOL Audio_IsPaused(void);
    The export sets this after pausing and clears it before restoring the
    previous pause state. */
 void Audio_SetExportHold(BOOL hold);
-/* Sets the output channel count (2, 4, 6 or 8). Must be called before
-   Audio_Init, or the device is recreated on the next Audio_Init. */
-BOOL Audio_SetOutputChannels(int channels);
 /* Returns the current output channel count. */
 int Audio_GetOutputChannels(void);
 
@@ -66,38 +60,7 @@ DWORD Audio_GetPlayPosition(AudioBuffer *buffer);
 void Audio_SetPlayPosition(AudioBuffer *buffer, DWORD position);
 
 void Audio_SetVolume(AudioBuffer *buffer, LONG volume);
-void Audio_SetPan(AudioBuffer *buffer, LONG pan);
 void Audio_SetFrequency(AudioBuffer *buffer, DWORD frequency);
-
-/* ---- spatial audio ------------------------------------------------------- */
-
-/* Sets the 3D position (in arbitrary world units) of a sound source. The
-   mixer pans and attenuates the buffer based on the listener's position and
-   orientation (set with Audio_SetListener*). Default position is (0, 0, 0). */
-void Audio_SetPosition(AudioBuffer *buffer, float x, float y, float z);
-/* Gets the 3D position of a sound source. */
-void Audio_GetPosition(AudioBuffer *buffer, float *x, float *y, float *z);
-
-/* Sets the listener (camera) position and orientation. The listener is what
-   all spatial panning is relative to. Default position is (0, 0, 0), facing
-   down +Z with +Y up. */
-void Audio_SetListenerPosition(float x, float y, float z);
-void Audio_SetListenerOrientation(float fx, float fy, float fz,
-                                  float ux, float uy, float uz);
-void Audio_GetListenerPosition(float *x, float *y, float *z);
-void Audio_GetListenerOrientation(float *fx, float *fy, float *fz,
-                                  float *ux, float *uy, float *uz);
-
-/* Distance attenuation for spatial sounds. minDistance is where full volume
-   starts dropping off; maxDistance is where the sound is silent. rolloff
-   controls the curve (1.0 = linear inverse distance). Defaults:
-   minDistance=1.0, maxDistance=100.0, rolloff=1.0. */
-void Audio_SetMinDistance(AudioBuffer *buffer, float distance);
-void Audio_SetMaxDistance(AudioBuffer *buffer, float distance);
-void Audio_SetRolloffFactor(AudioBuffer *buffer, float rolloff);
-void Audio_GetMinDistance(AudioBuffer *buffer, float *distance);
-void Audio_GetMaxDistance(AudioBuffer *buffer, float *distance);
-void Audio_GetRolloffFactor(AudioBuffer *buffer, float *rolloff);
 
 /* ---- offline mix tap (replay video export) -------------------------------
    Audio_GetOutputRate returns 0 when audio is not initialized.

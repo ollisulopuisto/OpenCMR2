@@ -199,14 +199,6 @@ struct GfxExecutor {
     // OpenCMR2: directional shadows. `type` 0=off, 1=on; `bias` (0..100)
     // is the depth bias in hundredths of a depth unit.
     virtual void SetShadows(int, int) {}
-    // OpenCMR2: lens/camera "grime" post-process effects, applied after the
-    // scene is rendered. `video.chromatic_aberration` (0..100) is the strength
-    // of color fringing toward screen edges. `video.vignette` (0..100) is how
-    // much the corners and edges darken. `video.film_grain` (0..100) adds a
-    // subtle noise overlay for grit. SDL_GPU only.
-    virtual void SetChromaticAberration(int) {}
-    virtual void SetVignette(int) {}
-    virtual void SetFilmGrain(int) {}
     // OpenCMR2: depth of field. `enabled` turns it on/off, `focalDistance`
     // (0..100) is where the focus plane sits in depth, `focalRange` (0..100)
     // is how wide the in-focus band is, `maxBlur` (0..100) is the blur radius.

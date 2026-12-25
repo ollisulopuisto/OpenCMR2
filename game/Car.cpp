@@ -5617,7 +5617,6 @@ int View_FindFreeModeSlot(unsigned char view)
 // the new mode, or the unchanged one when nothing else is available.
 int View_IsModeAvailable(BYTE index, int mode);
 static FreeCam g_freeCam;
-static FreeCamInput g_freeCamInput;
 static double g_freeCamLastMs = 0;
 int View_FreeCamActive(void) { return g_freeCam.active ? 1 : 0; }
 void View_FreeCamStop(void) { g_freeCam.active = false; }

@@ -33,7 +33,7 @@ struct EnhancementOptions {
             else exportLight=value=="light";
             return true;
         }
-        if(key!="--road-crest-rounding"&&key!="--bank-rounding"&&key!="--smooth-cutouts"&&key!="--road-round-variation"&&key!="--capture-repeat"&&key!="--capture-tour"&&key!="--capture-stage"&&key!="--cockpit-cabin-hull"&&key!="--cockpit-full-interior"&&key!="--windshield-dirt-fine"&&key!="--particle-light"&&key!="--tail-light-amount"&&key!="--wiper-geometry"&&key!="--spectator-react"&&key!="--camera-shake-style"&&key!="--strip-hedge"&&key!="--generic-strips"&&key!="--tree-rows"&&key!="--camera-roll"&&key!="--sun-glare"&&key!="--textures"&&key!="--roads"&&key!="--tree-wind"&&key!="--car-names"&&key!="--trees"&&key!="--spectators"&&key!="--driver-names"&&key!="--cars"&&key!="--mods-dir"&&key!="--effect"&&key!="--attract-capture"&&key!="--capture-interval"&&key!="--capture-count"&&key!="--speed-fov"&&key!="--tunnel-vision"&&key!="--tunnel-lines"&&key!="--speed-motes-stretch"&&key!="--speed-motes-amount"&&key!="--speed-motes-size"&&key!="--dof-blur-max-px"&&key!="--speed-streak"&&key!="--speed-hold"&&key!="--tree-coverage"&&key!="--spectator-gain"&&key!="--cockpit-eye-shift"&&key!="--tree-coverage"&&key!="--spectator-gain"&&key!="--camera-move-chase"&&key!="--camera-move-cockpit"&&key!="--camera-move-car"&&key!="--fov-dolly-curve"&&key!="--tire-debris"&&key!="--dirt-cone"&&key!="--tail-light-beam"&&key!="--brake-glow-inset"&&key!="--tree-rustle"&&key!="--tree-match-lighting"&&key!="--spectator-irregular"&&key!="--tire-track-length"&&key!="--tire-track-history"&&key!="--camera-move-type"&&key!="--fov-preview"&&key!="--dof-focus-car"&&key!="--drone-speed-drop"&&key!="--drone-distance"&&key!="--speed-fov-cockpit"&&key!="--cockpit-blur-clear"&&key!="--test-preset"&&key!="--fog-amount"&&key!="--fog-glow"&&key!="--fog-clear"&&key!="--fog-lights"&&key!="--fog-cull"&&key!="--fog-probe"&&key!="--fog-spatial"&&key!="--brush-volume"&&key!="--fog-evolve"&&key!="--air-motes-amount"&&key!="--snow-glint"&&key!="--cockpit-door-extend"&&key!="--cockpit-extend-rear"&&key!="--cockpit-extend-probe"&&key!="--dump-interior"&&key!="--cockpit-mesh"&&key!="--windshield-crack-overlay"&&key!="--windshield-dirt-fade-cracked"&&key!="--tunnel-track"&&key!="--diag-replay-glass"&&key!="--replay-export")return false;
+        if(key!="--road-crest-rounding"&&key!="--bank-rounding"&&key!="--smooth-cutouts"&&key!="--road-round-variation"&&key!="--capture-repeat"&&key!="--capture-tour"&&key!="--capture-stage"&&key!="--cockpit-cabin-hull"&&key!="--cockpit-full-interior"&&key!="--windshield-dirt-fine"&&key!="--particle-light"&&key!="--tail-light-amount"&&key!="--wiper-geometry"&&key!="--spectator-react"&&key!="--camera-shake-style"&&key!="--strip-hedge"&&key!="--generic-strips"&&key!="--tree-rows"&&key!="--camera-roll"&&key!="--sun-glare"&&key!="--textures"&&key!="--roads"&&key!="--tree-wind"&&key!="--car-names"&&key!="--trees"&&key!="--spectators"&&key!="--driver-names"&&key!="--cars"&&key!="--mods-dir"&&key!="--effect"&&key!="--attract-capture"&&key!="--capture-interval"&&key!="--capture-count"&&key!="--speed-fov"&&key!="--tunnel-vision"&&key!="--tunnel-lines"&&key!="--dof-blur-max-px"&&key!="--speed-streak"&&key!="--speed-hold"&&key!="--tree-coverage"&&key!="--spectator-gain"&&key!="--cockpit-eye-shift"&&key!="--tree-coverage"&&key!="--spectator-gain"&&key!="--camera-move-chase"&&key!="--camera-move-cockpit"&&key!="--camera-move-car"&&key!="--fov-dolly-curve"&&key!="--tire-debris"&&key!="--dirt-cone"&&key!="--tail-light-beam"&&key!="--brake-glow-inset"&&key!="--tree-rustle"&&key!="--tree-match-lighting"&&key!="--spectator-irregular"&&key!="--tire-track-length"&&key!="--tire-track-history"&&key!="--camera-move-type"&&key!="--fov-preview"&&key!="--dof-focus-car"&&key!="--drone-speed-drop"&&key!="--drone-distance"&&key!="--speed-fov-cockpit"&&key!="--cockpit-blur-clear"&&key!="--test-preset"&&key!="--fog-amount"&&key!="--fog-glow"&&key!="--fog-clear"&&key!="--fog-lights"&&key!="--fog-cull"&&key!="--fog-probe"&&key!="--fog-spatial"&&key!="--brush-volume"&&key!="--fog-evolve"&&key!="--air-motes-amount"&&key!="--snow-glint"&&key!="--cockpit-door-extend"&&key!="--cockpit-extend-rear"&&key!="--cockpit-extend-probe"&&key!="--dump-interior"&&key!="--cockpit-mesh"&&key!="--windshield-crack-overlay"&&key!="--windshield-dirt-fade-cracked"&&key!="--tunnel-track"&&key!="--diag-replay-glass"&&key!="--replay-export")return false;
         if(equal==std::string::npos && i+1>=argc){error="Missing value for "+key;return true;}
         std::string value=equal==std::string::npos?argv[++i]:inlineValue;
         if(key=="--camera-shake-style"){if(value!="classic"&&value!="dynamic")error="--camera-shake-style expects classic or dynamic";else overrides["video.camera_shake_dynamic"]=value=="dynamic"?1:0;}
@@ -51,16 +51,16 @@ struct EnhancementOptions {
         if(key=="--driver-names"){if(value!="original"&&value!="real"&&value!="sidecar")error="--driver-names expects original, real or sidecar";else names=value;}
         if(key=="--effect"){
             auto at=value.find('=');std::string name=value.substr(0,at),v=at==value.npos?"":value.substr(at+1);
-            static const char *allowed[]={"dust_plume","body_dirt","dust_volume","volumetric_clouds","spatial_aa","metalfx_spatial","motion_blur","bloom","particles","shadows","depth_of_field","god_rays","color_grading","temporal_aa","speed_motes","debug_object_mask","vapor_trails","speed_lines","tunnel_lines","fog","air_motes"};
+            static const char *allowed[]={"dust_plume","body_dirt","dust_volume","volumetric_clouds","spatial_aa","metalfx_spatial","motion_blur","bloom","particles","shadows","depth_of_field","god_rays","color_grading","temporal_aa","debug_object_mask","vapor_trails","speed_lines","tunnel_lines","fog","air_motes"};
             bool known=false;for(auto key:allowed)if(name==key)known=true;
             if(!known||(v!="on"&&v!="off"))error="--effect expects a listed NAME=on/off";
             else overrides["video."+name]=v=="on";
         }
-        if(key=="--speed-fov"||key=="--speed-motes-stretch"||key=="--speed-motes-amount"||key=="--speed-motes-size"||key=="--dof-blur-max-px"){
+        if(key=="--speed-fov"||key=="--dof-blur-max-px"){
             char *end=nullptr;long n=strtol(value.c_str(),&end,10);
-            int hi=key=="--speed-fov"?500:key=="--speed-motes-stretch"?100:key=="--dof-blur-max-px"?40:key=="--speed-motes-size"?800:300,lo=key=="--dof-blur-max-px"?1:key=="--speed-motes-size"?50:0;
+            int hi=key=="--speed-fov"?500:40,lo=key=="--dof-blur-max-px"?1:0;
             if(value.empty()||*end||n<lo||n>hi)error=key+" expects "+std::to_string(lo)+".."+std::to_string(hi);
-            else overrides[key=="--speed-fov"?"video.speed_fov":key=="--speed-motes-stretch"?"video.speed_motes_stretch":key=="--dof-blur-max-px"?"video.dof_blur_max_px":key=="--speed-motes-size"?"video.speed_motes_size":"video.speed_motes_amount"]=(int)n;
+            else overrides[key=="--speed-fov"?"video.speed_fov":"video.dof_blur_max_px"]=(int)n;
         }
         if(key=="--cockpit-eye-shift"){
             char *end=nullptr;long n=strtol(value.c_str(),&end,10);   // signed: negative moves the eye the other way
@@ -312,7 +312,7 @@ struct EnhancementOptions {
         for(size_t i=0;i<=testPreset.size();++i)if(i==testPreset.size()||testPreset[i]==','){
             std::string part=testPreset.substr(begin,i-begin);begin=i+1;
             if(part=="overdo"){
-                static const std::pair<const char*,int> kOverdo[]={{"video.speed_motes",0},
+                static const std::pair<const char*,int> kOverdo[]={
                     {"video.speed_fov",100},{"video.speed_fov_hold",1},{"video.depth_of_field",0},{"video.dof_blur",100},{"video.dof_blur_max_px",16},{"video.tunnel_vision",130},{"video.tunnel_lines",1},{"video.motion_blur",0},{"video.motion_blur_amount",60},{"video.speed_streak",100},{"video.dof_focus_car",1}};
                 for(auto&e:kOverdo)if(!overrides.count(e.first))overrides[e.first]=e.second;
             } else if(part=="atmosphere"){
@@ -394,7 +394,7 @@ inline const char *EnhancementHelp(){return
 "  --effect NAME=on|off        Per-launch existing optional GPU effects:\n"
 "                              dust_plume,body_dirt,dust_volume,volumetric_clouds,spatial_aa,metalfx_spatial,\n"
 "                              motion_blur,bloom,particles,shadows,\n"
-"                              depth_of_field,god_rays,color_grading,temporal_aa,speed_motes,fog,air_motes\n"
+"                              depth_of_field,god_rays,color_grading,temporal_aa,fog,air_motes\n"
 "                              Requested is not proof of backend support;\n"
 "                              see runtime log. temporal_aa = PARTIAL stage (SDL_GPU only,\n"
 "                              camera reprojection, no object velocity), default off.\n"
@@ -419,9 +419,6 @@ inline const char *EnhancementHelp(){return
 "  --fov-preview 0|20..150     Debug: try an absolute video.fov number (legacy scale, 70 = original, higher = wider, not an angle); F10 row too; 0 = off\n"
 "  --dof-focus-car 0|1         Focus depth of field on the followed car (SDL_GPU; overdo sets 1); default 0 = fixed plane\n"
 
-"  --speed-motes-stretch 0..100 Stretch speed motes into radial streaks; needs --effect speed_motes=on\n"
-"  --speed-motes-amount 0..300 Percent of the normal mote spawn rate (live cap 64 at 100, up to 192 at 300)\n"
-"  --speed-motes-size 50..800  Mote size in percent (default 100)\n"
 "  --dof-blur-max-px 1..40     Blur radius in pixels when dof_blur is 100 (default 4)\n"
 "  --camera-move-chase|--camera-move-cockpit|--camera-move-car -200..200  Move that camera family along its forward axis by this many 0.05 model unit steps at full speed, blending from 0 standing still; + forward, - back (default 0; visual only)\n"
 "  --camera-move-type TYPE=VALUE  Per camera type (1 2 3 4 5 6 10; repeatable): same as the family move, replaces the family value for that type when not 0\n"
@@ -454,7 +451,7 @@ inline const char *EnhancementHelp(){return
 "  --windshield-dirt-fade-cracked 0|1\n                             Dim the windshield dirt film to half strength on cracked (state 1) glass (default 0; broken glass always hides the dirt)\n"
 "  --wiper-geometry 0|1        Wipers clean the real blade sweep of each car's cockpit wipers (default 1; 0 = old fixed-pivot approximation)\n"
 "  --cockpit-extend-probe 0|1  One-shot cockpit extension visibility diagnostic: logs where the door-card edge and extension strips land on screen (default 0; log only)\n"
-"  --test-preset overdo        Exaggerated diagnostic look for speed lines/streak, FOV, DoF, tunnel vision 130 with lines (legacy motes off; add --effect speed_motes=on)\n"
+"  --test-preset overdo        Exaggerated diagnostic look for speed lines/streak, FOV, DoF, tunnel vision 130 with lines\n"
 "  --test-preset atmosphere    The accepted atmosphere set plus the effects under test: fog 100 with full sun\n"
 "                              glow, near clear 60, spatial pockets, clearing toward the finish, fog light\n"
 "                              response, snow glints, air motes 500%%, god rays 80 (combine: overdo,atmosphere)\n"
