@@ -5,7 +5,6 @@
 #include "SceneryPack.h"
 #include "RoadCrestDraw.h"
 #include <cmath>
-#include "CrowdSelection.h"
 #include "ScenerySHA256.h"
 #include "SceneryPackFormat.h"
 #include "ScenerySourceFit.h"

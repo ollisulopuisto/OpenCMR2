@@ -976,7 +976,6 @@ void ChaseCamera_BuildMatrix(CameraRecord *pObj, FixMatrix *pRef)
             pObj->matrix.position.y += (int)lroundf((pObj->matrix.up.y * ds.outUp + pObj->matrix.right.y * ds.outRight));
             pObj->matrix.position.z += (int)lroundf((pObj->matrix.up.z * ds.outUp + pObj->matrix.right.z * ds.outRight));
         } else if (amp > 0) {
-            static FixVector shakeTarget;
             static FixVector shakeCurrent;
             static int shakeFrame = 0;
             FixVector jitter;

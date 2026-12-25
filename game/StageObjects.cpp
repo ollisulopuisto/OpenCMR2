@@ -15046,13 +15046,12 @@ void StageWeather_DrawViewPrecipitation(int index, int view)
         // looking toward it - forward scatter) and brighten inside car light
         // beams. Per-flake phase from its own sway cycle, deterministic.
         int glintAmount = Sys_GetOption("video.snow_glint", 100);
-        float fwdScatter = 0.f, sunLevelF = 0.f, sunDirX = 0.f, sunDirY = 0.f, sunDirZ = 0.f;
+        float fwdScatter = 0.f, sunLevelF = 0.f;
         if (glintAmount > 0) {
             FixVector sunV;
             StageObject_GetRotatedStageLightVector(&sunV);
             float sl = sqrtf((float)sunV.x * sunV.x + (float)sunV.y * sunV.y + (float)sunV.z * sunV.z);
             if (sl > 1e-3f) {
-                sunDirX = sunV.x / sl; sunDirY = sunV.y / sl; sunDirZ = sunV.z / sl;
                 int wl = StageObject_GetWeatherLightIntensity();
                 sunLevelF = wl <= 0 ? 0.f : wl >= 0x10000 ? 1.f : wl / 65536.f;
                 if (g_viewNodes[view]) {

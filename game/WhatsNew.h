@@ -33,15 +33,4 @@ inline const WhatsNewLine *WhatsNew_Lines(int &count)
     count = (int)(sizeof(lines) / sizeof(*lines));
     return lines;
 }
-// How many lines a user who last saw seenRevision has not been shown yet.
-inline int WhatsNew_UnseenCount(int seenRevision)
-{
-    int n;
-    const WhatsNewLine *lines = WhatsNew_Lines(n);
-    int unseen = 0;
-    for (int i = 0; i < n; i++)
-        if (lines[i].revision > seenRevision)
-            unseen++;
-    return unseen;
-}
 #endif

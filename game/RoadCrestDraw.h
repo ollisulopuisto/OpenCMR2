@@ -22,7 +22,6 @@ int RoadCrest_Fixed(int x, int y, int z);  // fixed scenery and marks on the gro
 int RoadCrest_Loose(int x, int y, int z);  // things that can leave the ground: fades out by 1.5 above it
 // Car nodes: Place adds the car's offsets to its scene nodes right after they
 // were written; Restore takes them off again (before a simulation step).
-void RoadCrest_ForgetCar(int car);
 void RoadCrest_PlaceCar(int car);
 void RoadCrest_RestoreCars();
 int RoadCrest_CarBody(int car);            // offset of the car's body now
