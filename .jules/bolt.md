@@ -237,3 +237,12 @@ field construction took 4.055 → 3.963, 4.858 → 4.357 and 5.805 → 4.866 ms
 (12 alternating pairs per fixture, GCC 11.4 on Linux x86-64). The displaced
 models matched byte for byte. This measures bank field construction, not full
 loading time or frame rate.
+
+## 2026-12-25 - Reuse blur scratch when smoothing cutout textures
+
+After the vertical pass, reuse the dead horizontal buffer to select the
+coverage threshold. The blurred pixels stay in order for colour and alpha
+reconstruction. This drops one full float buffer: 25% less scratch for the
+smoothing pass. Three synthetic cutouts ran in 0.236 → 0.223, 3.879 → 3.414
+and 31.286 → 28.118 ms (12 alternating pairs per size, GCC 11.4 Linux x86-64)
+with identical RGBA output. This is texture preparation, not drawing or FPS.
