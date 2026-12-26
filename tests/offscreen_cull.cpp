@@ -5,6 +5,9 @@
 // triangles or index past their vertices are recorded as before. Links gfx_core.cpp with a capturing
 // executor, like tests/scenery_pack_runtime.cpp.
 #include "render/gfx_internal.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -54,7 +57,7 @@ static GfxVertex V(float x, float y, float z)
     return v;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     if (!Gfx_SetVideoMode(640, 480, FALSE)) {
         puts("FAIL: video mode");
@@ -161,6 +164,79 @@ int main(void)
         Gfx_SetOffscreenCull(FALSE);
         CHECK(Recorded([&]() { setUp(); Gfx_DrawPrimitiveInBox(GFX_TRIANGLELIST, out, 3, outBox); }) == 1);
         Gfx_SetOffscreenCull(TRUE);
+    }
+
+    // One reflection batch: the same transforms may be set repeatedly by the caller.
+    // Changing any cull input, restoring a state, or resetting the video mode must take effect.
+    {
+        GfxVertex edge[3] = {V(11, 0, 10), V(11, 1, 10), V(11.1f, 0, 10)};
+        const auto draw = [&] { Gfx_DrawPrimitive(GFX_TRIANGLELIST, edge, 3); };
+        setUp();
+        CHECK(Recorded(draw) == 1);
+        CHECK(Recorded(draw) == 1);
+        GfxViewport narrowMargin = viewport;
+        narrowMargin.width = 128;
+        Gfx_SetViewport(&narrowMargin);
+        CHECK(Recorded(draw) == 0);
+        Gfx_PushState();
+        Gfx_SetViewport(&viewport);
+        CHECK(Recorded(draw) == 1);
+        Gfx_PopState();
+        CHECK(Recorded(draw) == 0);
+        GfxMatrix shifted = identity;
+        shifted._41 = -3;
+        for (int which : {GFX_TRANSFORM_WORLD, GFX_TRANSFORM_VIEW}) {
+            Gfx_SetTransform(which, &shifted);
+            CHECK(Recorded(draw) == 1);
+            Gfx_SetTransform(which, &identity);
+            CHECK(Recorded(draw) == 0);
+        }
+        GfxMatrix wider = projection;
+        wider._11 = 0.8f;
+        Gfx_SetTransform(GFX_TRANSFORM_PROJECTION, &wider);
+        CHECK(Recorded(draw) == 1);
+        Gfx_SetTransform(GFX_TRANSFORM_PROJECTION, &projection);
+        CHECK(Recorded(draw) == 0);
+        // A point near the camera is visible after ResetState switches to identity projection.
+        GfxVertex near[3] = {V(0, 0, -0.5f), V(0.5f, 0, -0.5f), V(0, 0.5f, -0.5f)};
+        const auto nearDraw = [&] { Gfx_DrawPrimitive(GFX_TRIANGLELIST, near, 3); };
+        CHECK(Recorded(nearDraw) == 0);
+        CHECK(Gfx_SetVideoMode(800, 600, FALSE));
+        CHECK(Recorded(nearDraw) == 1);
+    }
+
+    // Optional local microbenchmark, in ns/draw. Set a positive local cutoff to
+    // check repeated world transforms; normal CTest has no timing threshold.
+    if (argc > 1) {
+        using Clock = std::chrono::steady_clock;
+        constexpr int count = 500000;
+        GfxVertex out[3] = {V(20, 0, 10), V(30, 0, 10), V(25, 1, 10)};
+        const float box[6] = {20, 0, 10, 30, 1, 10};
+        std::array<GfxMatrix, 64> worlds;
+        for (size_t i = 0; i < worlds.size(); ++i) {
+            worlds[i] = identity;
+            worlds[i]._41 = float(i) / float(worlds.size());
+        }
+        for (int drawsPerWorld : {0, 4, 1}) {
+            setUp();
+            std::array<double, 7> ns;
+            const DWORD before = Gfx_GetCulledDraws();
+            for (double &sample : ns) {
+                const auto start = Clock::now();
+                for (int i = 0; i < count; ++i) {
+                    const size_t world = drawsPerWorld ? (i / drawsPerWorld) % worlds.size() : 0;
+                    Gfx_SetTransform(GFX_TRANSFORM_WORLD, &worlds[world]);
+                    Gfx_DrawPrimitiveInBox(GFX_TRIANGLELIST, out, 3, box);
+                }
+                sample = std::chrono::duration<double, std::nano>(Clock::now() - start).count() / count;
+            }
+            std::sort(ns.begin(), ns.end());
+            CHECK(Gfx_GetCulledDraws() - before == count * ns.size());
+            printf("%s: %.2f ns/draw\n", drawsPerWorld == 4 ? "Four draws per world" :
+                   drawsPerWorld == 1 ? "New world each draw" : "Repeated world", ns[3]);
+            if (!drawsPerWorld && atof(argv[1]) > 0)
+                CHECK(ns[3] < atof(argv[1]));
+        }
     }
 
     // Off (every other pass): everything is recorded.
