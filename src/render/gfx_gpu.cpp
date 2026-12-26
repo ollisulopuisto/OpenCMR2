@@ -3658,7 +3658,7 @@ struct Executor : GfxExecutor {
     // the GPU's timing.
     void CollectReadback(GfxReadback &readback) override
     {
-        bool wait = Gfx_FrameHashWanted();
+        bool wait = readback.wait || Gfx_FrameHashWanted();
         for (;;) {
             Readback *oldest = NULL;
             for (Readback &r : readbacks)
