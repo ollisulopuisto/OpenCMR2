@@ -1,3 +1,28 @@
+# Smoother bends: the road's edge and the verge's edge are one curve each (25 December 2026)
+
+Owner: "corners still appear kinda sharp", then on France 1 "still not smooth curves?". Drawing only, game/RoadRounding.h. Causes found:
+- The verge's outer edge (gravel | grass) lost nearly all its curve points to the triangle budget: its triangles were ranked as "beyond
+  the verge" and dropped first, while cross seams between road tiles, which nobody sees, kept theirs.
+- `variation` scaled the curve on both sides of a corner and left up to half of the turn as a kink. Corners from 60 degrees were skipped.
+- Road corners were short arcs between straight pieces, and on thin strips and banked bends the arc was shrunk because it crossed a diagonal.
+Now each chain of edges is bent as one elastic strip (least bending within the narrowing limits, up to 100 degree corners); tight bends stay
+tight. The limits are unchanged (0.5 m / 8%, in sharp corners 1.0 m / 12%). The verge, like the road, only bends toward the road: bent the other way
+it climbed the bank and looked like a step. Two triangles of a strip are cut together when needed; cross seams get no points.
+Measured on all 86 stages with a route, variation 60. "Angular" = over 6 degrees in 2 m and over twice the bend's even share:
+road edge 175,706 originally, 10,766 before, 5,730 now; verge edge (France, Finland, Japan 12 by texture name) 30,787, 23,121, 6,756.
+France 1: road 107 -> 44, verge 1,271 -> 187. The older count (over 12 degrees in 7 m) also counts tight round bends: 353 -> 334 and
+653 -> 462 there; it rises on 15 stages, seen on Sweden 1, where lay-by corners of 80-99 degrees that used to be skipped are now arcs.
+Never wider than the real road (0.000 m on every stage), no new open edges or overlaps, surface within 4.5 cm; road area given up 1.43%, at most
+0.94 m. Triangles 9% fewer (France 1 35,447 -> 32,579), vertices 4% fewer; worst stage Greece 5 +8% and +9%. Rounding on the M2: France 1
+293 -> 234 ms, Greece 1 the slowest 245 -> 584 ms. Test: tests/road_bends.cpp (synthetic bends, side road, sector seam; red before).
+Still angular: lone corners near 70 degrees and hairpins on 6 m roads (the narrowing limit), lay-by and texture block corners (meant), and
+places where the original has a zero-area triangle on the edge (France 1 at 1421,534). NOT seen in the game yet.
+- A crash the tests had not seen: about every second start of France 1 with the first version ended in Sector_NearestCornerHeight. The
+  game makes a part of a mesh at every change of texture and has room for 50; the verge ledges, written in edge order, made up to 74 and
+  the rest went over the detail level behind the list. The ledges are now laid by texture (at most 46 on the 86 render models, 28 in
+  France 1), and Mesh_BuildParts sorts or cuts a mesh that does not fit, whatever made it. Main was at exactly 50 at worst. Also: a part
+  made only of vertices past the 999th had no first vertex. Tests: mesh_parts (the original writes over what follows), road_bends.
+
 # Drawing tests wait for their picture (26 December 2026)
 
 fog_beam_render failed now and then, each time on another check. Gfx_ReadBackBuffer never waits: when the graphics chip is behind, it
@@ -335,7 +360,8 @@ crests their full smoothness (50,927 -> 74,850 triangles without banks). With ba
 Looked at: France 1 (54 points) and nine points each on Finland 4, Greece 4, Italy 5, UK 3, Australia 5, Sweden 4, Kenya 3 and arcade 1:
 no gaps, walls straight. Frame rate on the M2, France 1 demo, on and off alternating: 107.7-109.6 against 107.7-109.9 fps (one run
 of 64.8 with banks on, while an iPad install ran, was not repeatable). Not looked at: driving up a bank.
-The angular inside corner in the owner's picture was perspective: the original road edge turns 19-23 degrees there, the drawn one 5 at most.
+WRONG, corrected 25 December: "the angular inside corner in the owner's picture was perspective". The bends really were angular, see the entry
+on smoother bends at the top: verge edges lost their curves to the triangle budget and road corners were short arcs between straight pieces.
 # Windows: prepared 3D trees and spectators were rejected for their path separators (24 December 2026)
 
 convert.py wrote manifest paths with the system's separator; the game refuses a backslash (SafePath), so no tree or spectator of a pack

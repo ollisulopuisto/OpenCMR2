@@ -301,7 +301,7 @@ static void Loaders(DamagedFiles &files)
     full.pTriangles = triangles.data();
     full.triangleCount = 51;
     Mesh_BuildParts(&full);     // the fifty-first went over the fields that follow
-    REQUIRE(full.partCount == 0 && full.pParts[0] == NULL);
+    REQUIRE(full.partCount == 2 && full.triangleCount == 51 && full.lodIndex == 0);   // sorted by texture (tests/mesh_parts.cpp)
 }
 
 static std::string expected;
