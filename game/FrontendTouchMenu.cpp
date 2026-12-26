@@ -26,7 +26,7 @@ static char s_responseRow[48];
 extern Menu g_menu0x0081f118; // main Options menu
 extern void FrontendMenu_ReturnToParent(Menu *pMenu, int param);
 
-static const char *TouchModeText(int v) { return v == 1 ? "buttons" : v == 0 ? "rails" : "sectors"; }
+static const char *TouchModeText(int v) { return v == 1 ? "buttons" : v == 0 ? "rails" : v == 3 ? "flicks" : "sectors"; }
 // Stored as the hand the layout is for: "left" (1) steers with the right thumb and has the pedals on the left.
 static const char *TouchHandText(int v) { return v == 1 ? "right" : "left"; }
 static const char *TouchPadsText(int v) { return v == 1 ? "on" : v == 2 ? "off" : "auto"; }
@@ -61,7 +61,7 @@ static void FrontendMenu_CycleTouchSetting(Menu *, MenuItem *item, const char *k
     (void)item;
 }
 
-void FrontendMenu_CycleTouchMode(Menu *m, MenuItem *item) { FrontendMenu_CycleTouchSetting(m, item, "input.touch_mode", 3, 2); }
+void FrontendMenu_CycleTouchMode(Menu *m, MenuItem *item) { FrontendMenu_CycleTouchSetting(m, item, "input.touch_mode", 4, 2); }
 void FrontendMenu_CycleTouchTravel(Menu *m, MenuItem *item) { FrontendMenu_CycleTouchSetting(m, item, "input.touch_travel", 3, 1); }
 void FrontendMenu_CycleTouchCurve(Menu *m, MenuItem *item) { FrontendMenu_CycleTouchSetting(m, item, "input.touch_curve", 5, 2); }
 void FrontendMenu_CycleTouchResponse(Menu *m, MenuItem *item) { FrontendMenu_CycleTouchSetting(m, item, "input.touch_response", 2); }

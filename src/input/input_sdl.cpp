@@ -178,7 +178,8 @@ void LoadTouchConfig()
     // The frontend touch menu writes ints; the original strings stay accepted.
     const char *mode = Platform_GetSetting("input.touch_mode", "sectors");
     config.mode = (strcmp(mode, "classic") == 0 || strcmp(mode, "1") == 0) ? TOUCH_MODE_CLASSIC
-                  : (strcmp(mode, "floating") == 0 || strcmp(mode, "0") == 0) ? TOUCH_MODE_FLOATING : TOUCH_MODE_SECTORS;
+                  : (strcmp(mode, "floating") == 0 || strcmp(mode, "0") == 0) ? TOUCH_MODE_FLOATING
+                  : (strcmp(mode, "flicks") == 0 || strcmp(mode, "3") == 0) ? TOUCH_MODE_FLICKS : TOUCH_MODE_SECTORS;
     const char *hand = Platform_GetSetting("input.touch_handed", "left");
     config.hand = (strcmp(hand, "left") == 0 || strcmp(hand, "1") == 0) ? TOUCH_HAND_LEFT : TOUCH_HAND_RIGHT;
     // Pause, camera and gears: a tablet has no keys for them.
@@ -234,6 +235,7 @@ void FreshTouchControls()
 {
     TouchControls fresh;
     fresh.KeepPlaces(s_touchControls);
+    fresh.SetTime((double)SDL_GetTicks());
     s_touchControls = fresh;
 }
 
@@ -350,6 +352,17 @@ int Input_GetTouchPads(TouchPadView *pads, int maxPads, int *windowW, int *windo
             FillPadView(shown, (float)w, (float)h, basis, 10 + i, &pads[n]);
             pads[n].pressed = held[i].active ? 1 : 0;
             pads[n++].sector = held[i].sector;
+        }
+        return n;
+    }
+    if (s_touchControls.Config().mode == TOUCH_MODE_FLICKS) {
+        for (int side = 0; side < 2 && n < maxPads; side++) {
+            TouchPad shown = s_touchControls.FlickPad(side);
+            const bool held = shown.active;
+            shown.active = true;
+            FillPadView(shown, (float)w, (float)h, basis, 12, &pads[n]);
+            pads[n].pressed = held ? 1 : 0;
+            pads[n++].sector = shown.sector;
         }
         return n;
     }
@@ -1040,6 +1053,7 @@ void Input_ReloadBindings(void)
 extern "C" void Input_Update(void)
 {
     EnsureInit();
+    s_touchControls.SetTime((double)SDL_GetTicks());
     // A press lasts one input sample, followed by a release sample even if
     // two taps arrive quickly. Never turn a swipe into held-key repeat.
     s_touchCurrentKey = 0;
@@ -1354,6 +1368,7 @@ extern "C" int Input_TouchEvent(int type, long long fingerId, float x, float y)
     }
     UpdateTouchScreen();
     int id = (int)(fingerId & 0x7fffffff);
+    s_touchControls.SetTime((double)SDL_GetTicks());
     if (type == 0)
         s_touchControls.PointerDown(id, x, y);
     else if (type == 1)
