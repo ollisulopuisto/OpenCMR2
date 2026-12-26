@@ -25,6 +25,8 @@ static char s_responseRow[48];
 
 extern Menu g_menu0x0081f118; // main Options menu
 extern void FrontendMenu_ReturnToParent(Menu *pMenu, int param);
+extern void FrontendScroller_UpdateMain(Menu *pMenu);
+extern void FrontendMenu_DrawOptions(Menu *pMenu);
 
 static const char *TouchModeText(int v) { return v == 1 ? "buttons" : v == 0 ? "rails" : v == 3 ? "flicks" : "sectors"; }
 // Stored as the hand the layout is for: "left" (1) steers with the right thumb and has the pedals on the left.
@@ -77,15 +79,17 @@ void FrontendMenu_EnterTouchControls(Menu *, int)
 void FrontendMenu_BuildTouchControls(void)
 {
     Menu_Init(&g_menuTouchControls, s_touchMenuTitle, 0, 0, &g_menu0x0081f118, NULL, 1, 0, 1);
-    Menu_AddItemType1(&g_menuTouchControls, s_modeRow, -1, (MenuItemAction)FrontendMenu_CycleTouchMode, -1);
-    Menu_AddItemType1(&g_menuTouchControls, s_travelRow, -1, (MenuItemAction)FrontendMenu_CycleTouchTravel, -1);
-    Menu_AddItemType1(&g_menuTouchControls, s_curveRow, -1, (MenuItemAction)FrontendMenu_CycleTouchCurve, -1);
-    Menu_AddItemType1(&g_menuTouchControls, s_responseRow, -1, (MenuItemAction)FrontendMenu_CycleTouchResponse, -1);
-    Menu_AddItemType1(&g_menuTouchControls, s_handRow, -1, (MenuItemAction)FrontendMenu_CycleTouchHand, -1);
-    Menu_AddItemType1(&g_menuTouchControls, s_padsRow, -1, (MenuItemAction)FrontendMenu_CycleTouchPads, -1);
-    Menu_AddItemType1(&g_menuTouchControls, s_barRow, -1, (MenuItemAction)FrontendMenu_CycleTouchBar, -1);
+    // Type 4: a tap runs the action and the page stays. Type 1 goes back to the parent after it.
+    Menu_AddItemType4(&g_menuTouchControls, s_modeRow, -1, (MenuItemAction)FrontendMenu_CycleTouchMode, -1);
+    Menu_AddItemType4(&g_menuTouchControls, s_travelRow, -1, (MenuItemAction)FrontendMenu_CycleTouchTravel, -1);
+    Menu_AddItemType4(&g_menuTouchControls, s_curveRow, -1, (MenuItemAction)FrontendMenu_CycleTouchCurve, -1);
+    Menu_AddItemType4(&g_menuTouchControls, s_responseRow, -1, (MenuItemAction)FrontendMenu_CycleTouchResponse, -1);
+    Menu_AddItemType4(&g_menuTouchControls, s_handRow, -1, (MenuItemAction)FrontendMenu_CycleTouchHand, -1);
+    Menu_AddItemType4(&g_menuTouchControls, s_padsRow, -1, (MenuItemAction)FrontendMenu_CycleTouchPads, -1);
+    Menu_AddItemType4(&g_menuTouchControls, s_barRow, -1, (MenuItemAction)FrontendMenu_CycleTouchBar, -1);
     Menu_AddItemType1(&g_menuTouchControls, 0, 0x67, (MenuItemAction)FrontendMenu_ReturnToParent, -1);
-    Menu_SetCallbacks(&g_menuTouchControls, (MenuCallback)FrontendMenu_EnterTouchControls, NULL, NULL, NULL);
+    Menu_SetCallbacks(&g_menuTouchControls, (MenuCallback)FrontendMenu_EnterTouchControls, (MenuCallback)FrontendScroller_UpdateMain,
+                      (MenuCallback)FrontendMenu_DrawOptions, NULL);   // without a draw callback the page was blank
     Menu_ValidateCursor(&g_menuTouchControls, 0);
     FrontendMenu_RefreshTouchRows();
 }

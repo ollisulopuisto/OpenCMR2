@@ -4,7 +4,13 @@
 #include "Input.h"
 #include "Menu.h"
 #include "FrontendDraw.h"
+#include "platform/testing.h"
+#include <chrono>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
 #include <cstring>
 
 extern void FrontendMenu_BuildOptions();
@@ -14,7 +20,7 @@ extern Menu *FrontendMenu_GetQuitTransition();
 extern char *FrontendMenu_WhatsNewText();
 extern MenuScroller *FrontendScroller_GetMainScroller();
 extern Menu *g_pMenu0x00818abc;   // the menu on screen
-extern Menu g_menu0x0081f118, g_menu0x0081d6d8, g_menu0x00823df8;
+extern Menu g_menu0x0081f118, g_menu0x0081d6d8, g_menu0x00823df8, g_menuTouchControls;
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "frontend real menus: line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 
@@ -28,6 +34,13 @@ static void Open(Menu *menu)
 
 int main()
 {
+    // The rows save what they change: into a folder of the test's own.
+    const std::filesystem::path own = std::filesystem::temp_directory_path() / ("cmr-menus-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::create_directories(own);
+    struct Remove { std::filesystem::path dir; ~Remove() { std::error_code e; std::filesystem::remove_all(dir, e); } } remove{own};
+    const std::string user = own.string() + "/";
+    std::ofstream(user + "opencmr2.ini") << "[input]\n";
+    Platform_SetTestUserDir(user.c_str());
     // Options > What's new opens the changelog. As a type 1 row its select went back to the parent instead,
     // so the screen never opened and Options closed.
     FrontendMenu_BuildOptions();
@@ -43,6 +56,36 @@ int main()
     CHECK(screen == FrontendMenu_GetWhatsNew());
     CHECK(Menu_Update(screen, 0) == nullptr);
     CHECK(Menu_Update(screen, MENU_INPUT_BACK) == options);
+
+    // Every page a row of Options opens can be drawn. Touch controls had no draw callback: a blank screen on the iPad.
+    for (int i = 0; i < options->itemCount; i++) {
+        const Menu *page = options->items[i].type == 2 ? options->items[i].pSubMenu : nullptr;
+        if (page && page->itemCount > 0) CHECK(page->pfnCallback2 != nullptr);
+    }
+    // Its rows change a setting and stay on the page; only Back leaves it. All four pad styles can be reached.
+    Menu *touch = &g_menuTouchControls;
+    CHECK(touch->itemCount == 8);
+    Open(touch);
+    Menu_Update(touch, 0);
+    const char *styles[] = {"sectors", "flicks", "rails", "buttons", "sectors"};
+    for (const char *style : styles) {
+        CHECK(strstr(touch->items[0].text, style) != nullptr);
+        touch->cursor = 0;
+        CHECK(Menu_Update(touch, MENU_INPUT_SELECT) == nullptr);
+    }
+    for (int i = 1; i < 7; i++) {
+        char before[64];
+        snprintf(before, sizeof before, "%s", touch->items[i].text);
+        touch->cursor = (char)i;
+        CHECK(Menu_Update(touch, MENU_INPUT_SELECT) == nullptr);
+        CHECK(strcmp(before, touch->items[i].text) != 0);
+    }
+    touch->cursor = 7;
+    CHECK(Menu_Update(touch, MENU_INPUT_SELECT) == options);
+    CHECK(Menu_Update(touch, MENU_INPUT_BACK) == options);
+    std::ifstream file(own / "opencmr2.ini");
+    const std::string saved((std::istreambuf_iterator<char>(file)), {});
+    CHECK(saved.find("touch_mode = 3") != std::string::npos && saved.find("touch_curve = 3") != std::string::npos);   // and remembered
 
     // "Quit?": starts on No, and every arrow reaches the other answer.
     FrontendMenu_BuildQuitConfirmation();

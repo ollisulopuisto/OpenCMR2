@@ -1,3 +1,11 @@
+# iPad: the Touch controls page is drawn (26 December 2026)
+
+The owner opened Options > Touch controls to try the flicks: a blank screen. The page never had a draw callback, since it was made; and
+its rows were of type 1, which goes back to the parent after every tap. So pad style, steering curve and travel could not be chosen on
+the iPad at all. The rows now stay on the page (type 4) and it is drawn like Options. The tests ran the settings, never the page:
+touch_menus now taps through it, frontend_real_menus checks that every page Options opens can be drawn and that all four pad styles
+come round. Both fail with the old page. UNVERIFIED: on the iPad.
+
 # iPad: the flick limit set from the owner's thumbs (26 December 2026)
 
 A recorded drive (Finland 1, 75 s, sectors, before the flicks): the resting place of the steering thumb moves under 3 mm in a minute,
