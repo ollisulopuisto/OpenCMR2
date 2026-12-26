@@ -1,3 +1,10 @@
+# --drive-log: what the player's car does, to compare controls (26 December 2026)
+
+The owner's idea, after three rounds of guessing at the iPad's steering: record how they drive on the Mac and match the touch controls to
+it. --drive-log 1 (diagnostics.drive_log, off) writes drive.csv in the user directory, a row per physics step (DriveLog.cpp): speed, front
+wheel angle, steering asked for, gas and brake as the engine and brakes get them, handbrake, gear, place, slip angle. Reads only.
+Test: drive_log.
+
 # iPad: the Touch controls page is drawn (26 December 2026)
 
 The owner opened Options > Touch controls to try the flicks: a blank screen. The page never had a draw callback, since it was made; and

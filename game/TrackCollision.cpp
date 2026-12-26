@@ -1,4 +1,5 @@
 #include <math.h>
+#include "DriveLog.h"
 #include "StageFiles.h"
 #include "Sector.h"
 #include "CallbackState.h"
@@ -1453,6 +1454,7 @@ void AutoGear_UpdateCarGearState(Car *pCar)
             t = -g_unk0x00592160;
     }
     g_pAutoGearCar->renderSteeringAngle = (short)FTOI(__int64, X87S_MUL((double)t, g_fixedDegreesToAngle12));
+    DriveLog_Step(g_pAutoGearCar);   // OpenCMR2 diagnostics: --drive-log
 }
 
 // Camera samples only valid collision terrain. No default car-height fallback:

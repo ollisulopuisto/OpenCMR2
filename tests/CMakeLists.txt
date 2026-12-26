@@ -1145,3 +1145,7 @@ add_executable(mesh_parts_test mesh_parts.cpp ${PROJECT_SOURCE_DIR}/game/Mesh.cp
 target_include_directories(mesh_parts_test PRIVATE ${PROJECT_SOURCE_DIR}/game ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/src/port/compat)
 target_compile_options(mesh_parts_test PRIVATE "SHELL:-include ${PROJECT_SOURCE_DIR}/src/port/types.h" -fms-extensions)
 add_test(NAME mesh_parts COMMAND mesh_parts_test)
+
+add_executable(drive_log_test drive_log.cpp)
+target_include_directories(drive_log_test PRIVATE ${PROJECT_SOURCE_DIR}/game)
+add_test(NAME drive_log COMMAND drive_log_test)
