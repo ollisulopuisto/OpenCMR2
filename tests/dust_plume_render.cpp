@@ -115,6 +115,7 @@ int main(int argc, char **argv)
     testWindow = SDL_CreateWindow("dust plume rendered pixels", W, H, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
     require(testWindow != NULL, SDL_GetError());
     require(Gfx_SetVideoMode(W, H, FALSE), "video mode");
+    Gfx_SetReadBackWait(TRUE);   // this frame's picture, however far behind the graphics chip is
 
     GfxViewport vp = { 0, 0, W, H, 0.f, 1.f };
     Gfx_SetViewport(&vp);

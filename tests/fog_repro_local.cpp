@@ -228,6 +228,7 @@ int main(int argc, char **argv) {
     testWindow = SDL_CreateWindow("fog repro", W, H, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
     require(testWindow != NULL, SDL_GetError());
     require(Gfx_SetVideoMode(W, H, FALSE), "video mode");
+    Gfx_SetReadBackWait(TRUE);
     static Graphics gfx; memset(&gfx, 0, sizeof gfx); gfx.resX = W; gfx.resY = H; g_pGraphics = &gfx;
     memset(&g_texManager, 0, sizeof g_texManager);
     g_texManager.fixedProjection[0] = 0x10000; g_texManager.fixedProjection[5] = 0x10000;

@@ -621,6 +621,9 @@ GfxTexture *Gfx_GetCubeFace(GfxTexture *cube, int face);
    bottom), the copy taken at the end of the previous frame. Returns 0 when
    there is none yet for a rectangle of that size. */
 BOOL Gfx_ReadBackBuffer(int x, int y, int width, int height, DWORD *pixels);
+/* With wait, Gfx_ReadBackBuffer waits until the graphics chip has finished the previous frame. Without, as the game wants it, a chip
+   that is behind gives an older frame's picture. For tests, which compare one frame with the next. */
+void Gfx_SetReadBackWait(BOOL wait);
 
 #ifdef __cplusplus
 }

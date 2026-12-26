@@ -1489,6 +1489,11 @@ extern "C" void Gfx_GenerateMipmaps(GfxTexture *texture)
     texture->dirty = true;
 }
 
+extern "C" void Gfx_SetReadBackWait(BOOL wait)
+{
+    s_readback.wait = wait != 0;
+}
+
 extern "C" BOOL Gfx_ReadBackBuffer(int x, int y, int width, int height, DWORD *pixels)
 {
     if (s_executor != NULL)
