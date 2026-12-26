@@ -94,13 +94,22 @@ struct Asset { std::map<const Mesh*,std::shared_ptr<Fitted>> fitted; std::map<st
 std::vector<Asset> assets;
 std::unordered_map<const Mesh*,bool> stackedMeshes; // per stage mesh: do its two cards stand as one tree (Stacked)
 unsigned atlasRouted=0,atlasDeclined=0; // placed-tree routes since the pack was loaded (SceneryPack_GetAtlasStatus)
-struct RowDraw {PackTexture*texture=nullptr;unsigned short ids[4]={};std::vector<GfxVertex>vertices;std::vector<std::array<float,2>>weights;};
+// A row stands in its own vertex buffer, as the generic strips below: written again only after its card was relit.
+struct RowDraw {PackTexture*texture=nullptr;unsigned short ids[4]={};GfxVertexBuffer*vb=nullptr;std::array<DWORD,8>colours{};unsigned settled=0;std::vector<std::array<float,2>>weights;};
 struct RowPart {bool ready=false;Asset*asset=nullptr;const RallyRouteNode*route=nullptr;int routeCount=0;std::string hash;size_t count=0;std::vector<RowDraw>draws;};
+// The shape (position and texture place of every index) a part was checked with, and whether it is a known one.
+struct RowSource {std::vector<float>shape;std::string hash;bool known=false;};
+std::map<const MeshPart*,RowSource>rowSources;unsigned rowChecks=0;
 std::map<const MeshPart*,RowPart>rowParts;size_t rowVertexCount=0;bool rowLogged=false;
 // A part's copy of its relief vertices: the cube render it was filled for and its box (lo xyz, hi xyz).
 struct ReliefCopy {unsigned epoch=0;float box[6]={};std::vector<GfxVertex> vertices;};
-struct FixedPart {bool ready=false;int hedgeOption=0;const RallyRouteNode*route=nullptr;int routeCount=0;float world[16]={};std::vector<FixedStrip::Vertex> vertices;ReliefCopy scratch;};
+struct FixedPart {bool ready=false;int hedgeOption=0;const RallyRouteNode*route=nullptr;int routeCount=0;float world[16]={};std::vector<FixedStrip::Vertex> vertices;ReliefCopy scratch;
+ // vertices[0..front) sway and are copied into every frame; the hedge's body behind them, nearly all of it, stands still in its own
+ // vertex buffer, written again after its card was relit (as the generic strips below).
+ size_t front=0;GfxVertexBuffer*body=nullptr;std::vector<unsigned short>corners;std::vector<std::array<DWORD,2>>colours;unsigned settled=0;};
 struct BrushPart {bool ready=false;float world[16]={};std::vector<BrushRelief::Vertex> vertices;std::vector<unsigned short> indices;ReliefCopy scratch;MeshVertexF corners[4]={};};
+struct FoundAsset{bool known=false;const void*archive=nullptr;char name[sizeof(Texture::name)+1]={};Asset*asset=nullptr;};
+std::unordered_map<const Texture*,FoundAsset> assetByTexture;
 std::map<const MeshPart*,FixedPart> fixedParts;
 std::map<const MeshPart*,BrushPart> brushParts;
 // Generic strip volume (StripVolume.h): one template per verified texture; per part the fitted
@@ -296,16 +305,19 @@ void SceneryPack_LogStatus(){
 }
 void SceneryPack_RegisterSource(Texture *texture,const void *bytes,unsigned size){
     if(!texture)return;
-    sourceIdentities.erase(texture); // allocator may reuse a released texture address
+    assetByTexture.clear();sourceIdentities.erase(texture); // allocator may reuse a released texture address
     if(!bytes||size<1||size>16*1024*1024||!Sys_GetOption("video.scenery_overrides",1))return;
     Init();std::string stem=Stem(texture->name);bool candidate=false;
     for(auto &a:assets)if(a.entry.source==stem){candidate=true;break;}
     if(windIdentities.count(stem))candidate=true;
     if(candidate)sourceIdentities[texture]=SceneryIdentity::SHA256(bytes,size);
 }
-void SceneryPack_RegisterArchive(GenericFile *file,const char *path){if(file&&path)archives[file]=Leaf(path);}
+void SceneryPack_RegisterArchive(GenericFile *file,const char *path){if(file&&path){archives[file]=Leaf(path);assetByTexture.clear();}}
+static void DestroyRowBuffers(RowPart&row){for(auto&d:row.draws)if(d.vb){Gfx_DestroyVertexBuffer(d.vb);d.vb=nullptr;}}
 struct ReactCar{float x=0,z=0,speed=0;bool valid=false;uint64_t at=0;};static ReactCar reactCars[8];
 static void DestroyPartBuffers(){
+    for(auto &r:rowParts)DestroyRowBuffers(r.second);
+    for(auto &f:fixedParts)if(f.second.body){Gfx_DestroyVertexBuffer(f.second.body);f.second.body=nullptr;}
     for(auto &g:genericParts)if(g.second.vb){Gfx_DestroyVertexBuffer(g.second.vb);g.second.vb=nullptr;}
     for(auto &a:assets){
         for(auto &p:a.parts)if(p.vb){Gfx_DestroyVertexBuffer(p.vb);p.vb=nullptr;}
@@ -322,7 +334,7 @@ static void LogStackedSummary(){
     if(stackedMeshes.empty())return;unsigned n=0;for(auto &m:stackedMeshes)n+=m.second;
     Sys_Log("scenery: stacked tree billboards this stage: %u of %zu two-card meshes stand as one tree",n,stackedMeshes.size());
 }
-void SceneryPack_Clear(){LogGenericSummary();LogStackedSummary();DestroyPartBuffers();genericParts.clear();stripTemplates.clear();stripSite.Clear();stripRoute.clear();std::vector<GfxVertex>().swap(stripScratch);std::vector<GfxVertex>().swap(windScratch);std::vector<WORD>().swap(stripIndices);genericLogged=false;rowParts.clear();rowVertexCount=0;rowLogged=false;fixedParts.clear();brushParts.clear();crowdMeshes.clear();assets.clear();windIdentities.clear();windLogged.clear();treeOriginalLogged.clear();archives.clear();sourceIdentities.clear();identities.clear();unmatched.clear();for(auto t:ownedTextures)Gfx_DestroyTexture(t);ownedTextures.clear();textures.clear();loaded=false;identityContract=false;treeLogged=false;spectatorLogged=false;root.clear();animationTime=0;for(auto &c:reactCars)c=ReactCar();diagnosticObject=nullptr;diagnosticArticulated=false;diagnosticFrame=diagnosticChanges=loggedSecond=treeReplacementDraws=treeWindDraws=0;diagnosticTime=0;treeLodNear.clear();treeLodCardDraws=0;treeLodLogged=false;treeViewCulled=0;stackedMeshes.clear();}
+void SceneryPack_Clear(){LogGenericSummary();LogStackedSummary();DestroyPartBuffers();genericParts.clear();stripTemplates.clear();stripSite.Clear();stripRoute.clear();std::vector<GfxVertex>().swap(stripScratch);std::vector<GfxVertex>().swap(windScratch);std::vector<WORD>().swap(stripIndices);genericLogged=false;rowParts.clear();rowSources.clear();rowVertexCount=0;rowLogged=false;fixedParts.clear();brushParts.clear();crowdMeshes.clear();assetByTexture.clear();assets.clear();windIdentities.clear();windLogged.clear();treeOriginalLogged.clear();archives.clear();sourceIdentities.clear();identities.clear();unmatched.clear();for(auto t:ownedTextures)Gfx_DestroyTexture(t);ownedTextures.clear();textures.clear();loaded=false;identityContract=false;treeLogged=false;spectatorLogged=false;root.clear();animationTime=0;for(auto &c:reactCars)c=ReactCar();diagnosticObject=nullptr;diagnosticArticulated=false;diagnosticFrame=diagnosticChanges=loggedSecond=treeReplacementDraws=treeWindDraws=0;diagnosticTime=0;treeLodNear.clear();treeLodCardDraws=0;treeLodLogged=false;treeViewCulled=0;stackedMeshes.clear();}
 // Reflection faces (SceneryPack.h): 0 outside them, else the cube render's number, which a part's
 // copy carries once it holds that render's vertices.
 static unsigned reflectionEpoch=0,reflectionRenders=0;static bool reflectionCheck=false;
@@ -364,7 +376,18 @@ static const GfxVertex *DrawnVertices(GfxVertexBuffer *const *vertexBuffers,cons
 }
 // The asset a stage texture routes to: exact original DDS bytes (source identities), or, in legacy packs without
 // identity records, the runtime archive and stem. nullptr (logged once per stem) keeps the original.
+static Asset *LookUpAsset(Texture *source);
+// Asked for every tree in every frame; the answer changes only when a texture, an archive or the pack is loaded (assetByTexture is
+// emptied there), or when the texture's name or archive does.
 static Asset *FindAsset(Texture *source){
+    if(!loaded)return LookUpAsset(source);
+    FoundAsset &found=assetByTexture[source];
+    if(!found.known||found.archive!=source->pArchive||strcmp(found.name,source->name)!=0){
+        found.asset=LookUpAsset(source);found.known=true;found.archive=source->pArchive;snprintf(found.name,sizeof found.name,"%s",source->name);
+    }
+    return found.asset;
+}
+static Asset *LookUpAsset(Texture *source){
     auto archive=archives.find((GenericFile*)source->pArchive);
     Asset *asset=nullptr;std::string stem=Stem(source->name);
     auto identity=sourceIdentities.find(source);
@@ -839,6 +862,8 @@ void SceneryPack_GetFitStatus(unsigned *meshes,unsigned *fits,unsigned *buffers)
  if(meshes)*meshes=m;if(fits)*fits=f;if(buffers)*buffers=b;}
 void SceneryPack_GetAtlasStatus(unsigned *routed,unsigned *declined){if(routed)*routed=atlasRouted;if(declined)*declined=atlasDeclined;}
 
+unsigned SceneryPack_RowChecks(){return rowChecks;}
+
 // Called AFTER the original material/state binding. No world transform, material,
 // culling, lighting, alpha mode, collision pointer or source vertex is changed.
 // Fixed-card row path. All eligibility decisions precede drawing, so a mixed
@@ -858,18 +883,24 @@ static bool DrawTreeRow(Mesh *mesh,MeshPart *part,Texture *source){
  if(asset->sourceWidth!=256||asset->sourceHeight!=256)return false;
  if(part->indexCount<6||part->indexCount>12000||part->indexCount%6||part->minIndex<0||mesh->field_0x10<4||mesh->field_0x10>65536)return false;
  auto*v=(const MeshVertexF*)mesh->pVertexData;
- std::vector<unsigned short> indices;std::string original;
- for(int i=0;i<part->indexCount;i++){
-  unsigned j=unsigned(part->pData[i])+unsigned(part->minIndex);if(j>=unsigned(mesh->field_0x10))return false;
-  indices.push_back(j);original.append((const char*)&v[j].x,12);original.append((const char*)v[j].textureCoordinates[0],8);
+ auto index=[&](int i){return unsigned(part->pData[i])+unsigned(part->minIndex);};
+ for(int i=0;i<part->indexCount;i++)if(index(i)>=unsigned(mesh->field_0x10))return false;
+ // Which row it is, by checksum; every draw compares the shape itself, which is far cheaper.
+ RowSource&shape=rowSources[part];bool same=shape.shape.size()==size_t(part->indexCount)*5;
+ for(int i=0;same&&i<part->indexCount;i++){const auto&q=v[index(i)];same=!memcmp(&shape.shape[i*5],&q.x,12)&&!memcmp(&shape.shape[i*5+3],q.textureCoordinates[0],8);}
+ if(!same){
+  shape.shape.resize(size_t(part->indexCount)*5);
+  for(int i=0;i<part->indexCount;i++){const auto&q=v[index(i)];memcpy(&shape.shape[i*5],&q.x,12);memcpy(&shape.shape[i*5+3],q.textureCoordinates[0],8);}
+  shape.hash=SceneryIdentity::SHA256(shape.shape.data(),shape.shape.size()*sizeof(float));++rowChecks;shape.known=false;
+  for(auto h:fixedStripSources)if(shape.hash==h){shape.known=true;break;}
  }
- auto hash=SceneryIdentity::SHA256(original.data(),original.size());bool known=false;
- for(auto h:fixedStripSources)if(hash==h){known=true;break;}if(!known)return false;
+ if(!shape.known)return false;
+ const std::string&hash=shape.hash;
  // Cache is bounded across parts. Reaching the budget retains the existing
  // relief, never mutates source geometry or the collision structures.
  auto cached=rowParts.find(part);
  if(cached!=rowParts.end()&&(cached->second.asset!=asset||cached->second.route!=g_routeNodes||cached->second.routeCount!=g_routeNodeCount||cached->second.hash!=hash)){
-  rowVertexCount-=cached->second.count;rowParts.erase(cached);cached=rowParts.end();
+  rowVertexCount-=cached->second.count;DestroyRowBuffers(cached->second);rowParts.erase(cached);cached=rowParts.end();
  }
  if(cached==rowParts.end()){
   RowPart data;data.asset=asset;data.route=g_routeNodes;data.routeCount=g_routeNodeCount;data.hash=hash;
@@ -883,19 +914,19 @@ static bool DrawTreeRow(Mesh *mesh,MeshPart *part,Texture *source){
   for(int at=0;at<part->indexCount;at+=6){
    MeshVertexF c[4];unsigned short ids[4];unsigned mask=0;
    for(int i=0;i<6;i++){
-    auto j=indices[at+i];float u=v[j].textureCoordinates[0][0],t=v[j].textureCoordinates[0][1];
+    auto j=(unsigned short)index(at+i);float u=v[j].textureCoordinates[0][0],t=v[j].textureCoordinates[0][1];
     if((u!=0&&u!=1)||(t!=0&&t!=1))return false;
     int k=int(u)+2*int(t);if((mask&(1u<<k))&&ids[k]!=j)return false;c[k]=v[j];ids[k]=j;mask|=1u<<k;
    }
    if(mask!=15)return false;
    // Reject degenerate or duplicate triangles despite having all four corners.
-   for(int i=0;i<6;i+=3)if(indices[at+i]==indices[at+i+1]||indices[at+i]==indices[at+i+2]||indices[at+i+1]==indices[at+i+2])return false;
+   for(int i=0;i<6;i+=3)if(index(at+i)==index(at+i+1)||index(at+i)==index(at+i+2)||index(at+i+1)==index(at+i+2))return false;
    TreeRowFit::Frame fit;if(!TreeRowFit::Build(c,route.data(),g_routeNodeCount,fit))return false;fit.front=front;
    for(auto&p:asset->parts){
     if(!fit.SetTree(lo[p.rowTree],hi[p.rowTree]))return false;
-    RowDraw draw;draw.texture=p.texture;
+    data.draws.emplace_back();RowDraw&draw=data.draws.back();draw.texture=p.texture;
     for(int k=0;k<4;k++)draw.ids[k]=ids[k];
-    draw.vertices.reserve(p.vertices.size());draw.weights.reserve(p.vertices.size());
+    std::vector<GfxVertex>vertices;vertices.reserve(p.vertices.size());draw.weights.reserve(p.vertices.size());
     for(auto&q:p.vertices){float xyz[3];if(!fit.Map(q.x,q.y,q.z,xyz))return false;
      // Conservative local route guard, tested at each actual vertex against
      // all route segments. No row vertex may move closer to the route than
@@ -906,28 +937,39 @@ static bool DrawTreeRow(Mesh *mesh,MeshPart *part,Texture *source){
      float nx=q.nx;
      out.nx=nx*fit.fit.du[0]/fit.width+q.nz*fit.away[0];out.ny=q.ny;out.nz=nx*fit.fit.du[2]/fit.width+q.nz*fit.away[2];
      float nl=std::sqrt(out.nx*out.nx+out.ny*out.ny+out.nz*out.nz);if(!std::isfinite(nl)||nl<1e-6f)return false;out.nx/=nl;out.ny/=nl;out.nz/=nl;
-     draw.vertices.push_back(out);draw.weights.push_back({fit.anchor+(q.x-fit.center)*fit.scale/fit.width,1-q.y*fit.scale/fit.fit.height});
-     if(const float*crest=RoadCrest_MeshOffsets(mesh)){const float cu=draw.weights.back()[0],ct=draw.weights.back()[1];draw.vertices.back().y+=(crest[ids[0]]*(1-cu)+crest[ids[1]]*cu)*(1-ct)+(crest[ids[2]]*(1-cu)+crest[ids[3]]*cu)*ct;}   // rounded crests: with the card
+     vertices.push_back(out);draw.weights.push_back({fit.anchor+(q.x-fit.center)*fit.scale/fit.width,1-q.y*fit.scale/fit.fit.height});
+     if(const float*crest=RoadCrest_MeshOffsets(mesh)){const float cu=draw.weights.back()[0],ct=draw.weights.back()[1];vertices.back().y+=(crest[ids[0]]*(1-cu)+crest[ids[1]]*cu)*(1-ct)+(crest[ids[2]]*(1-cu)+crest[ids[3]]*cu)*ct;}   // rounded crests: with the card
     }
-    data.draws.push_back(std::move(draw));
+    if(vertices.empty()){data.draws.pop_back();continue;}
+    draw.vb=Gfx_CreateVertexBuffer((DWORD)vertices.size());memcpy(Gfx_LockVertexBuffer(draw.vb),vertices.data(),vertices.size()*sizeof(GfxVertex));Gfx_UnlockVertexBuffer(draw.vb);draw.settled=~0u;   // still without its colours
    }
   }
   return true;};
-  data.ready=build();if(data.ready){data.count=total;rowVertexCount+=total;}else data.draws.clear();cached=rowParts.emplace(part,std::move(data)).first;
+  data.ready=build();if(data.ready){data.count=total;rowVertexCount+=total;}else{DestroyRowBuffers(data);data.draws.clear();}cached=rowParts.emplace(part,std::move(data)).first;
  }
  if(!cached->second.ready)return false;
  if(!rowLogged){Sys_Log("options: reconstructed tree rows active %s (%zu triangles in first run; visual only, hand reconstructed)",stem.c_str(),cached->second.count/3);rowLogged=true;}
  // Refresh source lighting/fog colours, not stale cached daylight values.
  State(world,true);
  for(auto&draw:cached->second.draws){
-  for(size_t i=0;i<draw.vertices.size();i++){
-   auto&q=draw.vertices[i];float u=draw.weights[i][0],t=draw.weights[i][1];float w[]={ (1-u)*(1-t),u*(1-t),(1-u)*t,u*t };
-   for(int col=0;col<2;col++){
-    unsigned char *dst=(unsigned char*)&q.diffuse+col*4;
-    for(int k=0;k<4;k++){float value=0;for(int b=0;b<4;b++)value+=((const unsigned char*)&v[draw.ids[b]].diffuseColour)[col*4+k]*w[b];dst[k]=(unsigned char)(value+.5f);}
+  auto colour=[&](GfxVertex*out){
+   for(size_t i=0;i<draw.weights.size();i++){
+    const float u=draw.weights[i][0],t=draw.weights[i][1],w[]={(1-u)*(1-t),u*(1-t),(1-u)*t,u*t};
+    for(int col=0;col<2;col++){
+     unsigned char*dst=(unsigned char*)&out[i].diffuse+col*4;
+     for(int k=0;k<4;k++){float value=0;for(int b=0;b<4;b++)value+=((const unsigned char*)&draw.colours[b*2+col])[k]*w[b];dst[k]=(unsigned char)(value+.5f);}
+    }
    }
-  }
-  Gfx_SetTexture(0,draw.texture->surface);Gfx_DrawPrimitive(GFX_TRIANGLELIST,draw.vertices.data(),draw.vertices.size());treeTrianglesTotal+=draw.vertices.size()/3;
+  };
+  bool relit=false;
+  for(int b=0;b<4;b++){const auto&c=v[draw.ids[b]];auto*w=&draw.colours[b*2];if(w[0]!=c.diffuseColour||w[1]!=c.specularColour){w[0]=c.diffuseColour;w[1]=c.specularColour;relit=true;}}
+  const bool fresh=draw.settled==~0u;
+  if(relit&&!fresh)draw.settled=1;
+  if(fresh||(draw.settled&&++draw.settled>8)){colour(Gfx_LockVertexBuffer(draw.vb));Gfx_UnlockVertexBuffer(draw.vb);Gfx_SetVertexBufferFinal(draw.vb);draw.settled=0;}
+  const DWORD count=(DWORD)draw.weights.size();Gfx_SetTexture(0,draw.texture->surface);
+  if(draw.settled){const GfxVertex*kept=Gfx_PeekVertexBuffer(draw.vb,0,count);stripScratch.assign(kept,kept+count);colour(stripScratch.data());Gfx_DrawPrimitive(GFX_TRIANGLELIST,stripScratch.data(),count);}
+  else Gfx_DrawPrimitiveVB(GFX_TRIANGLELIST,draw.vb,0,count);
+  treeTrianglesTotal+=count/3;
  }
  Gfx_PopState();return true;
 }
@@ -1176,6 +1218,7 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
  const int hedgeOption=Sys_GetOption("video.strip_hedge",0)!=0&&France1Textures_StageAllows(StageGates::kStripHedge);
  auto found=fixedParts.find(part);
  if(found!=fixedParts.end()&&(found->second.hedgeOption!=hedgeOption||found->second.route!=g_routeNodes||found->second.routeCount!=g_routeNodeCount||memcmp(found->second.world,fixedW,sizeof(float)*16)!=0)){
+  if(found->second.body)Gfx_DestroyVertexBuffer(found->second.body);
   fixedParts.erase(found);found=fixedParts.end();
  }
  if(found==fixedParts.end()){
@@ -1189,6 +1232,7 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
   auto hash=SceneryIdentity::SHA256(original.data(),original.size());bool known=false;
   if(France1Textures_StageAllows(StageGates::kFixedStrips))for(auto h:fixedStripSources)if(hash==h){known=true;break;}
   if(known)data.ready=FixedStrip::Build(v,mesh->field_0x10,indices.data(),indices.size(),data.vertices,name.compare(0,5,"tresh")!=0);
+  data.front=data.vertices.size();
   if(data.ready&&name.compare(0,5,"tresh")==0&&hedgeOption){
    // Owner-picked hedge body for the multi-tree strip cards: back card +
    // stepped alpha-contour top cap + side caps, all extruded AWAY from the
@@ -1233,16 +1277,31 @@ bool SceneryPack_DrawFixedPart(Mesh *mesh,MeshPart *part){
   }
   if(data.ready&&fixedParts.empty())Sys_Log("scenery: fixed source strip relief active %s (%zu triangles in first part); visual only, not individual3Dtrees",name.c_str(),data.vertices.size()/3);
   if(const float*crest=RoadCrest_MeshOffsets(mesh))for(auto&q:data.vertices)for(int b=0;b<4;b++)q.source.y+=q.bary[b]*crest[q.indices[b]];   // rounded crests: with the card
+  for(size_t i=data.front;i<data.vertices.size();i++)for(unsigned short c:data.vertices[i].indices)if(std::find(data.corners.begin(),data.corners.end(),c)==data.corners.end())data.corners.push_back(c);
+  data.colours.assign(data.corners.size(),{});
   found=fixedParts.emplace(part,std::move(data)).first;
  }
  auto&data=found->second;
  if(!data.ready)return false;
- FillOnceAndDraw(data.scratch,[&](std::vector<GfxVertex> &scratch){
- scratch.resize(data.vertices.size());float wind=Sys_GetOption("video.tree_wind",0)?std::sin(float(animationTime%(65536ull*25*3600))/(65536.f*25.f)*1.2f)*.05f:0;
- for(size_t i=0;i<data.vertices.size();i++){auto&q=data.vertices[i];auto v=q.source;
-  // Runtime lighting/fog updates rewrite original colours. Read them live.
-  auto*live=(const MeshVertexF*)mesh->pVertexData;
-  for(int colour=0;colour<2;colour++){auto*dst=(unsigned char*)&v.diffuseColour+colour*4;for(int k=0;k<4;k++){float value=0;for(int b=0;b<4;b++)value+=((const unsigned char*)&live[q.indices[b]].diffuseColour)[colour*4+k]*q.bary[b];if(k<3)value*=q.shade;dst[k]=(unsigned char)(value+.5f);}}
- scratch[i]={std::max(q.lo[0],std::min(q.hi[0],v.x+wind*q.weight)),v.y,v.z,v.nx,v.ny,v.nz,v.diffuseColour,v.specularColour,v.textureCoordinates[0][0],v.textureCoordinates[0][1],v.textureCoordinates[1][0],v.textureCoordinates[1][1]};}});
+ const float wind=Sys_GetOption("video.tree_wind",0)?std::sin(float(animationTime%(65536ull*25*3600))/(65536.f*25.f)*1.2f)*.05f:0;
+ // Runtime lighting/fog updates rewrite original colours. Read them live.
+ auto*live=(const MeshVertexF*)mesh->pVertexData;
+ auto fill=[&](GfxVertex*out,size_t from,size_t to){
+  for(size_t i=from;i<to;i++){auto&q=data.vertices[i];auto v=q.source;
+   for(int colour=0;colour<2;colour++){auto*dst=(unsigned char*)&v.diffuseColour+colour*4;for(int k=0;k<4;k++){float value=0;for(int b=0;b<4;b++)value+=((const unsigned char*)&live[q.indices[b]].diffuseColour)[colour*4+k]*q.bary[b];if(k<3)value*=q.shade;dst[k]=(unsigned char)(value+.5f);}}
+   *out++={std::max(q.lo[0],std::min(q.hi[0],v.x+wind*q.weight)),v.y,v.z,v.nx,v.ny,v.nz,v.diffuseColour,v.specularColour,v.textureCoordinates[0][0],v.textureCoordinates[0][1],v.textureCoordinates[1][0],v.textureCoordinates[1][1]};}
+ };
+ FillOnceAndDraw(data.scratch,[&](std::vector<GfxVertex> &scratch){scratch.resize(data.front);fill(scratch.data(),0,data.front);});
+ const DWORD body=(DWORD)(data.vertices.size()-data.front);
+ if(!body)return true;
+ bool relit=false;
+ for(size_t i=0;i<data.corners.size();i++){const auto&c=live[data.corners[i]];auto&w=data.colours[i];if(w[0]!=c.diffuseColour||w[1]!=c.specularColour){w={c.diffuseColour,c.specularColour};relit=true;}}
+ if(relit&&data.body)data.settled=1;
+ if(!data.body||(data.settled&&++data.settled>8)){
+  if(!data.body)data.body=Gfx_CreateVertexBuffer(body);
+  fill(Gfx_LockVertexBuffer(data.body),data.front,data.vertices.size());Gfx_UnlockVertexBuffer(data.body);Gfx_SetVertexBufferFinal(data.body);data.settled=0;
+ }
+ if(data.settled){stripScratch.resize(body);fill(stripScratch.data(),data.front,data.vertices.size());Gfx_DrawPrimitive(GFX_TRIANGLELIST,stripScratch.data(),body);}
+ else Gfx_DrawPrimitiveVB(GFX_TRIANGLELIST,data.body,0,body);
  return true;
 }

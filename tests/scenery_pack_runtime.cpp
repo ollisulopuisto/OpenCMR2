@@ -37,6 +37,7 @@ static int genericMode=-1;static unsigned stageMask=~StageGates::kGenericStrips;
 static unsigned lodOptionReads=0;
 static int matchLighting=-1;static bool capturedLit=false;static DWORD capturedFactor=0;static int capturedStage1=0;
 static bool separate=false,legacy=false,windEnabled=true;static int reactEnabled=0;static std::string base; static unsigned draws; static GfxMatrix world;static GfxTexture *bound;static std::vector<GfxVertex> captured;
+static bool gather=false;     // captured holds every draw since it was emptied, not just the last
 static size_t streamedBytes=0; // of the last frame: vertices that had to be copied for it
 #include "RallyRoute.h"
 // SceneryPack.cpp reads the stage route (brush extrusion); this test has no route, so define empty globals.
@@ -91,9 +92,9 @@ struct Capture: GfxExecutor {
    expected=SceneryMip::Down(expected,w,h,coverage);samplingValid &= expected==bound->levels[0][level];w=std::max(1u,w/2);h=std::max(1u,h/2);
   }
  }else{++atlasSamples;samplingValid &= s.stages[0].minFilter==GFX_FILTER_POINT&&s.stages[0].magFilter==GFX_FILTER_POINT&&s.stages[0].mipFilter==GFX_MIPFILTER_NONE;}
- const GfxVertex *v=c.buffer?c.buffer->vertices.data()+c.firstVertexByte/sizeof(GfxVertex):(const GfxVertex*)(frame.vertices.data()+c.firstVertexByte);captured.assign(v,v+c.vertexCount);
+ const GfxVertex *v=c.buffer?c.buffer->vertices.data()+c.firstVertexByte/sizeof(GfxVertex):(const GfxVertex*)(frame.vertices.data()+c.firstVertexByte);if(!gather)captured.clear();const size_t had=captured.size();captured.insert(captured.end(),v,v+c.vertexCount);
  const GfxWind &wind=s.wind; // as the vertex shader moves them (tree_wind_render)
- for(auto &p:captured)SceneryMotion::ApplyWind({wind.offset,wind.rustle,{wind.phase[0],wind.phase[1],wind.phase[2],wind.phase[3]}},wind.bottom,wind.height,&p.x,p.y,&p.u0,&p.v0);
+ for(size_t i=had;i<captured.size();i++)if(auto &p=captured[i];true)SceneryMotion::ApplyWind({wind.offset,wind.rustle,{wind.phase[0],wind.phase[1],wind.phase[2],wind.phase[3]}},wind.bottom,wind.height,&p.x,p.y,&p.u0,&p.v0);
  if(GfxDrawHook)GfxDrawHook(captured);}}
  void DestroyTexture(GfxTexture*)override{} void ReadTexture(GfxTexture*)override{}
 };
@@ -116,6 +117,14 @@ static int FixedIntegration(){
  hedgeMode=-1;CHECK(draw());CHECK(captured.size()==54); // unselected enhancement stays OFF
  hedgeMode=1;CHECK(draw());CHECK(captured.size()>54);auto grown=captured.size();CHECK(alphaReads>0);
  for(auto&x:captured)CHECK(x.z>=10-1e-5); // all added depth is away from z=0 road
+ // The body stays on the graphics chip: only the front (54 corners, it sways) is copied for a frame, the first one included.
+ {gather=true;hedgeMode=1;SceneryPack_Clear();CHECK(draw());CHECK(captured.size()>=grown+54);CHECK(streamedBytes==54*sizeof(GfxVertex));
+  const auto first=captured;CHECK(draw());CHECK(streamedBytes==54*sizeof(GfxVertex)&&captured.size()==first.size()&&!memcmp(captured.data(),first.data(),first.size()*sizeof(GfxVertex)));
+  // Relit: the new colour at once, copied until the light has settled, the same picture after that.
+  for(auto&q:v)q.diffuseColour=0xff402010;CHECK(draw());CHECK(streamedBytes==first.size()*sizeof(GfxVertex));const auto relit=captured;
+  size_t changed=0;for(size_t i=54;i<first.size();i++)changed+=relit[i].diffuse!=first[i].diffuse&&relit[i].x==first[i].x&&relit[i].y==first[i].y&&relit[i].z==first[i].z;CHECK(changed==first.size()-54);
+  for(int i=0;i<12;i++){CHECK(draw());CHECK(!memcmp(captured.data(),relit.data(),relit.size()*sizeof(GfxVertex)));}CHECK(streamedBytes==54*sizeof(GfxVertex));
+  for(auto&q:v)q.diffuseColour=0xff808080;gather=false;SceneryPack_Clear();}
  // On a rounded crest the hedge body and the plain relief both move with the card.
  for(int hedge:{1,0}){hedgeMode=hedge;SceneryPack_Clear();CHECK(draw());auto flat=captured;crestOffsets=kCrest;SceneryPack_Clear();CHECK(draw());CHECK(FollowsCrest(flat,captured));CHECK(draw());CHECK(FollowsCrest(flat,captured));crestOffsets=nullptr;SceneryPack_Clear();}
  hedgeMode=1;CHECK(draw());
@@ -247,6 +256,18 @@ static int RowIntegration(const char*fixture){
  auto draw=[&](){captured.clear();bool ok=SceneryPack_DrawFixedPart(&mesh,&part);Gfx_Present(FALSE);return ok;};
  auto bind=[&](){SceneryPack_RegisterSource(&tex,"abc",3);};bind();
  CHECK(draw());CHECK(captured.size()==3);for(auto&q:captured)CHECK(q.z>=10&&q.x>=0&&q.x<=8&&q.diffuse==0xff808080);
+ // The rows stay on the graphics chip: nothing is copied for a frame, its first included, nor allocated for one.
+ CHECK(streamedBytes==0);
+ // Once per part: with the shape unchanged the checksum is not worked out again.
+ {const auto before=SceneryPack_RowChecks();for(int i=0;i<5;i++)CHECK(draw());CHECK(SceneryPack_RowChecks()==before&&streamedBytes==0&&captured.size()==3);}
+ // Relit: copied while the light changes, in the new colour at once; back on the chip when it has settled.
+ {const auto first=captured;v[0].diffuseColour=0xff102030;v[2].specularColour=0x40000000;CHECK(draw());CHECK(streamedBytes>0);const auto relit=captured;
+  bool colour=false,fog=false;for(size_t i=0;i<3;i++){colour|=relit[i].diffuse!=first[i].diffuse;fog|=relit[i].specular!=first[i].specular;CHECK(relit[i].x==first[i].x&&relit[i].y==first[i].y&&relit[i].z==first[i].z);}
+  CHECK(colour&&fog);
+  for(int i=0;i<12;i++){CHECK(draw());CHECK(!memcmp(captured.data(),relit.data(),3*sizeof(GfxVertex)));}CHECK(streamedBytes==0);
+  v[0].diffuseColour=0xff808080;v[2].specularColour=0;for(int i=0;i<12;i++)CHECK(draw());CHECK(streamedBytes==0&&!memcmp(captured.data(),first.data(),3*sizeof(GfxVertex)));}
+ // Another shape in the same part is noticed on the next draw, and the known one when it is back.
+ {const float x=v[0].x;v[0].x=.25f;CHECK(!draw()||captured.size()!=3);v[0].x=x;CHECK(draw());CHECK(captured.size()==3);}
  // Coexistence after merging #395: valid rows win; an explicitly enabled
  // hedge is the fallback when rows are switched off, never stacked on them.
  hedgeMode=1;CHECK(draw());CHECK(captured.size()==3);

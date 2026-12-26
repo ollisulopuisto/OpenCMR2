@@ -1,3 +1,16 @@
+# Finland 1's start: 3D hedges stay on the graphics chip (26 December 2026)
+
+The owner saw 30 to 35 fps at Finland 1's start. A profile of it: a third of the processor's work without the picture taking was
+SceneryPack_DrawFixedPart, which gave every vertex of every hedge in view its colour again and copied all of them into every frame.
+- Only the front of a hedge sways (54 corners of about 1,700 in one of them). The body behind it stands still and now has its own
+  vertex buffer. A relit hedge is copied while its light changes and written again after 8 unchanged draws, as the 3D strips do.
+- FindAsset, asked for every tree in every frame, remembers its answer until a texture, an archive or the pack is loaded.
+- The reconstructed tree rows (video.tree_rows, off for the owner) did the same and a SHA-256 of each card per frame on top: likewise.
+  On its own that gave nothing measurable at the start (two runs each).
+Measured on the M2 over 24 places, two runs each: at the start 26 -> 14 ms a frame, the next place 22 -> 11; median 10.6 -> 8.6, 95 %
+of frames under 26 -> 18 ms. The largest copied frame 134 -> 26 MB. What is left there is mostly the graphics chip's own time.
+Same picture. Tests: scenery_strip_integration, tree_row_runtime (bytes copied per frame, relit at once, changes noticed).
+
 # France 1: bushes and forest edges get the 3D body of the other stages (26 December 2026)
 
 The owner: "bushes still flat". fra01 still had the first generation's relief (fixed strips) for its few reviewed cards; every other

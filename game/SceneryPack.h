@@ -43,6 +43,8 @@ void SceneryPack_GetTreeStatus(unsigned *replacements,unsigned *wind,unsigned *o
 unsigned SceneryPack_GetTreeViewCulled();
 // Placed-tree routing since stage load (SceneryAtlas.h): stage meshes matched to a converted tree, and meshes
 // whose billboard UV rectangle shows no single converted tree (they keep the original card).
+// Times a tree row card's original shape was checked by its checksum (tests: once per part and shape).
+unsigned SceneryPack_RowChecks();
 void SceneryPack_GetAtlasStatus(unsigned *routed,unsigned *declined);
 // Diagnostics: stage meshes with a fitted tree, distinct fits they share, and fit parts with a vertex buffer.
 void SceneryPack_GetFitStatus(unsigned *meshes,unsigned *fits,unsigned *buffers);
