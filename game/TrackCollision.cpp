@@ -1,4 +1,6 @@
 #include <math.h>
+#include "StageFiles.h"
+#include "Sector.h"
 #include "CallbackState.h"
 #include "FloatToInt.h"
 #include <windows.h>
@@ -292,6 +294,8 @@ void TrackCollision_LoadFinishRecords(void)
             memcpy(&pNative[i], pDisk, offsetof(FinRecord, sector));
             pNative[i].pNext = NULL;
             pNative[i].sector = (int)Disk_Offset(pDisk, 0x28);
+            if (pNative[i].sector < 0 || pNative[i].sector >= g_sectorCount)    // PORT: it is linked into that sector
+                StageFile_Require(CFrontend::m_stringDest, "sector numbers");
             pNative[i].type = (char)pDisk[0x2c];
             pNative[i].flags = pDisk[0x2d];
             pNative[i].surfaces[0] = pDisk[0x2e];

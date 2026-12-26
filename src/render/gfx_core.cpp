@@ -25,6 +25,10 @@ namespace {
 GfxExecutor *s_executor;
 GfxDrawState s_state;
 bool s_stateDirty = true;
+// Lazy clip inputs for the CPU reflection cull; unrelated draw state does not affect them.
+bool s_clipDirty = true;
+GfxMatrix s_clipMatrix;
+float s_clipKx, s_clipKy;
 GfxFrame s_frame;
 GfxReadback s_readback;
 std::vector<GfxTexture *> s_textures;     // every live texture (not face views)
@@ -59,6 +63,7 @@ GfxMatrix Identity()
 void ResetState()
 {
     s_state = GfxDrawState();
+    s_clipDirty = true;
     s_state.world = s_state.view = s_state.projection = Identity();
     s_state.texture[0] = s_state.texture[1] = Identity();
     memset(s_state.lights, 0, sizeof(s_state.lights));
@@ -143,26 +148,34 @@ VertexBox BoxOf(const GfxVertex *v, DWORD count)
     return b;
 }
 
-bool BoxOutsideClip(const VertexBox &b)
+void UpdateClipInputs()
 {
-    GfxMatrix wv, m;
+    GfxMatrix wv;
     const float *w = &s_state.world._11, *view = &s_state.view._11, *p = &s_state.projection._11;
     float *o = &wv._11;
     for (int r = 0; r < 4; r++)
         for (int c = 0; c < 4; c++)
             o[r * 4 + c] = w[r * 4 + 0] * view[0 * 4 + c] + w[r * 4 + 1] * view[1 * 4 + c] + w[r * 4 + 2] * view[2 * 4 + c] + w[r * 4 + 3] * view[3 * 4 + c];
     const float *a = &wv._11;
-    o = &m._11;
+    o = &s_clipMatrix._11;
     for (int r = 0; r < 4; r++)
         for (int c = 0; c < 4; c++)
             o[r * 4 + c] = a[r * 4 + 0] * p[0 * 4 + c] + a[r * 4 + 1] * p[1 * 4 + c] + a[r * 4 + 2] * p[2 * 4 + c] + a[r * 4 + 3] * p[3 * 4 + c];
-    const float kx = 1.0f + 8.0f / (float)std::max<DWORD>(1, s_state.viewport.width);
-    const float ky = 1.0f + 8.0f / (float)std::max<DWORD>(1, s_state.viewport.height);
+    s_clipKx = 1.0f + 8.0f / (float)std::max<DWORD>(1, s_state.viewport.width);
+    s_clipKy = 1.0f + 8.0f / (float)std::max<DWORD>(1, s_state.viewport.height);
+    s_clipDirty = false;
+}
+
+bool BoxOutsideClip(const VertexBox &b)
+{
+    if (s_clipDirty)
+        UpdateClipInputs();
+    const float kx = s_clipKx, ky = s_clipKy;
     const float eps = 0.01f, depthMargin = 1e-4f;
     unsigned outside = 0x3f;   // planes every corner so far is outside of
     for (int i = 0; i < 8 && outside; i++) {
         const float x = (i & 1) ? b.hi[0] : b.lo[0], y = (i & 2) ? b.hi[1] : b.lo[1], z = (i & 4) ? b.hi[2] : b.lo[2];
-        const float *q = &m._11;
+        const float *q = &s_clipMatrix._11;
         const float cx = x * q[0] + y * q[4] + z * q[8] + q[12];
         const float cy = x * q[1] + y * q[5] + z * q[9] + q[13];
         const float cz = x * q[2] + y * q[6] + z * q[10] + q[14];
@@ -799,7 +812,12 @@ extern "C" void Gfx_PresentStretched(BOOL vsync) { Present(vsync, true); }
 extern "C" uint32_t Gfx_GetFrameDrawCalls(void) { return s_lastDrawCalls; }
 extern "C" uint32_t Gfx_GetRecordedDrawCalls(void) { return s_frameDrawCalls; }
 extern "C" uint32_t Gfx_GetRecordedTriangles(void) { return s_frameTriangles; }
-extern "C" void Gfx_SetOffscreenCull(BOOL on) { s_offscreenCull = on != FALSE; }
+extern "C" void Gfx_SetOffscreenCull(BOOL on)
+{
+    s_offscreenCull = on != FALSE;
+    if (!s_offscreenCull)
+        s_clipDirty = true;  // no matrix compares in the normal, non-culling pass
+}
 extern "C" DWORD Gfx_GetCulledDraws(void) { return s_culledDraws; }
 
 // Diagnostics for the memory overlay: every live texture is in s_textures, so
@@ -882,6 +900,8 @@ extern "C" void Gfx_Clear(DWORD flags, DWORD color, float z)
 
 extern "C" void Gfx_SetViewport(const GfxViewport *viewport)
 {
+    if (s_state.viewport.width != viewport->width || s_state.viewport.height != viewport->height)
+        s_clipDirty = true;
     s_state.viewport = *viewport;
     Touch();
 }
@@ -914,6 +934,7 @@ extern "C" void Gfx_PopState(void)
     const auto saved = s_savedStates.back();
     s_savedStates.pop_back();
     s_state = saved.first;
+    s_clipDirty = true;
     Touch();
     if (s_target != saved.second)
         Gfx_SetRenderTarget(saved.second);
@@ -954,12 +975,29 @@ extern "C" void Gfx_SetWind(const GfxWind *wind)
 
 // ---- fixed-function state --------------------------------------------------------------
 
+// Terrain and untransformed scenery frequently re-send the identity world
+// matrix within a cube face. Exact representation keeps signed zeros and
+// other float edge cases from changing the cache's notion of equal inputs.
+static void SetClipTransform(GfxMatrix &current, const GfxMatrix &matrix)
+{
+    if (!s_clipDirty) {
+        static_assert(sizeof(GfxMatrix) == 64, "compare all four 16-byte rows");
+        const auto *a = reinterpret_cast<const unsigned char *>(&current);
+        const auto *b = reinterpret_cast<const unsigned char *>(&matrix);
+        if (memcmp(a + 48, b + 48, 16) == 0 && memcmp(a, b, 16) == 0 &&
+            memcmp(a + 16, b + 16, 16) == 0 && memcmp(a + 32, b + 32, 16) == 0)
+            return;
+        s_clipDirty = true;
+    }
+    current = matrix;
+}
+
 extern "C" void Gfx_SetTransform(int type, const GfxMatrix *matrix)
 {
     switch (type) {
-    case GFX_TRANSFORM_WORLD: s_state.world = *matrix; break;
-    case GFX_TRANSFORM_VIEW: s_state.view = *matrix; break;
-    case GFX_TRANSFORM_PROJECTION: s_state.projection = *matrix; break;
+    case GFX_TRANSFORM_WORLD: SetClipTransform(s_state.world, *matrix); break;
+    case GFX_TRANSFORM_VIEW: SetClipTransform(s_state.view, *matrix); break;
+    case GFX_TRANSFORM_PROJECTION: SetClipTransform(s_state.projection, *matrix); break;
     case GFX_TRANSFORM_TEXTURE0: s_state.texture[0] = *matrix; break;
     case GFX_TRANSFORM_TEXTURE1: s_state.texture[1] = *matrix; break;
     }
@@ -1487,6 +1525,11 @@ extern "C" void Gfx_GenerateMipmaps(GfxTexture *texture)
         }
     }
     texture->dirty = true;
+}
+
+extern "C" void Gfx_SetReadBackWait(BOOL wait)
+{
+    s_readback.wait = wait != 0;
 }
 
 extern "C" BOOL Gfx_ReadBackBuffer(int x, int y, int width, int height, DWORD *pixels)

@@ -1,4 +1,8 @@
 #include "port/sys.h"
+#pragma push_macro("rand")
+#undef rand
+#include <algorithm>
+#pragma pop_macro("rand")
 #include <string.h>
 #include "FloatToInt.h"
 #include <stddef.h>
@@ -134,6 +138,28 @@ char g_strVertexBufferFull[] =
     "Failed to add shape to vertex buffer\nTrack block with too many vertices will be transparent\n"
     "Requested Vertices : %d  Limit : %d";
 
+// OpenCMR2: a mesh has room for 50 parts, and the original wrote past it for a mesh whose texture changes more often. Such a mesh gets
+// its triangles sorted by texture first; triangles of a 51st texture and on are not drawn.
+static void Mesh_FitParts(Mesh *pMesh)
+{
+    const int room = (int)(sizeof(pMesh->pParts) / sizeof(pMesh->pParts[0]));
+    // How many triangles the first `room` parts hold.
+    auto fitting = [&]() {
+        int i, parts = 1;
+        for (i = 1; i < pMesh->triangleCount; i++)
+            if (pMesh->pTriangles[i].textures[0] != pMesh->pTriangles[i - 1].textures[0] && ++parts > room)
+                break;
+        return i;
+    };
+    if (pMesh->triangleCount <= room || fitting() == pMesh->triangleCount)
+        return;
+    std::stable_sort(pMesh->pTriangles, pMesh->pTriangles + pMesh->triangleCount,
+                     [](const MeshTriangle &a, const MeshTriangle &b) { return a.textures[0] < b.textures[0]; });
+    const int drawn = fitting();
+    Sys_Log("mesh parts: the texture of a mesh changes too often, sorted; %d of its %d triangles are drawn", drawn, pMesh->triangleCount);
+    pMesh->triangleCount = drawn;
+}
+
 // Groups the triangles of a mesh by texture into index lists (once).
 // Capture each part's index count before scanning or rebasing its indices,
 // as in the original. Texture changes start a new contiguous group.
@@ -154,11 +180,16 @@ void Mesh_BuildParts(Mesh *pMesh)
         return;
     count = 0;
     last = -99;
+    Mesh_FitParts(pMesh);
     for (i = 0; i < pMesh->triangleCount; i++) {
         if (last != pMesh->pTriangles[i].textures[0]) {
             last = pMesh->pTriangles[i].textures[0];
             count++;
         }
+    }
+    if (count > (int)(sizeof(pMesh->pParts) / sizeof(pMesh->pParts[0]))) {   // PORT
+        Sys_Log("a mesh has %d groups of triangles, more than there is room for; it is not drawn", count);
+        return;
     }
     pMesh->partCount = count;
     if (count > 0) {
@@ -208,7 +239,7 @@ void Mesh_BuildParts(Mesh *pMesh)
     if (count > 0) {
         for (i = 0; i < count; i++) {
             hi = -1;
-            lo = 999;
+            lo = 0x10000;   // OpenCMR2: was 999, which left minIndex unset for a part of later vertices only
             n = pMesh->pParts[i]->indexCount;
             for (k = 0; k < n; k++) {
                 if (pMesh->pParts[i]->pData[k] < lo) {

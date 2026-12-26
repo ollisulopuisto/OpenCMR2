@@ -275,6 +275,15 @@ inline float DrawIn(const Quad &q, int end, int r) {
     return kRound[r] * len * most / q.width;
 }
 
+// Which part of the card's picture a layer shows at u. Behind a dense card each layer has its own way: mirrored, closer up, or
+// both. All alike, seen from the side the same knob of the outline stood there four times in a row. The bare trees of a
+// sparse card must stay where their blades are.
+inline float LayerPicture(const Template &tpl, int row, float u) {
+    if (!tpl.dense || row < 1 || row > 3) return u;
+    constexpr float from[3] = {1.f, 0.14f, 0.92f}, to[3] = {0.f, 0.86f, 0.10f};
+    return from[row - 1] + (to[row - 1] - from[row - 1]) * u;
+}
+
 // Expand one quad into `out` (tpl.v.size() vertices) from the LIVE source
 // vertices, so runtime lighting/fog rewrites of the original colours show.
 inline void Expand(const Template &tpl, const Quad &q, const MeshVertexF *live, GfxVertex *out) {
@@ -309,7 +318,7 @@ inline void Expand(const Template &tpl, const Quad &q, const MeshVertexF *live, 
             const int row = t.kind == kWrap ? int(t.off) : int(t.off * 3 + 0.5f);   // 0 = the card itself
             if (row > 0) u = end ? 1 - in[1][row - 1] : in[0][row - 1];
             if (t.kind == kWrap) { f = row / 3.f; s = end ? 1 - arc[1][row] : arc[0][row]; }
-            else s = u;
+            else s = LayerPicture(tpl, row, u);
         }
         float w[4] = {(1 - u) * (1 - t.v), u * (1 - t.v), (1 - u) * t.v, u * t.v};
         GfxVertex &o = out[i];

@@ -160,13 +160,20 @@ int main() {
         CHECK(count(td, q, false, false) == 18 && count(td, q, false, true) == 36 && count(td, q, true, false) == 6);   // unknown place: no closing, as before
         StripVolume::Quad p = q; p.body.placed = true; p.body.open[1] = true;
         CHECK(count(td, p, false, false) == 18 + 18 && count(td, p, true, false) == 6 + 18);   // far away only the layers between go
+        // Bare trees: the back card shows each where its blade stands.
+        { std::vector<GfxVertex> bare(ts.v.size()); StripVolume::Expand(ts, q, c, bare.data()); CHECK(bare[0].u0 == 0 && bare[1].u0 == 1); }
         CHECK(count(ts, p, false, false) == count(ts, q, false, false));                       // separate trees: their blades already close them
         std::vector<GfxVertex> box(td.v.size()), round(td.v.size());
         StripVolume::Expand(td, q, c, box.data()); StripVolume::Expand(td, p, c, round.data());
         // Layers: free end drawn in, the further back the more; joined end untouched; texture not squeezed.
         for (int l = 0; l < 3; l++) {
             CHECK(std::fabs(round[l * 4].x - box[l * 4].x) < 1e-4f && round[l * 4 + 1].x < box[l * 4 + 1].x);
-            CHECK(std::fabs(round[l * 4 + 1].u0 - round[l * 4 + 1].x / 8) < 1e-4f);
+            const float left = box[l * 4].u0, right = box[l * 4 + 1].u0;
+            CHECK(std::fabs(round[l * 4 + 1].u0 - (left + (right - left) * round[l * 4 + 1].x / 8)) < 1e-4f);
+            CHECK(left >= 0 && left <= 1 && right >= 0 && right <= 1 && std::fabs(right - left) > 0.6f);
+            // No two show the picture alike, nor as the card does: a knob of its outline must not stand there four times over.
+            CHECK(std::fabs(left) + std::fabs(right - 1) > 0.2f);
+            for (int m = 0; m < l; m++) CHECK(std::fabs(left - box[m * 4].u0) + std::fabs(right - box[m * 4 + 1].u0) > 0.15f);
         }
         CHECK(round[1].x < round[9].x && round[9].x < round[5].x);   // back, two thirds, one third
         // Wrap: from the card's own edge, foliage carried on from its last column, to the back layer's edge.

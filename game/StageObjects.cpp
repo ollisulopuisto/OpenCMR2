@@ -1,4 +1,5 @@
 #include "CockpitExtension.h"
+#include "StageFiles.h"
 #include "RoadCrestDraw.h"
 // Declared before RallyData.h, as in the original: in an expression that calls
 // both, MSVC calls RallyDataState first.
@@ -932,6 +933,10 @@ void StageObject_LookupKeyedValuePair(int unused, int table, int entry, int *pOu
             return;
         }
     }
+    // PORT: no entry (all nodes of the original's cha04-06.ai0). The original
+    // went on with whatever its caller's variables held, as indices.
+    *pOut1 = 1;
+    *pOut2 = 1;
 }
 
 // FUNCTION: CMR2 0x0047cc30
@@ -4417,7 +4422,10 @@ int StageObject_SelectNonemptyRecordList(int *pList)
     unsigned int count = 0;
 
     if (pList != NULL) {
-        count = g_unk0x005918c8 = *pList;
+        count = g_unk0x005918c8 = CFileBuffer::Holds(pList, 4) ? *pList : 0;
+        // PORT: no more spots than the file has
+        if (!CFileBuffer::Holds(pList + 1, (size_t)count * sizeof(CameraSpot)))
+            return StageObject_SelectNonemptyRecordList(NULL);
         g_unk0x00591750 = (CameraSpot *)(pList + 1);
     } else {
         g_unk0x005918c8 = count;
@@ -6403,6 +6411,10 @@ BYTE *StageLights_BlendTimeOfDayPreset(unsigned short timeOfDay, int slot, BYTE 
     pFrom1 = records[rowFrom * 12 + lower];
     pTo1 = records[rowTo * 12 + lower];
     if (pFrom0 == NULL || pTo0 == NULL || pFrom1 == NULL || pTo1 == NULL)
+        return NULL;
+    // PORT: one that ends too early is as good as none
+    if (!CFileBuffer::Holds(pFrom0, 0x4e) || !CFileBuffer::Holds(pTo0, 0x4e) ||
+        !CFileBuffer::Holds(pFrom1, 0x4e) || !CFileBuffer::Holds(pTo1, 0x4e))
         return NULL;
 
     if (slot == 0)
@@ -14257,6 +14269,7 @@ void StageObject_UpdatePlayerControlIndicators(int player, int device);
 BYTE *GameMenu_GetChampionshipTransitionState(void);
 BYTE *StageTiming_GetStageArchiveState(void);
 unsigned int RallyData_GetFlag22(void);
+int RallyData_GetRouteStateValue(void);
 
 // Works out the controls of a CPU car from the route data: the route
 // segment's steering hint, the obstacle state (AI_SelectWallCollisionResponse), the overtaking
@@ -14551,14 +14564,16 @@ BYTE *AI_LoadStageRouteTables(void)
                 break;
             }
         }
-        if (i == 3)
-            pData = pEnd;
     }
+    // PORT: the file is copied over other files of the archive, partly over
+    // itself in Swe11 (memmove), and has to fit there.
+    if (level > 2 || pData == NULL || files[level] == NULL || !CFileBuffer::Holds(pData, sizes[level]))
+        StageFile_Require(CFrontend::m_stringDest, "size");
     if (pData != files[level])
-        memcpy(pData, files[level], sizes[level]);
+        memmove(pData, files[level], sizes[level]);
     pEnd = pData + sizes[level];
-    if (pData == NULL)
-        return pEnd;
+    StageFile_Require(CFrontend::m_stringDest,
+                      StageFile_FindAIFault(pData, CFileBuffer::BytesLeft(pData), RallyData_GetRouteStateValue()));
     g_stageAiData = pData;
     p = pData;
     for (i = 0; i < 6; i++) {
