@@ -7,6 +7,8 @@ SceneryPack_DrawFixedPart, which gave every vertex of every hedge in view its co
 - FindAsset, asked for every tree in every frame, remembers its answer until a texture, an archive or the pack is loaded.
 - The reconstructed tree rows (video.tree_rows, off for the owner) did the same and a SHA-256 of each card per frame on top: likewise.
   On its own that gave nothing measurable at the start (two runs each).
+Measured on the M2 over 24 places, two runs each: at the start 26 -> 14 ms a frame, the next place 22 -> 11; median 10.6 -> 8.6, 95 %
+of frames under 26 -> 18 ms. The largest copied frame 134 -> 26 MB. What is left there is mostly the graphics chip's own time.
 Same picture. Tests: scenery_strip_integration, tree_row_runtime (bytes copied per frame, relit at once, changes noticed).
 
 # France 1: bushes and forest edges get the 3D body of the other stages (26 December 2026)
