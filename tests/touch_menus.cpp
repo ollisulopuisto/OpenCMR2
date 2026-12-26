@@ -28,6 +28,7 @@ extern Texture *g_inRaceMenuUpArrowTexture, *g_inRaceMenuDownArrowTexture;
 #define PAGES(X) \
     X(FrontendMenu_BuildRallyProfile, (void), (), g_menu0x008212d8) \
     X(FrontendMenu_BuildOptions, (void), (), g_menu0x0081f118) \
+    X(FrontendMenu_BuildTouchControls, (void), (), g_menuTouchControls) \
     X(FrontendMenu_BuildProfileBestStageTimes, (void), (), g_menu0x00822ef8) \
     X(FrontendMenu_BuildMultiplayerProfile, (void), (), g_menu0x008241b8) \
     X(FrontendMenu_BuildMultiplayerRaceSettings, (void), (), g_menu0x00823858) \
