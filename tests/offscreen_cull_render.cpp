@@ -127,6 +127,7 @@ int main(int, char **)
     testWindow = SDL_CreateWindow("offscreen cull rendered pixels", W, H, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
     require(testWindow != NULL, SDL_GetError());
     require(Gfx_SetVideoMode(W, H, FALSE), "video mode");
+    Gfx_SetReadBackWait(TRUE);   // this frame's picture, however far behind the graphics chip is
     Build();
     static DWORD off[W * H], on[W * H];
     for (int frame = 0; frame < 6; frame++) {   // the buffers are drawn by reference from the fifth frame
