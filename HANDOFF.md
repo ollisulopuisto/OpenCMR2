@@ -1,3 +1,10 @@
+# Drawing tests wait for their picture (26 December 2026)
+
+fog_beam_render failed now and then, each time on another check. Gfx_ReadBackBuffer never waits: when the graphics chip is behind, it
+gives an older frame's picture. Right for the game, wrong for a test that compares two frames. With twelve copies of the test at once
+about one run in four failed. Gfx_SetReadBackWait(TRUE) makes it wait; the twelve drawing tests that read pixels this way use it. The
+game does not. Both renderers.
+
 # iPad: flicks, a fourth pad style (26 December 2026)
 
 The owner's idea: a thumb on either side of the screen, and since nobody notices their thumbs creeping while driving, only quick moves
