@@ -89,7 +89,7 @@ struct TouchConfig {
 
     // Flicks mode (FlickLever.h). The steering thumb's half of the screen follows `hand`.
     float millimetre = 0.0064f;         // in short edges
-    float flickMost = 0.9f;             // the farthest a held thumb turns, of what the speed allows (input.touch_travel)
+    float flickFull = 35.0f;            // mm of swipe for all the turn the speed allows; two thirds do if held (input.touch_travel)
     float brakeGasMs = 600.0f;          // the brake leaves the gas on for so long: with keys the owner never lets go for a short one
 
     float buttonRadius = 0.045f;       // drawn pause/camera/gear buttons
@@ -155,7 +155,7 @@ public:
     // Takes over where the other's pads were touched last.
     void KeepPlaces(const TouchControls &other);
     TouchPad SectorPad() const;
-    // Flicks mode, side 0 left and 1 right. The steering thumb's has FLICK_STEER and cross = the turn so far, -1..1;
+    // Flicks mode, side 0 left and 1 right. The steering thumb's has FLICK_STEER and cross = the turn, -1..1;
     // the other's says what it does now.
     enum FlickLight { FLICK_BRAKE = 1, FLICK_HANDBRAKE = 2, FLICK_GAS = 4, FLICK_STEER = 8 };
     TouchPad FlickPad(int side) const;
@@ -212,7 +212,7 @@ private:
     Role RoleFor(float x, float y) const;
     void UpdateHandbrake(Pointer &p) const;
     void UpdateSector(Pointer &p) const;
-    struct Flicks { int turn = 0; bool gas = false, brake = false, handbrake = false; };   // turn: -1, 0 or 1
+    struct Flicks { float turn = 0.0f; bool gas = false, brake = false, handbrake = false; };   // turn: -1..1
     int FlickSteerSide() const { return m_config.hand == TOUCH_HAND_LEFT ? 1 : 0; }
     Flicks ReadFlicks() const;
     float Steering(float amount) const; // 0..1 of the way to full lock, either sign

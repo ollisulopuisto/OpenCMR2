@@ -45,15 +45,11 @@ static const char *TouchResponseText(int v) { return v == 1 ? "eased" : "direct"
 
 static void FrontendMenu_RefreshTouchRows(void)
 {
-    if (Sys_GetOption("input.touch_mode", 2) == 3) {   // the flicks steer by time: no travel and no curve
-        static const char *const most[] = {"far", "medium", "small"};
-        const int travel = Sys_GetOption("input.touch_travel", 1);
-        sprintf(s_travelRow, "Farthest turn: %s", most[travel >= 0 && travel < 3 ? travel : 1]);
+    sprintf(s_travelRow, "Steering travel: %s", TouchTravelText(Sys_GetOption("input.touch_travel", 1)));
+    if (Sys_GetOption("input.touch_mode", 2) == 3)
         sprintf(s_curveRow, "Steering curve: not with flicks");
-    } else {
-        sprintf(s_travelRow, "Steering travel: %s", TouchTravelText(Sys_GetOption("input.touch_travel", 1)));
+    else
         sprintf(s_curveRow, "Steering curve: %s", TouchCurveText(Sys_GetOption("input.touch_curve", 2)));
-    }
     sprintf(s_responseRow, "Steering response: %s", TouchResponseText(Sys_GetOption("input.touch_response", 0)));
     sprintf(s_modeRow, "Pad style: %s", TouchModeText(Sys_GetOption("input.touch_mode", 2)));
     sprintf(s_handRow, "Steering thumb: %s", TouchHandText(Sys_GetOption("input.touch_handed", 1)));

@@ -12819,7 +12819,8 @@ int StageObject_ShapeThumbstickSteering(int value, int speed)
 //  - back 3.5 always;
 //  - at most 32 degrees below a speed of 0.9, 24 to 1.2, 17 to 1.5 and 12 above. The lock is 60 degrees standing and 46, 39,
 //    33 and 25 at those speeds, so 0.70, 0.62, 0.53 and 0.47 of it; all of it below 0.35, for hairpins and turning round.
-// The travel is not softened by speed as a thumbstick's is: how long a swipe turns the wheels already limits a small one.
+// The travel is not softened by speed as a thumbstick's is. A small move of the thumb turns them slower, by half at most:
+// a short touch never reaches its angle, and would else turn as much as a large one.
 // value: where the thumb is (signed, 0x10000 = its end); speed: the car's; lock and angle: the lock at this speed and the
 // wheels as they are, in fixed degrees. Returns the part of the lock for this step. It goes by the wheels and not by the
 // last answer, so asking twice in a step changes nothing.
@@ -12844,6 +12845,7 @@ int StageObject_TurnWheelsLikeKeys(int value, int speed, int lock, int angle)
     out = 0x2199a - FixMul(angle < 0 ? 0 : angle, 0x15c2);
     if (out < 0x10000)
         out = 0x10000;
+    out = FixMul(out, 0x8000 + (value < 0 ? -value : value) / 2);   // a small move of the thumb turns them slower too
     if (angle > target)
         next = angle - kBack > target ? angle - kBack : target;
     else {

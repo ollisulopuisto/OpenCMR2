@@ -1,3 +1,15 @@
+# iPad: the flicks steer by distance and time (27 December 2026)
+
+"Still manages to both under and oversteer", after the change below; then: "steering not ONLY duration, also the touch range". With time alone
+every touch asked for the whole end: touches of 0.45 s in the middle and 15 degrees (keys 0.24 and 8), five turns too hard or
+too late and into the trees. Now (FlickLever.h): the swipe says how hard, 35 mm for all the speed allows (26 or 45 by input.touch_travel;
+the owner's swipes: 8 to 45, 27 in the middle), and holding adds up to half as much again over 0.8 s. Small turns also turn the wheels
+slower (StageObject_TurnWheelsLikeKeys, half pace at nothing, full at the end). Once turned, slow moves of the thumb adjust the turn;
+from straight ahead only quick ones count, as before. A quick 10 mm back undoes any turn, the rest of that move turns the other way.
+"Farthest turn" is gone again; "Steering travel" is the setting. The same thumbs played through it: peaks of 6, 12, 18 and 24 degrees
+at the quarters and the last tenth, 9, 15, 19 and 23 before. That says how the wheels turn, not how the car goes.
+Tests: touch_flicks, input_actions, frontend_real_menus. UNVERIFIED: feel.
+
 # iPad: the flicks steer by time, not by distance (27 December 2026)
 
 "The key is DURATION OF TOUCH. Longer touch = steer harder" (the owner). Their drive agrees: 25 to 30 mm for nearly every swipe whatever the

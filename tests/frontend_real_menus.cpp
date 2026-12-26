@@ -74,12 +74,8 @@ int main()
         touch->cursor = 0;
         CHECK(Menu_Update(touch, MENU_INPUT_SELECT) == nullptr);
     }
-    // Flicks steer by time: their own row for how far, and a curve row that says it does nothing and does nothing.
+    // Flicks have no curve: that row says so and does nothing.
     const auto tap = [&](int row) { touch->cursor = (char)row; CHECK(Menu_Update(touch, MENU_INPUT_SELECT) == nullptr); };
-    CHECK(strcmp(touch->items[1].text, "Farthest turn: medium") == 0);
-    tap(1);
-    CHECK(strcmp(touch->items[1].text, "Farthest turn: small") == 0 && Sys_GetOption("input.touch_travel", 1) == 2);
-    tap(1); tap(1);
     tap(2);
     CHECK(strcmp(touch->items[2].text, "Steering curve: not with flicks") == 0 && Sys_GetOption("input.touch_curve", 2) == 2);
     tap(0); tap(0); tap(0);

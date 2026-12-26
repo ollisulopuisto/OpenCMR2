@@ -912,6 +912,9 @@ void CheckTouchDrivingActions()
         for (int i = 0; i < 50; i++)
             step(0.3);
         Check(wheels > 4 && wheels < 8, "a third of the way is a third of the turn");
+        wheels = 0;
+        step(0.4);
+        Check(wheels > first * 0.6 && wheels < first * 0.8, "and a small move turns the wheels slower too");
         // The ends by speed, each a little above what the owner needed there with keys in 97 of 100 steps, below twice that.
         for (auto [at, degrees, needed] : {std::tuple{0.7, 46.0, 25.7}, {1.05, 39.0, 17.8}, {1.35, 33.0, 13.0}, {1.75, 25.0, 8.2}}) {
             double most = 0;
@@ -946,28 +949,32 @@ void CheckTouchDrivingActions()
         Sys_SetOption("input.touch_curve", 2);
         Input_ReloadTouchConfig();
     }
-    {   // Flicks: a held thumb turns the wheels to an end that the setting chooses, however far the swipe went.
+    {   // Flicks: the same swipe turns less the longer the travel, and a longer one turns more.
         Input_TouchEvent(2, 123, 0.4f, 0.6f);
         Input_TouchEvent(2, 124, 0.8f, 0.6f);
         Sys_SetOption("input.touch_mode", 3);
-        const float ends[] = {1.0f, 0.9f, 0.75f};
+        int before[2] = {INPUT_FULL, INPUT_FULL};
         for (int travel = 0; travel < 3; travel++) {
             Sys_SetOption("input.touch_travel", travel);
             Input_ReloadTouchConfig();
-            for (float far : {0.010f, 0.030f}) {
+            int now[2];
+            for (int k = 0; k < 2; k++) {
+                const float far = k ? 0.024f : 0.012f;
                 Input_TouchEvent(0, 125, 0.2f, 0.6f);
                 for (int i = 1; i <= 4; i++)
                     Input_TouchEvent(1, 125, 0.2f + far * i, 0.6f);
                 Input_Update();
                 Check(Input_IsAnalogSteering(0) && !Input_IsAnalogPedals(0), "flicks: the wheel is an axis, the pedals are keys");
                 Check(Input_TurnsWheelsLikeKeys(0) && !Input_IsSmoothSteering(0), "it turns the wheels as keys do");
-                Check(abs(Input_GetAction(0, INPUT_STEER_RIGHT) - (int)(ends[travel] * INPUT_FULL)) < INPUT_FULL / 100,
-                      "the end is the setting's, not the swipe's");
+                now[k] = Input_GetAction(0, INPUT_STEER_RIGHT);
+                Check(now[k] > 0 && now[k] < before[k], "a longer steering travel makes a swipe turn less");
+                before[k] = now[k];
                 Input_TouchEvent(2, 125, 0.2f + far * 4, 0.6f);
                 Sys_Sleep(120);
                 Input_Update();
                 Check(Input_GetAction(0, INPUT_STEER_RIGHT) == 0, "and lifted it is straight");
             }
+            Check(now[1] > now[0] * 3 / 2, "twice as far turns more");
         }
         Sys_SetOption("input.touch_travel", 1);
         Sys_SetOption("input.touch_mode", 0);
