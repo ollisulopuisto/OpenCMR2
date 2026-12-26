@@ -1,12 +1,13 @@
-# Finland 1: tree rows stay on the graphics chip (26 December 2026)
+# Finland 1's start: 3D hedges stay on the graphics chip (26 December 2026)
 
-The owner saw 30 to 35 fps at Finland 1's start. It is the only stage with reconstructed tree rows (video.tree_rows), and DrawTreeRow did
-three things for every row in view, every frame: a SHA-256 of the card's shape, new colours for every vertex, all vertices into the frame.
-The owner's log had up to 148 MB of buffer for a frame's own vertices in heavy places, 31 MB in light ones. Now, as the 3D strips do it:
-- Each row has its own vertex buffer. A row relit is copied while its light changes and written again after 8 unchanged draws.
-- The checksum is worked out once per part and shape. Every draw compares the shape itself instead, also for parts that are no known row.
-Same picture. Test: tree_row_runtime (nothing copied, no second checksum, relit at once, a changed shape noticed).
-UNVERIFIED: the gain in the game; how much of the 148 MB the rows were.
+The owner saw 30 to 35 fps at Finland 1's start. A profile of it: a third of the processor's work without the picture taking was
+SceneryPack_DrawFixedPart, which gave every vertex of every hedge in view its colour again and copied all of them into every frame.
+- Only the front of a hedge sways (54 corners of about 1,700 in one of them). The body behind it stands still and now has its own
+  vertex buffer. A relit hedge is copied while its light changes and written again after 8 unchanged draws, as the 3D strips do.
+- FindAsset, asked for every tree in every frame, remembers its answer until a texture, an archive or the pack is loaded.
+- The reconstructed tree rows (video.tree_rows, off for the owner) did the same and a SHA-256 of each card per frame on top: likewise.
+  On its own that gave nothing measurable at the start (two runs each).
+Same picture. Tests: scenery_strip_integration, tree_row_runtime (bytes copied per frame, relit at once, changes noticed).
 
 # iPad: flicks, a fourth pad style (26 December 2026)
 
