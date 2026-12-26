@@ -31,7 +31,7 @@ struct AudioBuffer {
     bool loop = false;
     double position = 0.0;      // in frames
     DWORD frequency;
-    float leftGain = 1.0f, rightGain = 1.0f;
+    float gain = 1.0f;          // of volume
     LONG volume = 0;
 };
 
@@ -61,60 +61,66 @@ float DecibelGain(LONG hundredths)
     return powf(10.0f, hundredths / 2000.0f);
 }
 
-void UpdateGains(AudioBuffer *b)
+void UpdateGain(AudioBuffer *b)
 {
-    float volume = DecibelGain(b->volume);
-    b->leftGain = volume;
-    b->rightGain = volume;
+    b->gain = DecibelGain(b->volume);
 }
 
-inline float SampleAt(const AudioData *d, DWORD frame, int channel)
+inline float PCMFloat(Sint16 value) { return value / 32768.0f; }
+inline float PCMFloat(BYTE value) { return (value - 128) / 128.0f; }
+
+// Format and channel count do not change during a mixer call. Dispatch once,
+// then reuse the interpolated sample for both outputs of a mono voice.
+template <int channels, typename Sample>
+void MixPCM(AudioBuffer *b, float *out, int frames, const Sample *data, DWORD total, double step)
 {
-    int ch = channel < d->channels ? channel : 0;
-    if (d->bits == 16) {
-        const Sint16 *p = (const Sint16 *)d->bytes;
-        return p[frame * d->channels + ch] / 32768.0f;
+    double position = b->position;
+    const float gain = b->gain;
+    const bool loop = b->loop;
+    for (int i = 0; i < frames; i++) {
+        if (position >= total) {
+            if (!loop) {
+                b->playing = false;
+                b->position = 0.0;
+                return;
+            }
+            position = fmod(position, (double)total);
+        }
+        DWORD f0 = (DWORD)position;
+        DWORD f1 = f0 + 1 < total ? f0 + 1 : (loop ? 0 : f0);
+        float t = (float)(position - f0);
+        float left = PCMFloat(data[f0 * channels]) * (1.0f - t) + PCMFloat(data[f1 * channels]) * t;
+        float right = left;
+        if constexpr (channels == 2)
+            right = PCMFloat(data[f0 * channels + 1]) * (1.0f - t) + PCMFloat(data[f1 * channels + 1]) * t;
+        out[i * 2] += left * gain;
+        out[i * 2 + 1] += right * gain;
+        position += step;
     }
-    return (d->bytes[frame * d->channels + ch] - 128) / 128.0f;
+    b->position = position;
 }
 
 // Mixes one buffer's audio into the output mix.
 void MixBuffer(AudioBuffer *b, float *out, int frames)
 {
-    AudioData *d = b->data;
-    DWORD frameBytes = (DWORD)(d->bits / 8 * d->channels);
-    DWORD total = frameBytes ? d->size / frameBytes : 0;
-    double step = (double)b->frequency / s_outputRate;
-
+    const AudioData *d = b->data;
+    const DWORD total = d->size / (d->bits / 8 * d->channels);
     if (total == 0) {
         b->playing = false;
         return;
     }
-
-    const float gains[2] = {b->leftGain, b->rightGain};
-    float volume = DecibelGain(b->volume);
-
-    for (int i = 0; i < frames; i++) {
-        if (b->position >= total) {
-            if (!b->loop) {
-                b->playing = false;
-                b->position = 0.0;
-                return;
-            }
-            b->position = fmod(b->position, (double)total);
-        }
-        DWORD f0 = (DWORD)b->position;
-        DWORD f1 = f0 + 1 < total ? f0 + 1 : (b->loop ? 0 : f0);
-        float t = (float)(b->position - f0);
-        float l = SampleAt(d, f0, 0) * (1.0f - t) + SampleAt(d, f1, 0) * t;
-        float r = SampleAt(d, f0, 1) * (1.0f - t) + SampleAt(d, f1, 1) * t;
-
-        float baseL = l * volume;
-        float baseR = r * volume;
-
-        out[i * 2] += baseL * gains[0];
-        out[i * 2 + 1] += baseR * gains[1];
-        b->position += step;
+    const double step = (double)b->frequency / s_outputRate;
+    // Audio_CreateBuffer accepts only these four layouts; duplicates share it.
+    if (d->bits == 16) {
+        const auto *data = reinterpret_cast<const Sint16 *>(d->bytes);
+        if (d->channels == 1)
+            MixPCM<1>(b, out, frames, data, total, step);
+        else
+            MixPCM<2>(b, out, frames, data, total, step);
+    } else if (d->channels == 1) {
+        MixPCM<1>(b, out, frames, d->bytes, total, step);
+    } else {
+        MixPCM<2>(b, out, frames, d->bytes, total, step);
     }
 }
 
@@ -317,7 +323,7 @@ extern "C" AudioBuffer *Audio_DuplicateBuffer(AudioBuffer *source)
     b->data->refs++;
     b->frequency = source->frequency;
     b->volume = source->volume;
-    UpdateGains(b);
+    UpdateGain(b);
     s_buffers.push_back(b);
     return b;
 }
@@ -426,7 +432,7 @@ extern "C" void Audio_SetVolume(AudioBuffer *buffer, LONG volume)
         return;
     Lock lock;
     buffer->volume = volume < AUDIO_VOLUME_MIN ? AUDIO_VOLUME_MIN : (volume > 0 ? 0 : volume);
-    UpdateGains(buffer);
+    UpdateGain(buffer);
 }
 
 extern "C" void Audio_SetFrequency(AudioBuffer *buffer, DWORD frequency)

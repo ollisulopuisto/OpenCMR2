@@ -150,6 +150,28 @@ static void DrawSectors(const TouchPadView *pad, const float at[4])
     }
 }
 
+// One thumb of the flicks, beside the thumb: gas in the middle, the turn rising above it, brake on top, handbrake below.
+static void DrawFlick(const TouchPadView *pad, const float at[4])
+{
+    if (s_disc == NULL)
+        s_disc = MakeTexture(TouchOverlay_FillDiscBGRA, 128);
+    if (s_rail[1] == NULL)
+        s_rail[1] = MakeTexture(FillPedalRail, 64, 2);
+    if (s_disc == NULL || s_rail[1] == NULL)
+        return;
+    const float unit = at[2], reach = pad->radiusX > 0.0f ? pad->travel * at[2] / pad->radiusX : unit;
+    const float rest = pad->pressed ? 0.22f : 0.14f, lit = 0.9f;
+    const float foot[2] = {at[0], at[1]}, top[2] = {at[0], at[1] - reach};
+    DrawStrip(s_disc, foot, top, 0.16f * unit, 0.5f, 0.5f, Alpha(0xFFFFFF, rest));
+    const float up = pad->cross < 0.0f ? 0.0f : pad->cross > 1.0f ? 1.0f : pad->cross;
+    const float level[2] = {at[0], at[1] - reach * up};
+    if (up > 0.0f)
+        DrawStrip(s_disc, foot, level, 0.16f * unit, 0.5f, 0.5f, Alpha(0xFFFFFF, lit));
+    DrawTurned(s_disc, top[0], top[1] - 0.30f * unit, 0.30f * unit, 0.0f, Alpha(0xF04038, pad->sector & 1 ? lit : rest));
+    DrawTurned(s_disc, at[0], at[1], 0.34f * unit, 0.0f, Alpha(0x50DC5A, pad->sector & 4 ? lit : rest));
+    DrawTurned(s_disc, at[0], at[1] + 0.75f * unit, 0.26f * unit, 0.0f, Alpha(0xFFB428, pad->sector & 2 ? lit : rest));
+}
+
 static void DrawSpriteQuad(GfxTexture *texture, float cx, float cy, float rx, float ry, DWORD color)
 {
     GfxTLVertex v[4];
@@ -240,6 +262,10 @@ void TouchOverlay_RecordFrame(int contentW, int contentH, bool stretch)
             if (texture != NULL)
                 DrawSpriteQuad(texture, anchor[0], anchor[1], anchor[2], anchor[3],
                                pad->pressed ? 0xE0FFFFFF : 0x90FFFFFF);
+            continue;
+        }
+        if (pad->kind == 12) {
+            DrawFlick(pad, anchor);
             continue;
         }
         if (pad->kind == 11) {
