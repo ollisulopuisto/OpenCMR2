@@ -12817,7 +12817,8 @@ int StageObject_ShapeThumbstickSteering(int value, int speed)
 // keys (Finland 1, 4,400 steps, 26 December 2026), in degrees per 40 ms step:
 //  - out 2.1 from straight ahead, less as they turn, 1.0 from 13 degrees on;
 //  - back 3.5 always;
-//  - at most 32 degrees below a speed of 0.9, 24 to 1.2, 17 to 1.5 and 12 above: 0.9, 0.8, 0.7 and 0.6 of the lock.
+//  - at most 32 degrees below a speed of 0.9, 24 to 1.2, 17 to 1.5 and 12 above. The lock is 60 degrees standing and 46, 39,
+//    33 and 25 at those speeds, so 0.70, 0.62, 0.53 and 0.47 of it; all of it below 0.35, for hairpins and turning round.
 // The travel is not softened by speed as a thumbstick's is: how long a swipe turns the wheels already limits a small one.
 // value: where the thumb is (signed, 0x10000 = its end); speed: the car's; lock and angle: the lock at this speed and the
 // wheels as they are, in fixed degrees. Returns the part of the lock for this step. It goes by the wheels and not by the
@@ -12829,11 +12830,14 @@ int StageObject_TurnWheelsLikeKeys(int value, int speed, int lock, int angle)
 
     if (lock <= 0)
         return 0;
-    most = 0x10000 - FixMul(speed - 0x7333, 0x51eb);
+    if (speed < 0xb333)
+        most = 0x10000 - FixMul(speed - 0x5999, 0xdb6d);        // 1 at 0.35, 0.70 at 0.7
+    else
+        most = 0xb333 - FixMul(speed - 0xb333, 0x3851);         // and 0.22 less a unit of speed from there
     if (most > 0x10000)
         most = 0x10000;
-    if (most < 0x8ccc)
-        most = 0x8ccc;
+    if (most < 0x7851)
+        most = 0x7851;
     target = FixMul(lock, FixMul(value < 0 ? -value : value, most));
     if (value < 0)      // seen in a mirror: the target is never negative
         angle = -angle;

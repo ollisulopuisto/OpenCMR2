@@ -22,6 +22,7 @@
 #include <cstring>
 #include <filesystem>
 #include <string>
+#include <tuple>
 
 int StageObject_ShapeThumbstickSteering(int value, int speed);   // game/StageObjects.cpp
 int StageObject_TurnWheelsLikeKeys(int value, int speed, int lock, int angle);
@@ -884,7 +885,7 @@ void CheckTouchDrivingActions()
         Check(StageObject_ShapeThumbstickSteering(half, fast) < half * 3 / 4 && StageObject_ShapeThumbstickSteering(half, fast) > half / 2, "and half a turn a little less");
     }
     {   // The flicks: a thumb thrown to its end and back turns the wheels as the owner's keys did (measured, Finland 1).
-        const int speed = 0x14000, lock = 0x1b6a7e;   // 1.25, about 110 km/h, where the lock is 27.4 degrees
+        const int speed = 0x14000, lock = 0x230000;   // 1.25, about 110 km/h, where the lock is 35 degrees
         double wheels = 0;
         auto step = [&](double thumb) {
             const int part = StageObject_TurnWheelsLikeKeys((int)(thumb * 0x10000), speed, lock, (int)(wheels * 0x10000));
@@ -903,7 +904,7 @@ void CheckTouchDrivingActions()
         Check(wheels == 0, "and straight, without going past");
         for (int i = 0; i < 50; i++)
             step(-1);
-        Check(wheels < -16 && wheels > -22, "held at the end: what the owner used at most, not the whole lock");
+        Check(wheels < -17 && wheels > -21, "held at the end: what the owner used at most, not the whole lock");
         const double held = wheels;
         Check(fabs(step(-1) - held) < 0.01, "and there it stays");
         step(1);
@@ -911,6 +912,13 @@ void CheckTouchDrivingActions()
         for (int i = 0; i < 50; i++)
             step(0.3);
         Check(wheels > 4 && wheels < 8, "a third of the way is a third of the turn");
+        // The ends by speed, each a little above what the owner needed there with keys in 97 of 100 steps, below twice that.
+        for (auto [at, degrees, needed] : {std::tuple{0.7, 46.0, 25.7}, {1.05, 39.0, 17.8}, {1.35, 33.0, 13.0}, {1.75, 25.0, 8.2}}) {
+            double most = 0;
+            for (int i = 0; i < 60; i++)
+                most = StageObject_TurnWheelsLikeKeys(0x10000, (int)(at * 0x10000), (int)(degrees * 0x10000), (int)(most * 0x10000)) / 65536.0 * degrees;
+            Check(most > needed && most < needed * 1.5, "the end of the travel fits the speed");
+        }
         Check(StageObject_TurnWheelsLikeKeys(INPUT_FULL, 0, 47 << 16, 47 << 16) == INPUT_FULL, "slow: full lock is there for the hairpins");
     }
     Sys_SetOption("input.touch_response", 1);

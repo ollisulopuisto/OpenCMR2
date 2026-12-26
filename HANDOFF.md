@@ -1,3 +1,10 @@
+# iPad: the ends of the steering travel fit the speed (26 December 2026)
+
+"MUCH better tho maybe oversteering at the ends?", and the first segment won. The drive (62 s): the middle turn is 9 degrees and 0.32 s
+(keys 8 and 0.28), but the farthest at 90 to 135 km/h were 28 to 39 degrees against 17 to 24 with keys. The limit was worked out for a lock of 47
+degrees; the Subaru's is 60. Now 0.70 of the lock at 65 km/h, falling to 0.47 at 155, and all of it only below 30.
+Test: input_actions (the end of the travel at four speeds). UNVERIFIED: feel; cars with another lock scale with it.
+
 # iPad: a swipe of the steering thumb is a key press (26 December 2026)
 
 "The feel is totally off", after the change below. The owner's drive (Finland 1, Subaru, drive.csv and thumbs.csv) shows why: they do not
