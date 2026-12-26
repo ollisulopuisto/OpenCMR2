@@ -1,3 +1,15 @@
+# iPad: the flicks steer to the side (26 December 2026)
+
+After trying to reverse with the first flicks (both thumbs up and down) the owner proposed to steer right and left instead. Pad style
+flicks is now (FlickLever.h, input.touch_mode 3; sectors stay the standard):
+- Steering thumb: a quick move to the side turns the wheel by its length (13 mm to full lock, with the steering curve) and it stays. The
+  move back ends straight ahead when it stops short of the middle or up to 5 mm past it; a longer one goes on into the other turn.
+- The other thumb: rest is gas, a quick pull down the brake (reverse once the car stands), a quick push up the handbrake; 4 mm back lets
+  go, and one move does one thing. Creeping does nothing, a thumb lifted under 0.3 s took a new grip. Steering thumb (menu) mirrors it.
+Played over the owner's recorded drive (1,840 steps): never turned the other way, 111 steps straight where the owner turned, 286 turned
+where the owner was straight (the wheel stays a little turned after a short move back). Tests: touch_flicks (both hands),
+touch_overlay_frame. UNVERIFIED: feel.
+
 # iPad: the Touch controls page is drawn (26 December 2026)
 
 The owner opened Options > Touch controls to try the flicks: a blank screen. The page never had a draw callback, since it was made; and
