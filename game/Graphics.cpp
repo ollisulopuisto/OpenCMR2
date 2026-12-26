@@ -2159,6 +2159,7 @@ void Graphics_ReloadAllTextures(void)
     Texture *pTexture;
     char *pExt;
     void *pData;
+    DWORD size = 0;
     unsigned int i;
 
     for (i = 0; i < CGraphics::m_textureCount; i++) {
@@ -2166,15 +2167,16 @@ void Graphics_ReloadAllTextures(void)
         if (pTexture->textureId == i) {
             pExt = &pTexture->name[strlen(pTexture->name) - 4];
             strncpy(pExt, CGraphics::m_ddsExtension, 4);
-            pData = CGenericFileLoader::FindFile((GenericFile *)pTexture->pArchive, pTexture->name, 0, 0, 0);
+            pData = CGenericFileLoader::FindFile((GenericFile *)pTexture->pArchive, pTexture->name, 0, &size, 0);
             if (pData == NULL) {
                 strncpy(pExt, CGraphics::m_tgaExtension, 4);
-                pData = CGenericFileLoader::FindFile((GenericFile *)pTexture->pArchive, pTexture->name, 0, 0, 0);
+                pData = CGenericFileLoader::FindFile((GenericFile *)pTexture->pArchive, pTexture->name, 0, &size, 0);
                 CGraphics::LoadTGATexture((BYTE *)pData, pTexture);
             } else {
                 CGraphics::LoadDDSTexture((DDSFile *)pData, pTexture);
             }
-            France1Textures_Apply(pTexture,pData,CGenericFileLoader::GetGenericFileSize());
+            // the texture's own size, not that of the file loaded last
+            France1Textures_Apply(pTexture,pData,size);
         }
     }
     for (i = 0; i < CGraphics::m_unk0x0065fa28; i++)
