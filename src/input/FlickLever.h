@@ -4,7 +4,8 @@
  * The two thumbs of the flicks pad style: only quick moves count.
  *
  * Nobody looks at their thumbs while driving, so they creep along the glass unnoticed; where a thumb is says little, a
- * sharp move says a lot. The steering thumb's quick moves to the side turn the wheel by their length and it stays there;
+ * sharp move says a lot. A swipe of the steering thumb is a key press: it turns the wheel, longer and farther the longer
+ * the swipe, and lets go when the thumb lifts; a thumb that stays on the glass holds the turn, as a held key does;
  * the other thumb gives gas while it rests, a quick pull down brakes, a quick push up pulls the handbrake. The owner's
  * idea, 26 December 2026 (first with both thumbs going up and down). Pure: millimetres and milliseconds in,
  * tests/touch_flicks.cpp runs exactly this. The speeds come from a recorded drive; the lengths are guesses.
@@ -72,10 +73,31 @@ struct FlickLever {
     static constexpr float kHome = 0.35f;       // brought back to less than this share: meant to be straight
     static constexpr float kOver = 5.0f;        // brought back and this little past the middle: straight too
 
-    float level = 0.0f;                         // mm from straight ahead
+    // A swipe lifted at once is over in 0.1 to 0.2 s, less than the wheels need to turn. It counts as a key pressed for this
+    // long since it began: 12 mm, the owner's usual one, for 0.16 s, 30 mm for 0.34.
+    static constexpr float kPressMs = 40.0f, kPressMsPerMm = 10.0f, kPressMostMs = 340.0f;
+
+    float level = 0.0f;                         // mm from straight ahead, of the thumb on the glass
 
     void Reset() { *this = FlickLever(); }
-    void Land(float at, double ms) { End(); stroke.Land(at, ms); }   // the wheel stays as it was
+    // A thumb lands: straight ahead is here. What the last swipe still has to do goes on until this thumb turns.
+    void Land(float at, double ms)
+    {
+        level = from = 0.0f;
+        turning = false;
+        stroke.Land(at, ms);
+    }
+    void Lift(double ms)
+    {
+        End();
+        if (level != 0.0f) {
+            swipe = level;
+            swipeUntil = fromMs + fminf(kPressMs + kPressMsPerMm * fabsf(level), kPressMostMs);
+        }
+        level = 0.0f;
+        stroke.way = 0;
+    }
+    float Turn(double ms) const { return level != 0.0f ? level : ms < swipeUntil ? swipe : 0.0f; }
     // farthest: full lock. The lever goes no farther, so that the way back begins at once.
     void Move(float at, double ms, float farthest)
     {
@@ -86,6 +108,8 @@ struct FlickLever {
         if (stroke.way != 0 && !turning) {
             turning = true;
             from = level;
+            fromMs = ms;
+            swipeUntil = 0.0;
         }
         level = fminf(fmaxf(level + d, -farthest), farthest);
     }
@@ -101,6 +125,9 @@ private:
     FlickStroke stroke;
     bool turning = false;
     float from = 0.0f;                          // the lever when the quick move began
+    double fromMs = 0.0;                        // and when that was
+    float swipe = 0.0f;                         // the lifted swipe that still turns the wheel...
+    double swipeUntil = 0.0;                    // ...until then
 
     void End()
     {

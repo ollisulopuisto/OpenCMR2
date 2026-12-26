@@ -12815,9 +12815,10 @@ int StageObject_ShapeThumbstickSteering(int value, int speed)
 // PORT: the flicks of a touch screen turn the front wheels as the arrow keys do. A thumb asks for any angle at once and
 // holds it; a key builds the turn up and lets the wheels run back when it goes. Measured on the owner's own drive with
 // keys (Finland 1, 4,400 steps, 26 December 2026), in degrees per 40 ms step:
-//  - out 2.0 from straight ahead, 1.0 from 13 degrees on; the quickest tenth, taken here, 2.4 and 1.4;
+//  - out 2.1 from straight ahead, less as they turn, 1.0 from 13 degrees on;
 //  - back 3.5 always;
 //  - at most 32 degrees below a speed of 0.9, 24 to 1.2, 17 to 1.5 and 12 above: 0.9, 0.8, 0.7 and 0.6 of the lock.
+// The travel is not softened by speed as a thumbstick's is: how long a swipe turns the wheels already limits a small one.
 // value: where the thumb is (signed, 0x10000 = its end); speed: the car's; lock and angle: the lock at this speed and the
 // wheels as they are, in fixed degrees. Returns the part of the lock for this step. It goes by the wheels and not by the
 // last answer, so asking twice in a step changes nothing.
@@ -12833,12 +12834,12 @@ int StageObject_TurnWheelsLikeKeys(int value, int speed, int lock, int angle)
         most = 0x10000;
     if (most < 0x8ccc)
         most = 0x8ccc;
-    target = FixMul(lock, FixMul(StageObject_ShapeThumbstickSteering(value < 0 ? -value : value, speed), most));
+    target = FixMul(lock, FixMul(value < 0 ? -value : value, most));
     if (value < 0)      // seen in a mirror: the target is never negative
         angle = -angle;
-    out = 0x26666 - FixMul(angle < 0 ? 0 : angle, 0x15c2);
-    if (out < 0x16666)
-        out = 0x16666;
+    out = 0x2199a - FixMul(angle < 0 ? 0 : angle, 0x15c2);
+    if (out < 0x10000)
+        out = 0x10000;
     if (angle > target)
         next = angle - kBack > target ? angle - kBack : target;
     else {

@@ -90,9 +90,8 @@ struct TouchConfig {
     // Flicks mode, in millimetres of lever (FlickLever.h). The steering thumb's half of the screen follows `hand`.
     float millimetre = 0.0064f;         // in short edges
     float flickLock = 22.0f;            // quick movement for full lock (input.touch_travel)
-    float regripMs = 300.0f;            // a thumb lifted for less only took a new grip
+    float regripMs = 300.0f;            // a pedal thumb lifted for less only took a new grip
     float brakeGasMs = 600.0f;          // the brake leaves the gas on for so long: with keys the owner never lets go for a short one
-    float releaseMs = 150.0f;           // after that its lever goes down over so long
 
     float buttonRadius = 0.045f;       // drawn pause/camera/gear buttons
     float buttonReach = 0.065f;        // how near a touch must land to press one

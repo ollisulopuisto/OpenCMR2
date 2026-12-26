@@ -895,7 +895,7 @@ void CheckTouchDrivingActions()
         Check(first > 1.5 && first < 2.6, "the first step turns the wheels by about two degrees, not to the end");
         for (int i = 0; i < 4; i++)
             step(1);
-        Check(wheels > 5.6 && wheels < 11.9, "0.2 s, the usual key press, gives the angle it gives with keys");
+        Check(wheels > 7 && wheels < 10, "0.2 s, the usual key press, gives the angle it gives with keys");
         const double before = wheels;
         Check(before - step(0) > 3.4 && before - wheels < 3.6, "back by 3.5 degrees a step");
         for (int i = 0; i < 3; i++)
@@ -910,7 +910,7 @@ void CheckTouchDrivingActions()
         Check(wheels > held + 3.4 && wheels < held + 3.6, "the other way: first back");
         for (int i = 0; i < 50; i++)
             step(0.3);
-        Check(wheels > 0.5 && wheels < 4, "a small move is a small turn");
+        Check(wheels > 4 && wheels < 8, "a third of the way is a third of the turn");
         Check(StageObject_TurnWheelsLikeKeys(INPUT_FULL, 0, 47 << 16, 47 << 16) == INPUT_FULL, "slow: full lock is there for the hairpins");
     }
     Sys_SetOption("input.touch_response", 1);

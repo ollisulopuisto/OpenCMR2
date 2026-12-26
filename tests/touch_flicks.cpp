@@ -16,11 +16,11 @@ struct Drive {
     float at[2] = {0, 0};          // mm from where it started: the steering thumb to the right, the pedal thumb up
     float slip[2] = {0, 0};        // the same thumbs in the direction that means nothing for them
     int steerSide;
-    explicit Drive(bool mirrored = false)
+    explicit Drive(bool mirrored = false, float lock = 13)
     {
         TouchConfig c;
         c.mode = TOUCH_MODE_FLICKS;
-        c.flickLock = 13;          // the moves below are written for this much
+        c.flickLock = lock;        // most moves below are written for 13
         c.hand = mirrored ? TOUCH_HAND_RIGHT : TOUCH_HAND_LEFT;
         steerSide = mirrored ? 0 : 1;
         t.SetConfig(c);
@@ -119,20 +119,45 @@ static void Run(bool mirrored)
         drive.Pedal(-20, 140);
         CHECK(!drive.t.Input().handbrake && drive.t.Input().brake == 0 && drive.t.Input().accelerate == 1);
     }
-    {   // A new grip in a bend changes nothing, wherever the thumb lands. Letting go does.
+    for (float way : {-1.f, 1.f}) {   // A swipe is a key press: it turns the wheel for as long as it is long, then lets go, and the next one starts anew.
+        float before = 0;
+        for (float mm : {8.f, 12.f, 20.f}) {
+            Drive drive(mirrored, 22);
+            drive.Down(Drive::STEER); drive.Down(Drive::PEDAL);
+            drive.Move(mm * way, 0, 100);
+            drive.Up(Drive::STEER);
+            float on = 0, most = 0;
+            for (int i = 0; i < 100; i++) {
+                const float turn = drive.t.Input().steer * way;
+                CHECK(turn >= 0);
+                if (turn > 0) on += 10;
+                most = std::fmax(most, turn);
+                drive.Wait(10);
+            }
+            std::printf("%.0f mm: %.0f ms, %.2f\n", mm, on, most);
+            CHECK(most > .1f && on > before && on < 200);        // the swipe itself took up to 100 ms more
+            before = on;
+        }
+        Drive drive(mirrored);
+        drive.Down(Drive::STEER); drive.Down(Drive::PEDAL);
+        for (int i = 0; i < 4; i++) {                             // four short ones in a row, as the owner takes a bend
+            drive.Move(6 * way, 0, 90);
+            CHECK(drive.t.Input().steer * way > 0 && drive.t.Input().steer * way < .5f);   // never more than one of them
+            drive.Up(Drive::STEER); drive.Wait(60); drive.Down(Drive::STEER);
+        }
+        drive.Wait(20);
+        drive.Move(-8 * way, 0, 90);
+        CHECK(drive.t.Input().steer * way < 0);                   // and one back turns back at once
+    }
+    {   // A thumb that stays holds the turn. Letting go lets go. The pedal thumb may take a new grip.
         Drive drive(mirrored);
         drive.Down(Drive::STEER); drive.Down(Drive::PEDAL);
         drive.Steer(13);
         const float turn = drive.t.Input().steer;
         CHECK(turn > .8f);
-        drive.Up(Drive::STEER); drive.Wait(200);
+        drive.Wait(1500);
         CHECK(drive.t.Input().steer == turn && drive.t.Input().accelerate == 1);
-        drive.at[0] -= 15;
-        drive.Down(Drive::STEER); drive.Wait(50);
-        CHECK(drive.t.Input().steer == turn);
-        drive.Up(Drive::STEER); drive.Wait(380);
-        CHECK(drive.t.Input().steer < turn);
-        drive.Wait(200);
+        drive.Up(Drive::STEER);
         CHECK(drive.t.Input().steer == 0 && drive.t.Input().accelerate == 1);   // the other thumb still gives gas
         drive.Down(Drive::STEER);
         CHECK(drive.t.Input().steer == 0);
