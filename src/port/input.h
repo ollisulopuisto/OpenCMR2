@@ -22,16 +22,6 @@ extern "C" {
 typedef struct InputDevice InputDevice;
 typedef struct InputEffect InputEffect;
 
-#define INPUT_OFFSET_X 0x00
-#define INPUT_OFFSET_Y 0x04
-#define INPUT_OFFSET_Z 0x08
-#define INPUT_OFFSET_RX 0x0c
-#define INPUT_OFFSET_RY 0x10
-#define INPUT_OFFSET_RZ 0x14
-#define INPUT_OFFSET_SLIDER(n) (0x18 + 4 * (n))
-#define INPUT_OFFSET_POV(n) (0x20 + 4 * (n))
-#define INPUT_OFFSET_BUTTON(n) (0x30 + (n))
-
 /* Touch: the shared touch controls (src/input/TouchLayout.h). The platform
    layer feeds SDL finger events in normalized window coordinates; the input
    layer merges the resulting driving inputs into the keyboard state the game
@@ -75,15 +65,17 @@ typedef struct TouchPadView {
                                  6 pause, 7 camera, 8 gear up, 9 gear down,
                                  10 steering rail without a brake, 11 gas with
                                  its four sectors (both shown always, pressed
-                                 while held) */
+                                 while held), 12 one thumb of the flicks */
     float anchorX, anchorY;   /* pad anchor (where the thumb landed); the
                                  region center for the fixed classic pads */
     float currentX, currentY; /* live finger position (center when idle) */
     float radiusX, radiusY;   /* drawn circle radius */
     float travel;             /* kinds 0 and 1: from the middle to full along the rail */
     int sector;               /* kind 11: 0 gas, 1 brake, 2 gas and brake,
-                                 3 handbrake, 4 gas and handbrake */
-    float cross;              /* kind 0: brake 0..1; kind 1: handbrake pulled left -1 or right +1 */
+                                 3 handbrake, 4 gas and handbrake; kind 12: the
+                                 sum of 1 brake, 2 handbrake, 4 gas */
+    float cross;              /* kind 0: brake 0..1; kind 1: handbrake pulled left -1 or right +1;
+                                 kind 12: how far this thumb's lever is up, 0..1 */
 } TouchPadView;
 
 /* Nonzero when the shared touch layer feeds driving input (respects the

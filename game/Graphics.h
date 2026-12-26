@@ -1358,6 +1358,7 @@ private:
     // Mesh_DrawEnvMapped sets the texture transform of the projected cube map.
     friend void Mesh_DrawEnvMapped(Mesh *pMesh);
     friend void *Sector_RelocateStageMeshFile(BYTE *pData, struct SceneNode *parent, struct GenericFile *archive);
+    friend const char *Sector_FindModelFault(const BYTE *pData, size_t size);
     friend void OptionPreview_UpdateWheelMeshVariants(int param1);
     friend Texture *Graphics_FindAndEnsureResidentTexture(char *name);
     friend void Events_Init(char *unused, int slot, char animate);

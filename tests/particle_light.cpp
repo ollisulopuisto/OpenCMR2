@@ -36,7 +36,7 @@ int main() {
     for (int t = 0x10; t <= 0x17; ++t) check(ParticleLight_PoolMaterial(t, plume) == PARTICLE_LIGHT_DEBRIS, "wheel chips are debris");
     check(ParticleLight_PoolMaterial(0x1d, plume) == PARTICLE_LIGHT_DEBRIS, "gravel 0x1d is debris");
     check(ParticleLight_PoolMaterial(0x1e, plume) == PARTICLE_LIGHT_DEBRIS, "gravel 0x1e is debris");
-    const int excluded[] = { 0, 1, 2, 3, 0x19, 0x1a, 0x1b, 0x1c, 0x1f, 0x21, 0x22, 0x23 };   // 0x21 speed motes, 0x22 air motes, 0x23 snow glints
+    const int excluded[] = { 0, 1, 2, 3, 0x19, 0x1a, 0x1b, 0x1c, 0x1f, 0x21, 0x22, 0x23 };   // 0x21 unused, 0x22 air motes, 0x23 snow glints
     for (int t : excluded) check(ParticleLight_PoolMaterial(t, plume) == PARTICLE_LIGHT_NONE, "exhaust/sparks/glass/motes/glints excluded");
 
     // Phase: isotropic at g = 0, forward > side > back for g > 0, floor and cap hold.

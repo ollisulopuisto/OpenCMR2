@@ -72,12 +72,12 @@ GLuint EffectProgram(int effect)
 {
     if (effectPrograms[effect]) return effectPrograms[effect];
     static const unsigned char *sources[] = {g_brightpass_frag_glsl, g_blur_frag_glsl,
-        g_composite_frag_glsl, g_motionblur_frag_glsl, g_lens_grime_frag_glsl,
-        g_dof_frag_glsl, g_godRays_frag_glsl, g_colorGrading_frag_glsl, g_spatial_aa_frag_glsl,g_clouds_frag_glsl,g_speedstreak_frag_glsl,g_sun_glare_frag_glsl,g_fog_frag_glsl};
+        g_composite_frag_glsl, g_motionblur_frag_glsl, g_fog_frag_glsl,
+        g_dof_frag_glsl, g_godRays_frag_glsl, g_colorGrading_frag_glsl, g_spatial_aa_frag_glsl,g_clouds_frag_glsl,g_speedstreak_frag_glsl,g_sun_glare_frag_glsl};
     static const char *blocks[] = {"BrightPassUniforms", "BlurUniforms", "CompositeUniforms",
-        "MotionBlurUniforms", "LensGrimeUniforms", "DoFUniforms", "GodRaysUniforms", "ColorGradingUniforms", "SpatialAAUniforms","CloudUniforms","SpeedStreakUniforms","SunGlareUniforms","FogUniforms"};
-    static const char *samplers0[] = {"scene", "source", "scene", "current", "scene", "sceneTex", "scene", "scene", "scene", "scene", "scene", "scene", "scene"};
-    static const char *samplers1[] = {NULL, NULL, "bloom", "previous", NULL, "depthTex", "depthTex", NULL, NULL,"depthTex", NULL,"depthTex", "depthTex"};
+        "MotionBlurUniforms", "FogUniforms", "DoFUniforms", "GodRaysUniforms", "ColorGradingUniforms", "SpatialAAUniforms","CloudUniforms","SpeedStreakUniforms","SunGlareUniforms"};
+    static const char *samplers0[] = {"scene", "source", "scene", "current", "scene", "sceneTex", "scene", "scene", "scene", "scene", "scene", "scene"};
+    static const char *samplers1[] = {NULL, NULL, "bloom", "previous", "depthTex", "depthTex", "depthTex", NULL, NULL,"depthTex", NULL,"depthTex"};
     GLuint p = Link(glEffectsVertex, sources[effect]);
     if (p) {
         GLuint block = gl.GetUniformBlockIndex(p, blocks[effect]);
@@ -162,7 +162,7 @@ GLuint ApplyEffects()
     bool glareActive=effectsRaceFrame&&glareAmount>0&&glareStrength>.0001f;
     bool active = glareActive || streakOn || cloudsValid || spatialAA || bloomOn && bloomAmount > 0 || motionOn && motionMix > 0 ||
         depthBlurOn || tunnelOn || raysOn && raysAmount > 0 && sunVisible || effectsRaceFrame && fogOn && fogAmount > 0 ||
-        grade[0] || grade[1] || grade[2] != 1 || grade[3] != 1 || grime[0] || grime[1] || grime[2];
+        grade[0] || grade[1] || grade[2] != 1 || grade[3] != 1;
     if (!active) { historyValid = false; return backFramebuffer; }
     if (!EffectTargets()) return backFramebuffer;
     GLuint source = backColor, sourceFbo = backFramebuffer;
@@ -171,7 +171,7 @@ GLuint ApplyEffects()
         int target = source == effectTex[0] ? 1 : 0;
         if (EffectPass(effect, target, source, second, data, bytes)) {
             source = effectTex[target]; sourceFbo = effectFbo[target];
-            static const unsigned bits[]={0,0,2,4,0,8,16,32,1,0,256,0,512};
+            static const unsigned bits[]={0,0,2,4,512,8,16,32,1,0,256,0};
             encodedEffects |= bits[effect];
             return true;
         }
@@ -229,7 +229,6 @@ GLuint ApplyEffects()
         historyValid = gl.GetError() == GL_NO_ERROR;
         ForgetEffectState();
     } else historyValid = false;
-    if (grime[0] || grime[1] || grime[2]) run(4, 0, grime, sizeof(grime));
     // Atmosphere fog (video.fog): before DoF/rays so blur and shafts stack on the fogged
     // scene. Near/far come from the race camera's recorded projection (WORLD_END
     // capture); the shader un-remaps the GL half-range buffer depth via extra.z.
@@ -250,7 +249,7 @@ GLuint ApplyEffects()
         fogP.depthHalfRange = 1.0f;   // the GL buffer holds 0.5+0.5*d_game
         float u[kFogUniformFloats];
         FogUniforms_Pack(u, fogP, fogLights, fogLightCount);
-        run(12, backDepth, u, sizeof(u));
+        run(4, backDepth, u, sizeof(u));
     }
     if (depthBlurOn || tunnelOn) {
         // Same 20-float DoFUniforms layout as SDL_GPU (incl. tunnelFocus at [16..19]). Depth blur keeps the existing GL look (raw depth, no near/far recovery);

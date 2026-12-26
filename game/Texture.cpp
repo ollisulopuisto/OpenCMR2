@@ -14,11 +14,20 @@ extern char g_emptyString[4];
 // Replaces the extension of the file name part of path with the empty string.
 // match 86%: below the 90% bar; kept as FUNCTION on purpose so reccmp measures it (see CONVENCIONES)
 // FUNCTION: CMR2 0x004a9f50
-void Texture_GetPathStem(char *pOut, char *path)
+// PORT: with the size of pOut; false when the name and a new extension do not
+// fit. Names come from model files.
+bool Texture_GetPathStem(char *pOut, size_t outSize, char *path)
 {
-    // PORT: copy text directly; avoid calling sprintf through an incompatible type.
-    strcpy(pOut, strrchr(path, '\\') + 1);
-    sprintf(strrchr(pOut, '.'), "%s", g_emptyString);
+    char *pSlash = strrchr(path, '\\');
+    char *pName = pSlash != NULL ? pSlash + 1 : path;
+    char *pDot = strrchr(pName, '.');
+    size_t length = pDot != NULL ? (size_t)(pDot - pName) : strlen(pName);
+
+    if (length + sizeof(".dds") > outSize)
+        return false;
+    memcpy(pOut, pName, length);
+    pOut[length] = '\0';
+    return true;
 }
 
 // Finds a texture in the archive pFile (as .dds, then .tga) and creates it,
@@ -33,8 +42,7 @@ Texture* CTexture::FindLoadTexture(GenericFile* pFile, char* textureName, bool *
 
     if (didLoadTexture != NULL)
         *didLoadTexture = false;
-    if (pFile != NULL && pFile->didFileLoad && !param5) {
-        Texture_GetPathStem(name, textureName);
+    if (pFile != NULL && pFile->didFileLoad && !param5 && Texture_GetPathStem(name, sizeof(name), textureName)) {
         sprintf(name + strlen(name), "%s", g_ddsSuffix);
         pData = CGenericFileLoader::FindFileInArchive(pFile, name, &sourceSize);
         if (pData == NULL) {
@@ -46,6 +54,8 @@ Texture* CTexture::FindLoadTexture(GenericFile* pFile, char* textureName, bool *
                 *didLoadTexture = true;
             pTexture = CGraphics::CreateTextureFromImageData(textureName, pData, flag);
             if(pSize)*pSize=sourceSize;
+            if (pTexture == NULL)   // PORT: all 2048 are in use
+                return NULL;
             pTexture->pArchive = pFile;
             SceneryPack_RegisterSource(pTexture,pData,sourceSize);
             France1Textures_Apply(pTexture,pData,sourceSize);

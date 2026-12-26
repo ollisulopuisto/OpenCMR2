@@ -1886,48 +1886,7 @@ void CarEffect_UpdateWheelSurfaceParticles(int car, bool emitParticles)
     }
 }
 
-// Optional speed cue: sparse world-fixed specks beside the road ahead of the player car (see DustPlume.h).
-// Spawn only; the car, camera and physics are never read back from the particles. Own LCG, not rand().
 bool Track_CameraGroundHeight(FixVector *point, int *height);
-void SpeedMotes_Step(int step16_16)
-{
-    if (step16_16 <= 0 || Sys_GetOption("video.speed_motes", 0) == 0) return;
-    Car *car = Car_Get(0);
-    if (!car) return;
-    float ratio = car->speed / 65536.f / 1.5f; // 1.0 is the speed the tunnel-vision ramp calls full
-    if (ratio < 0.4f) return;
-    if (ratio > 1.f) ratio = 1.f;
-    SpeedMote_SetRatio(ratio);
-    int amount = Sys_GetOption("video.speed_motes_amount", 100);
-    if (amount < 0) amount = 0;
-    if (amount > 300) amount = 300;
-    static float carry = 0.f;
-    static unsigned seed = 0x7e3a91c5u;
-    auto unit = [&]() { seed = seed * 1664525u + 1013904223u; return (seed >> 8) / 16777216.f; };
-    carry += (ratio - 0.4f) / 0.6f * 0.7f * (amount / 100.f) * (step16_16 / 65536.f);
-    // The driving direction is Car::right in this code base (see SpeedMote_SpawnOffset); Car::forward is the side axis. Using forward
-    // put every mote 27 to 54 world units to the SIDE of the road, outside the picture.
-    float hx = car->right.x / 65536.f, hz = car->right.z / 65536.f;
-    if (!(hx * hx + hz * hz > 0.04f)) { carry = 0.f; return; }
-    int guard = 4;
-    while (carry >= 1.f && guard-- > 0) {
-        carry -= 1.f;
-        // Place the mote so the car reaches it in 18 to 36 steps (0.7 to 1.4 s): distance = speed per step * steps, which is
-        // independent of the world-unit scale. Life (48 steps) always outlasts the approach, so it passes the camera.
-        float u1 = unit(), u2 = unit(), u3 = unit();
-        float ox = 0.f, oz = 0.f;
-        if (!SpeedMote_SpawnOffset(hx, hz, car->speed / 65536.f, u1, u2, u3, &ox, &oz)) break;   // ahead 27-54 units, 4-14 to the side, out of the central sightline
-        float x = car->position.x / 65536.f + ox;
-        float z = car->position.z / 65536.f + oz;
-        FixVector p = { (int)std::lround(x * 65536.f), car->position.y, (int)std::lround(z * 65536.f) };
-        int ground;
-        if (Track_CameraGroundHeight(&p, &ground)) p.y = ground; else SpeedMote_NoteSkippedGround();
-        p.y += (int)((0.3f + 3.2f * unit()) * 65536.f);
-        SpeedMote_Spawn(&p);
-    }
-    if (carry > 4.f) carry = 4.f;
-    SpeedMote_LogStats(ratio, step16_16);
-}
 
 // Optional dynamic fog (video.fog_spatial / video.fog_evolve): scales video.fog_amount by
 // the viewed car's route progress; see FogDynamics.h. Render-only, same per-step cadence

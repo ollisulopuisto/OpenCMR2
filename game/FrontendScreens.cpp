@@ -2056,6 +2056,7 @@ void FrontendNetwork_ReadSetupPacket(NetSetupPacket *pPacket)
         pState->field_0x53c = pPacket->field_0x1bc;
         pState->field_0x6d0 = pPacket->field_0x1c0;
     }
+    RallyData_LimitWeatherClasses();
 }
 
 
@@ -2172,6 +2173,10 @@ void FrontendNetwork_HandleHostMessage(NetPlayerID *pFrom, BYTE *pMsg)
         return;
     case 2:
     case 3:
+        // PORT: a rally or stage there is not is no setup
+        if (pSetup->gameMode >= 8 && pSetup->gameMode <= 10 &&
+            (pSetup->country >= 8 || (pSetup->gameMode != 8 && pSetup->stage >= 11)))
+            return;
         for (i = 0; i < 0xb; i++)
             pState[i] = pSetup->stageStates[i];
         GameInfo_SetConfiguredGameMode(pSetup->gameMode);
@@ -8346,9 +8351,11 @@ unsigned int FrontendProfile_ApplyDriverProfileBlock(const SavedGameImage *pBloc
         profile.identifier = image.playerIdentifiers[i];
         memcpy(RallyData_GetDriverGroupRecord(i), &image.playerCars[i], sizeof(image.playerCars[i]));
         memcpy(RallyData_GetPlayerCarSetup(i), &image.playerCarSetups[i], sizeof(image.playerCarSetups[i]));
+        if ((BYTE)RallyData_GetPlayerCarSetup(i)->tyres > 6)    // seven kinds, an index
+            RallyData_GetPlayerCarSetup(i)->tyres = 0;
         if ((profile.identifier.flags & 0x200000) == 0) {
             BYTE *buffer = (BYTE *)Profile_ReadLocalFile(Profile_BuildSavePath((char *)&profile.identifier), 0);
-            if (buffer != NULL && CGenericFileLoader::m_fileSize == sizeof(DriverProfile)) {
+            if (SavedGames_IsValidProfile(buffer, CGenericFileLoader::m_fileSize)) {
                 profile = *(DriverProfile *)buffer;
                 profile.identifier = image.playerIdentifiers[i];
                 CFileBuffer::FreeGenericFileBuffer(buffer);
@@ -8362,7 +8369,7 @@ unsigned int FrontendProfile_ApplyDriverProfileBlock(const SavedGameImage *pBloc
     {
     for (int i = 0; i < 16; i++) {
         SaveSlot &slot = *(SaveSlot *)RallyData_GetDriverEntryRecord(i);
-        slot.car = image.drivers[i].car;
+        slot.car = image.drivers[i].car < 22 ? image.drivers[i].car : 0;
         slot.seconds = image.drivers[i].seconds;
         slot.time = image.drivers[i].time;
         RallyTiming_SetStageTieBreak(i, image.tieBreak[i]);
@@ -8380,6 +8387,7 @@ unsigned int FrontendProfile_ApplyDriverProfileBlock(const SavedGameImage *pBloc
     memcpy(RallyData_GetDriverSelectionFlagRecord(0), image.selectionFlags, sizeof(image.selectionFlags));
     memcpy(RallyData_GetDriverPairRecord(0), image.values, sizeof(image.values));
     memcpy(RallyData_GetDriverSecondaryPairRecord(0), image.secondaryValues, sizeof(image.secondaryValues));
+    RallyData_LimitWeatherClasses();
     RallyData_SetCountrySelectionBits(image.stage.country);
     RallyData_SetStageSelectionAndRefreshFlags(image.stage.stage);
     RallyData_SetSelectionStateByte(image.selectionState);
@@ -12508,6 +12516,7 @@ enum ScreenOptionsItem {
     SCREEN_ITEM_MENU,
     SCREEN_ITEM_VSYNC,
     SCREEN_ITEM_FULLSCREEN,
+    SCREEN_ITEM_PACKS,          // only when a Packs folder was found (Sys_HasPreparedPacks)
     SCREEN_ITEM_OK = 0xe
 };
 
@@ -12518,18 +12527,19 @@ enum ScreenOptionsText {
     SCREEN_TEXT_VSYNC,
     SCREEN_TEXT_FULLSCREEN,
     SCREEN_TEXT_WHATS_NEW,
+    SCREEN_TEXT_PACKS,
     SCREEN_TEXT_COUNT
 };
 
 // In the game's character set (Windows-1252; Polish letters in place of
 // some symbols: 0xb1 is l with a stroke).
 static const char *const g_screenOptionsText[6][SCREEN_TEXT_COUNT] = {
-    { "Screen", "HUD Size", "Menu Size", "Vertical Sync", "Full Screen", "What's new..." },
-    { "\xc9" "cran", "Taille du HUD", "Taille des menus", "Synchro verticale", "Plein \xe9" "cran", "Nouveaut\xe9s..." },
-    { "Pantalla", "Tama\xf1o del HUD", "Tama\xf1o de los men\xfas", "Sincronizaci\xf3n vertical", "Pantalla completa", "Novedades..." },
-    { "Schermo", "Dimensione HUD", "Dimensione menu", "Sincronia verticale", "Schermo intero", "Novit\xe0..." },
-    { "Bildschirm", "HUD-Gr\xf6\xdf" "e", "Men\xfcgr\xf6\xdf" "e", "VSync", "Vollbild", "Neuerungen..." },
-    { "Ekran", "Rozmiar HUD", "Rozmiar menu", "Synchronizacja pionowa", "Pe\xb1ny ekran", "Nowosci..." },
+    { "Screen", "HUD Size", "Menu Size", "Vertical Sync", "Full Screen", "What's new...", "Prepared Packs" },
+    { "\xc9" "cran", "Taille du HUD", "Taille des menus", "Synchro verticale", "Plein \xe9" "cran", "Nouveaut\xe9s...", "Packs pr\xe9" "par\xe9s" },
+    { "Pantalla", "Tama\xf1o del HUD", "Tama\xf1o de los men\xfas", "Sincronizaci\xf3n vertical", "Pantalla completa", "Novedades...", "Packs preparados" },
+    { "Schermo", "Dimensione HUD", "Dimensione menu", "Sincronia verticale", "Schermo intero", "Novit\xe0...", "Pacchetti preparati" },
+    { "Bildschirm", "HUD-Gr\xf6\xdf" "e", "Men\xfcgr\xf6\xdf" "e", "VSync", "Vollbild", "Neuerungen...", "Vorbereitete Packs" },
+    { "Ekran", "Rozmiar HUD", "Rozmiar menu", "Synchronizacja pionowa", "Pe\xb1ny ekran", "Nowosci...", "Gotowe pakiety" },
 };
 
 // Sizes offered, in percent.
@@ -12576,7 +12586,7 @@ static int ScreenOptions_SizeIndex(int percent, int count)
 
 // The values the page opened with: unchanged ones are not written, so that a
 // size set in opencmr2.ini between the steps offered stays.
-static BYTE g_screenOptionsShown[4];
+static BYTE g_screenOptionsShown[5];
 
 void FrontendMenu_EnterScreenOptions(Menu *pMenu, int param)
 {
@@ -12594,6 +12604,9 @@ void FrontendMenu_EnterScreenOptions(Menu *pMenu, int param)
     Menu_GetItem(pMenu, SCREEN_ITEM_FULLSCREEN)->max = g_pGraphics->isFullscreen ? 0 : 1;
     for (int i = 0; i < 4; i++)
         g_screenOptionsShown[i] = Menu_GetItem(pMenu, i)->max;
+    pItem = Menu_GetItem(pMenu, SCREEN_ITEM_PACKS);
+    if (pItem != NULL)
+        g_screenOptionsShown[SCREEN_ITEM_PACKS] = pItem->max = Sys_GetOption("video.prepared_packs", 1) != 0 ? 0 : 1;
 }
 
 void FrontendMenu_ApplyScreenOptions(Menu *pMenu, MenuItem *pItem)
@@ -12615,6 +12628,14 @@ void FrontendMenu_ApplyScreenOptions(Menu *pMenu, MenuItem *pItem)
         g_pGraphics->isFullscreen = value == 0;
         Gfx_SetFullscreen(g_pGraphics->isFullscreen);
         Sys_SetOption("video.fullscreen", g_pGraphics->isFullscreen);
+    }
+    // The next stage is loaded with or without them. The menu's own textures have made the scenery loader read its list
+    // already, so it has to forget that.
+    pItem = Menu_GetItem(pMenu, SCREEN_ITEM_PACKS);
+    if (pItem != NULL && pItem->max != g_screenOptionsShown[SCREEN_ITEM_PACKS]) {
+        extern void SceneryPack_Clear();
+        Sys_SetOption("video.prepared_packs", pItem->max == 0);
+        SceneryPack_Clear();
     }
 }
 
@@ -12681,8 +12702,10 @@ void FrontendMenu_DrawScreenOptions(Menu *pMenu)
             break;
         case SCREEN_ITEM_VSYNC:
         case SCREEN_ITEM_FULLSCREEN:
+        case SCREEN_ITEM_PACKS:
             strcpy(CFrontend::m_stringDest,
-                   ScreenOptions_Text(pItem->value == SCREEN_ITEM_VSYNC ? SCREEN_TEXT_VSYNC : SCREEN_TEXT_FULLSCREEN));
+                   ScreenOptions_Text(pItem->value == SCREEN_ITEM_VSYNC ? SCREEN_TEXT_VSYNC :
+                                      pItem->value == SCREEN_ITEM_PACKS ? SCREEN_TEXT_PACKS : SCREEN_TEXT_FULLSCREEN));
             Font_DrawText(1, CFrontend::m_stringDest, x, textY, (int *)pColour, 0x11);
             for (j = 0; j < pItem->min; j++) {
                 x += (int)(g_pGraphics->resX * 10) / 640 + Font_GetTextWidth(1, (BYTE *)CFrontend::m_stringDest);
@@ -12721,6 +12744,8 @@ void FrontendMenu_BuildScreenOptions(void)
                       SCREEN_ITEM_MENU);
     Menu_AddItemType3(&g_screenOptionsMenu, 0, -1, 2, 0, 0, 0, 0, SCREEN_ITEM_VSYNC);
     Menu_AddItemType3(&g_screenOptionsMenu, 0, -1, 2, 0, 0, 0, 0, SCREEN_ITEM_FULLSCREEN);
+    if (Sys_HasPreparedPacks())
+        Menu_AddItemType3(&g_screenOptionsMenu, 0, -1, 2, 0, 0, 0, 0, SCREEN_ITEM_PACKS);
     Menu_AddItemType1(&g_screenOptionsMenu, 0, 0x67, (MenuItemAction)FrontendMenu_ApplyScreenOptions, SCREEN_ITEM_OK);
     Menu_SetCallbacks(&g_screenOptionsMenu, FrontendMenu_EnterScreenOptions, NULL,
                       (MenuCallback)FrontendMenu_DrawScreenOptions, NULL);

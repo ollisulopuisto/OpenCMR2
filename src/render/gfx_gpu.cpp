@@ -219,7 +219,7 @@ struct Executor : GfxExecutor {
     SDL_GPUShader *fsBrightPass = nullptr, *fsBlur = nullptr, *fsComposite = nullptr;
     SDL_GPUShader *vsParticle = nullptr, *fsParticle = nullptr;
     SDL_GPUShader *vsShadow = nullptr, *fsShadow = nullptr;
-    SDL_GPUShader *fsLensGrime = nullptr, *fsSpeedStreak = nullptr;
+    SDL_GPUShader *fsSpeedStreak = nullptr;
     SDL_GPUShader *fsDoF = nullptr, *fsGodRays = nullptr, *fsGodRaysComposite = nullptr, *fsColorGrading = nullptr, *fsFog = nullptr;
     // OpenCMR2: optional single-frame AA, with an independent non-aliasing target.
     SDL_GPUShader *fsClouds=nullptr;
@@ -262,7 +262,6 @@ struct Executor : GfxExecutor {
     SDL_GPUTexture *motionBlurPreviousB = nullptr; // history slot 1 (ping-pong, render/motion_blur_history.h)
     SDL_GPUTexture *motionBlurTemp = nullptr;      // the bloom composite output; the blend itself writes a history slot
     SDL_GPUTexture *bloomBuf1 = nullptr, *bloomBuf2 = nullptr;  // bloom ping-pong buffers (half resolution)
-    SDL_GPUTexture *lensGrimeTarget = nullptr;  // lens grime scratch when motionBlurTemp is the input
     SDL_GPUGraphicsPipeline *motionBlurPipeline = nullptr;  // the full-screen blend pass
     SDL_GPUGraphicsPipeline *bloomBrightPassPipeline = nullptr;  // bright-pass extract
     SDL_GPUGraphicsPipeline *bloomBlurPipeline = nullptr;  // directional blur pass
@@ -315,11 +314,7 @@ struct Executor : GfxExecutor {
     int particleType = 0;
     int particleIntensity = 0;
     uint32_t particleLastTicks = 0;
-    // OpenCMR2: lens grime (chromatic aberration, vignette, film grain).
-    float chromaticAberration = 0;
-    float vignette = 0;
-    float filmGrain = 0;
-    SDL_GPUGraphicsPipeline *lensGrimePipeline = nullptr, *speedStreakPipeline = nullptr;
+    SDL_GPUGraphicsPipeline *speedStreakPipeline = nullptr;
     SDL_GPUGraphicsPipeline *dofPipeline = nullptr;       // depth of field
     SDL_GPUGraphicsPipeline *godRaysPipeline = nullptr;   // volumetric light shafts
     SDL_GPUGraphicsPipeline *godRaysCompositePipeline = nullptr;
@@ -493,7 +488,6 @@ struct Executor : GfxExecutor {
         SDL_ReleaseGPUTexture(device, motionBlurTemp);
         SDL_ReleaseGPUTexture(device, bloomBuf1);
         SDL_ReleaseGPUTexture(device, bloomBuf2);
-        SDL_ReleaseGPUTexture(device, lensGrimeTarget);
         SDL_ReleaseGPUTexture(device, gradingTarget);
         SDL_ReleaseGPUTexture(device, dofBuf1);
         SDL_ReleaseGPUTexture(device, godRaysBuf1);
@@ -517,7 +511,6 @@ struct Executor : GfxExecutor {
         SDL_ReleaseGPUShader(device, fsComposite);
         SDL_ReleaseGPUShader(device, vsParticle);
         SDL_ReleaseGPUShader(device, fsParticle);
-        SDL_ReleaseGPUShader(device, fsLensGrime);
         SDL_ReleaseGPUShader(device, fsSpeedStreak);
         SDL_ReleaseGPUShader(device, fsDoF);
         SDL_ReleaseGPUShader(device, fsFog);
@@ -543,7 +536,6 @@ struct Executor : GfxExecutor {
         SDL_ReleaseGPUGraphicsPipeline(device, bloomCompositePipeline);
         SDL_ReleaseGPUGraphicsPipeline(device, particlePipeline);
         SDL_ReleaseGPUGraphicsPipeline(device, shadowPipeline);
-        SDL_ReleaseGPUGraphicsPipeline(device, lensGrimePipeline);
         SDL_ReleaseGPUGraphicsPipeline(device, speedStreakPipeline);
         SDL_ReleaseGPUGraphicsPipeline(device, dofPipeline);
         SDL_ReleaseGPUGraphicsPipeline(device, godRaysPipeline);
@@ -665,7 +657,6 @@ struct Executor : GfxExecutor {
         fsBrightPass = Shader(SHADER_CODE(brightpass_frag), SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
         fsBlur = Shader(SHADER_CODE(blur_frag), SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
         fsComposite = Shader(SHADER_CODE(composite_frag), SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
-        fsLensGrime = Shader(SHADER_CODE(lens_grime_frag), SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
         fsSpeedStreak = Shader(SHADER_CODE(speedstreak_frag), SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
         fsDoF = Shader(SHADER_CODE(dof_frag), SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
         fsFog = Shader(SHADER_CODE(fog_frag), SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
@@ -676,7 +667,7 @@ struct Executor : GfxExecutor {
         vsShadow = Shader(SHADER_CODE(shadow_vert), SDL_GPU_SHADERSTAGE_VERTEX, 0, 1);
         fsShadow = Shader(SHADER_CODE(shadow_frag), SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
         if (!vs3d || !vsTL || !fs || !vsClear || !fsClear || !vsMotionBlur || !fsMotionBlur ||
-            !fsBrightPass || !fsBlur || !fsComposite || !fsLensGrime || !fsSpeedStreak || !fsDoF || !fsGodRays || !fsFog ||
+            !fsBrightPass || !fsBlur || !fsComposite || !fsSpeedStreak || !fsDoF || !fsGodRays || !fsFog ||
             !fsColorGrading || !vsParticle || !fsParticle || !vsShadow || !fsShadow)
             return false;
 
@@ -740,7 +731,6 @@ struct Executor : GfxExecutor {
             motionBlurHistory = MotionBlurHistory_Reset();   // the recreated slots hold no previous frame
             SDL_ReleaseGPUTexture(device, bloomBuf1);
             SDL_ReleaseGPUTexture(device, bloomBuf2);
-            SDL_ReleaseGPUTexture(device, lensGrimeTarget);
             SDL_ReleaseGPUTexture(device, dofBuf1);
             SDL_ReleaseGPUTexture(device, godRaysBuf1);
             SDL_ReleaseGPUTexture(device, godRaysLight);
@@ -777,8 +767,6 @@ struct Executor : GfxExecutor {
                                       SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
             gradingTarget = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, width, height, 1, 1,
                 SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-            lensGrimeTarget = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, width, height, 1, 1,
-                SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
             dofBuf1 = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, width, height, 1, 1,
                                     SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
             godRaysBuf1 = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, width, height, 1, 1,
@@ -792,7 +780,7 @@ struct Executor : GfxExecutor {
             backHeight = height;
             if (backColor == NULL || backDepth == NULL || backdrop == NULL ||
                 motionBlurPrevious == NULL || motionBlurPreviousB == NULL || motionBlurTemp == NULL ||
-                bloomBuf1 == NULL || bloomBuf2 == NULL || lensGrimeTarget == NULL ||
+                bloomBuf1 == NULL || bloomBuf2 == NULL ||
                 dofBuf1 == NULL || godRaysBuf1 == NULL || fogBuf1 == NULL || gradingTarget == NULL)
                 return false;
         }
@@ -922,22 +910,6 @@ struct Executor : GfxExecutor {
             shadowMap=shadowDepth=nullptr;
             if(shadowType)SetShadows(shadowType,(int)(shadowBias*10000));
         }
-    }
-
-    // OpenCMR2: lens grime post-process strength settings.
-    void SetChromaticAberration(int strength) override
-    {
-        chromaticAberration = strength < 0 ? 0 : strength > 100 ? 100 : strength;
-    }
-
-    void SetVignette(int strength) override
-    {
-        vignette = strength < 0 ? 0 : strength > 100 ? 100 : strength;
-    }
-
-    void SetFilmGrain(int strength) override
-    {
-        filmGrain = strength < 0 ? 0 : strength > 100 ? 100 : strength;
     }
 
     // OpenCMR2: depth of field. `enabled` turns it on/off, `focalDistance`
@@ -1582,38 +1554,6 @@ struct Executor : GfxExecutor {
         if (shadowPipeline == NULL)
             Sys_Log("gfx: shadow pipeline: %s", SDL_GetError());
         return shadowPipeline;
-    }
-
-    // Full-screen lens grime pipeline: chromatic aberration, vignetting,
-    // film grain; reads the scene texture and writes the final frame.
-    SDL_GPUGraphicsPipeline *LensGrimePipeline()
-    {
-        if (lensGrimePipeline != nullptr)
-            return lensGrimePipeline;
-        SDL_GPUColorTargetDescription color = {};
-        color.format = colorFormat;
-        color.blend_state.enable_blend = false;
-        SDL_GPUGraphicsPipelineCreateInfo info = {};
-        info.vertex_shader = vsMotionBlur;
-        info.fragment_shader = fsLensGrime;
-        info.vertex_input_state.vertex_buffer_descriptions = nullptr;
-        info.vertex_input_state.num_vertex_buffers = 0;
-        info.vertex_input_state.vertex_attributes = nullptr;
-        info.vertex_input_state.num_vertex_attributes = 0;
-        info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
-        info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
-        info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
-        info.depth_stencil_state.enable_depth_test = false;
-        info.depth_stencil_state.enable_depth_write = false;
-        info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_ALWAYS;
-        info.target_info.color_target_descriptions = &color;
-        info.target_info.num_color_targets = 1;
-        info.target_info.depth_stencil_format = depthFormat;
-        info.target_info.has_depth_stencil_target = false;
-        lensGrimePipeline = SDL_CreateGPUGraphicsPipeline(device, &info);
-        if (lensGrimePipeline == NULL)
-            Sys_Log("gfx: lens grime pipeline: %s", SDL_GetError());
-        return lensGrimePipeline;
     }
 
     SDL_GPUGraphicsPipeline *SpeedStreakPipeline()
@@ -2399,7 +2339,7 @@ struct Executor : GfxExecutor {
             { spatialAAPipeline, "spatial AA" }, { dustVolumePipeline, "dust volume" }, { dustCompositePipeline, "dust composite" },
             { motionBlurPipeline, "motion blur" }, { bloomBrightPassPipeline, "bloom bright" }, { bloomBlurPipeline, "bloom blur" },
             { bloomCompositePipeline, "bloom composite" }, { particlePipeline, "particles" }, { shadowPipeline, "shadow" },
-            { lensGrimePipeline, "lens grime" }, { speedStreakPipeline, "speed streak" }, { dofPipeline, "depth of field" },
+            { speedStreakPipeline, "speed streak" }, { dofPipeline, "depth of field" },
             { godRaysPipeline, "god rays" }, { godRaysCompositePipeline, "god rays composite" }, { fogPipeline, "fog" }, { colorGradingPipeline, "color grading" },
             { temporalPipeline, "temporal AA" }, { cloudPipeline, "clouds" }, { sunGlarePipeline, "sun glare" },
         };
@@ -3281,25 +3221,6 @@ struct Executor : GfxExecutor {
             motionBlurHistory = MotionBlurHistory_Reset();
         }
 
-        // OpenCMR2: lens grime — chromatic aberration, vignette, film grain —
-        // applied as a final full-screen pass before present.
-        if ((chromaticAberration > 0 || vignette > 0 || filmGrain > 0) &&
-            presentSource != NULL) {
-            float uniforms[4] = { chromaticAberration / 100.0f,
-                                  vignette / 100.0f,
-                                  filmGrain / 100.0f, 0.0f };
-            SDL_GPUTextureSamplerBinding bindings[2] = {
-                { presentSource, Sampler(GfxStageState()) },
-                { white2D, Sampler(GfxStageState()) },
-            };
-            // Dedicated scratch: gradingTarget only looks free here - the later speed streak skips while
-            // presentSource == gradingTarget and color grading renders into it (Devin review #373).
-            SDL_GPUTexture *lensTarget = presentSource == motionBlurTemp ? lensGrimeTarget : motionBlurTemp;
-            if (PostProcessPass(cmd, LensGrimePipeline(), lensTarget, bindings, 2,
-                                uniforms, sizeof(uniforms)))
-                presentSource = lensTarget;
-        }
-
         // OpenCMR2: effects consume the previous result, never their output target.
         GfxStageState linearStage;
         linearStage.minFilter = linearStage.magFilter = GFX_FILTER_LINEAR;
@@ -3680,8 +3601,7 @@ struct Executor : GfxExecutor {
             blit.clear_color = { 0.0f, 0.0f, 0.0f, 1.0f };
             blit.filter = smoothScaling ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
             bool scaled = false;
-            if (metalFXSpatial && metalFXBlit != nullptr && !stretch &&
-                filmGrain == 0 && chromaticAberration == 0)
+            if (metalFXSpatial && metalFXBlit != nullptr && !stretch)
                 scaled = MetalFXPresent(cmd, &blit);
             if (!scaled)
                 Blit(cmd, "present to swapchain", &blit);

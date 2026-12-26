@@ -1,5 +1,5 @@
 // Audio on SDL3: see port/audio.h. Every buffer is mixed in software into one
-// float stereo stream, with DirectSound's volume and pan laws.
+// float stereo stream, with DirectSound's volume law.
 
 #include "platform/platform.h"
 #include "port/audio.h"
@@ -31,15 +31,8 @@ struct AudioBuffer {
     bool loop = false;
     double position = 0.0;      // in frames
     DWORD frequency;
-    float leftGain = 1.0f, rightGain = 1.0f;
-    LONG volume = 0, pan = 0;
-
-    // ---- spatial audio ---------------------------------------------------
-    float posX = 0.0f, posY = 0.0f, posZ = 0.0f;  // source position
-    float minDistance = 1.0f;   // full volume inside this
-    float maxDistance = 100.0f; // silent beyond this
-    float rolloff = 1.0f;       // 1.0 = linear inverse distance
-    bool spatial = false;       // when false, use legacy pan/volume only
+    float gain = 1.0f;          // of volume
+    LONG volume = 0;
 };
 
 struct AudioStream {
@@ -54,32 +47,13 @@ bool s_paused;
 bool s_exportHold;   // offline replay export owns the device: the focus handler cannot resume it
 SDL_Mutex *s_lock;
 int s_outputRate = 44100;
-int s_outputChannels = 2;   // 2, 4, 6 (5.1) or 8 (7.1)
+const int s_outputChannels = 2;
 std::vector<AudioBuffer *> s_buffers;
 std::vector<AudioStream *> s_movieStreams;
 std::vector<float> s_mix;
 std::vector<float> s_movieMix;
 
-// Listener (camera) state. Default: at origin, facing +Z, up +Y.
-float s_listenerX = 0.0f, s_listenerY = 0.0f, s_listenerZ = 0.0f;
-float s_listenerFX = 0.0f, s_listenerFY = 0.0f, s_listenerFZ = 1.0f;
-float s_listenerUX = 0.0f, s_listenerUY = 1.0f, s_listenerUZ = 0.0f;
-
-// Speaker angles in radians, measured clockwise from front (+Z), for
-// channel index i in the output stream. LFE (index 2 in 5.1/7.1) is not
-// panned; it receives the sum of low frequencies.
-static const float s_speakerAngles[8] = {
-    -0.524f,  // -30 deg: front left
-     0.524f,  // +30 deg: front right
-     0.0f,    //   0 deg: front center
-     0.0f,    // LFE (not spatially panned)
-    -1.920f,  // -110 deg: rear left
-     1.920f,  // +110 deg: rear right
-    -1.571f,  // -90 deg: side left  (7.1 only)
-     1.571f,  // +90 deg: side right (7.1 only)
-};
-
-// DirectSound's laws: volume and pan in hundredths of a decibel.
+// DirectSound's law: volume in hundredths of a decibel.
 float DecibelGain(LONG hundredths)
 {
     if (hundredths <= -10000)
@@ -87,164 +61,66 @@ float DecibelGain(LONG hundredths)
     return powf(10.0f, hundredths / 2000.0f);
 }
 
-void UpdateGains(AudioBuffer *b)
+void UpdateGain(AudioBuffer *b)
 {
-    float volume = DecibelGain(b->volume);
-    float left = b->pan > 0 ? DecibelGain(-b->pan) : 1.0f;
-    float right = b->pan < 0 ? DecibelGain(b->pan) : 1.0f;
-    b->leftGain = volume * left;
-    b->rightGain = volume * right;
+    b->gain = DecibelGain(b->volume);
 }
 
-inline float SampleAt(const AudioData *d, DWORD frame, int channel)
+inline float PCMFloat(Sint16 value) { return value / 32768.0f; }
+inline float PCMFloat(BYTE value) { return (value - 128) / 128.0f; }
+
+// Format and channel count do not change during a mixer call. Dispatch once,
+// then reuse the interpolated sample for both outputs of a mono voice.
+template <int channels, typename Sample>
+void MixPCM(AudioBuffer *b, float *out, int frames, const Sample *data, DWORD total, double step)
 {
-    int ch = channel < d->channels ? channel : 0;
-    if (d->bits == 16) {
-        const Sint16 *p = (const Sint16 *)d->bytes;
-        return p[frame * d->channels + ch] / 32768.0f;
-    }
-    return (d->bytes[frame * d->channels + ch] - 128) / 128.0f;
-}
-
-// Computes the per-channel gain for a sound at (sx, sy, sz) relative to the
-// listener, using vector-base amplitude panning. The result is written into
-// gains[0..nChannels-1]. Returns the distance attenuation factor.
-void ComputeSpatialGains(float sx, float sy, float sz,
-                         float *gains, int nChannels)
-{
-    // Vector from listener to source.
-    float dx = sx - s_listenerX;
-    float dy = sy - s_listenerY;
-    float dz = sz - s_listenerZ;
-
-    // Build listener basis: forward, up, right (all normalized).
-    float fx = s_listenerFX, fy = s_listenerFY, fz = s_listenerFZ;
-    float ux = s_listenerUX, uy = s_listenerUY, uz = s_listenerUZ;
-    float flen = sqrtf(fx*fx + fy*fy + fz*fz);
-    float ulen = sqrtf(ux*ux + uy*uy + uz*uz);
-    if (flen > 0.0f) { fx /= flen; fy /= flen; fz /= flen; }
-    if (ulen > 0.0f) { ux /= ulen; uy /= ulen; uz /= ulen; }
-    float rx = fy*uz - fz*uy;
-    float ry = fz*ux - fx*uz;
-    float rz = fx*uy - fy*ux;
-    float rlen = sqrtf(rx*rx + ry*ry + rz*rz);
-    if (rlen > 0.0f) { rx /= rlen; ry /= rlen; rz /= rlen; }
-
-    // Source direction in listener space.
-    float lx = dx*rx + dy*ry + dz*rz;     // right component
-    float ly = dx*ux + dy*uy + dz*uz;     // up component
-    float lz = dx*fx + dy*fy + dz*fz;     // forward component
-
-    float dist = sqrtf(dx*dx + dy*dy + dz*dz);
-
-    // Horizontal angle: 0 = front, positive = right, range [-pi, pi].
-    float az = atan2f(lx, lz);
-
-    // For each speaker, compute gain via vector-base amplitude panning.
-    // gain = max(0, cos(angle between sound and speaker))^sharpness
-    const float sharpness = 1.5f;
-    float totalPower = 0.0f;
-    float rawGains[8] = {0};
-    int nLFE = (nChannels == 6 || nChannels == 8) ? 1 : 0;
-    int nSpatial = nChannels - nLFE;  // non-LFE channels
-
-    for (int i = 0; i < nSpatial; i++) {
-        float sa = s_speakerAngles[i];
-        // Angle difference between sound and speaker, wrapped to [-pi, pi].
-        float d = az - sa;
-        while (d >  3.14159f) d -= 6.28318f;
-        while (d < -3.14159f) d += 6.28318f;
-        float cosD = cosf(d);
-        // Also account for front/back via the forward component sign.
-        float frontBack = (lz >= 0.0f) ? 1.0f : 0.5f;
-        float g = cosD > 0.0f ? powf(cosD, sharpness) : 0.0f;
-        g *= frontBack;
-        rawGains[i] = g;
-        totalPower += g * g;
-    }
-
-    // Normalize: preserve total power (constant power panning).
-    float norm = (totalPower > 0.0f) ? sqrtf((float)nSpatial / totalPower) : 1.0f;
-    for (int i = 0; i < nSpatial; i++) {
-        gains[i] = rawGains[i] * norm;
-    }
-    // LFE channel: not spatially panned.
-    if (nLFE)
-        gains[nSpatial] = 0.0f;
-}
-
-// Distance attenuation (inverse distance model).
-float DistanceAttenuation(float dist, float minDist, float maxDist, float rolloff)
-{
-    if (dist <= minDist)
-        return 1.0f;
-    if (dist >= maxDist)
-        return 0.0f;
-    return minDist / (minDist + rolloff * (dist - minDist));
-}
-
-// Mixes one buffer's audio into the output mix, applying spatial panning and
-// distance attenuation when spatial is enabled.
-void MixBuffer(AudioBuffer *b, float *out, int frames, int nChannels)
-{
-    AudioData *d = b->data;
-    DWORD frameBytes = (DWORD)(d->bits / 8 * d->channels);
-    DWORD total = frameBytes ? d->size / frameBytes : 0;
-    double step = (double)b->frequency / s_outputRate;
-
-    if (total == 0) {
-        b->playing = false;
-        return;
-    }
-
-    // Compute spatial gains once per mix (position is static per buffer).
-    float gains[8] = {0};
-    float distAtt = 1.0f;
-    if (b->spatial) {
-        float dx = b->posX - s_listenerX;
-        float dy = b->posY - s_listenerY;
-        float dz = b->posZ - s_listenerZ;
-        float dist = sqrtf(dx*dx + dy*dy + dz*dz);
-        distAtt = DistanceAttenuation(dist, b->minDistance, b->maxDistance, b->rolloff);
-        ComputeSpatialGains(b->posX, b->posY, b->posZ, gains, nChannels);
-    } else {
-        // Legacy stereo pan/volume, mapped to front L/R.
-        gains[0] = b->leftGain;
-        gains[1] = b->rightGain;
-        for (int i = 2; i < nChannels; i++)
-            gains[i] = 0.0f;
-    }
-
-    float volume = DecibelGain(b->volume);
-
+    double position = b->position;
+    const float gain = b->gain;
+    const bool loop = b->loop;
     for (int i = 0; i < frames; i++) {
-        if (b->position >= total) {
-            if (!b->loop) {
+        if (position >= total) {
+            if (!loop) {
                 b->playing = false;
                 b->position = 0.0;
                 return;
             }
-            b->position = fmod(b->position, (double)total);
+            position = fmod(position, (double)total);
         }
-        DWORD f0 = (DWORD)b->position;
-        DWORD f1 = f0 + 1 < total ? f0 + 1 : (b->loop ? 0 : f0);
-        float t = (float)(b->position - f0);
-        float l = SampleAt(d, f0, 0) * (1.0f - t) + SampleAt(d, f1, 0) * t;
-        float r = SampleAt(d, f0, 1) * (1.0f - t) + SampleAt(d, f1, 1) * t;
+        DWORD f0 = (DWORD)position;
+        DWORD f1 = f0 + 1 < total ? f0 + 1 : (loop ? 0 : f0);
+        float t = (float)(position - f0);
+        float left = PCMFloat(data[f0 * channels]) * (1.0f - t) + PCMFloat(data[f1 * channels]) * t;
+        float right = left;
+        if constexpr (channels == 2)
+            right = PCMFloat(data[f0 * channels + 1]) * (1.0f - t) + PCMFloat(data[f1 * channels + 1]) * t;
+        out[i * 2] += left * gain;
+        out[i * 2 + 1] += right * gain;
+        position += step;
+    }
+    b->position = position;
+}
 
-        // For mono sources, l == r; pan/spatial applies to the mix.
-        float baseL = l * volume * distAtt;
-        float baseR = r * volume * distAtt;
-
-        for (int ch = 0; ch < nChannels; ch++) {
-            float g = gains[ch];
-            // Front channels use L/R based on position; rear/side use a
-            // blend weighted by front/back. For simplicity in the legacy
-            // non-spatial path, only front L/R get signal.
-            float sample = (ch == 0) ? baseL : (ch == 1) ? baseR : 0.0f;
-            out[i * nChannels + ch] += sample * g;
-        }
-        b->position += step;
+// Mixes one buffer's audio into the output mix.
+void MixBuffer(AudioBuffer *b, float *out, int frames)
+{
+    const AudioData *d = b->data;
+    const DWORD total = d->size / (d->bits / 8 * d->channels);
+    if (total == 0) {
+        b->playing = false;
+        return;
+    }
+    const double step = (double)b->frequency / s_outputRate;
+    // Audio_CreateBuffer accepts only these four layouts; duplicates share it.
+    if (d->bits == 16) {
+        const auto *data = reinterpret_cast<const Sint16 *>(d->bytes);
+        if (d->channels == 1)
+            MixPCM<1>(b, out, frames, data, total, step);
+        else
+            MixPCM<2>(b, out, frames, data, total, step);
+    } else if (d->channels == 1) {
+        MixPCM<1>(b, out, frames, d->bytes, total, step);
+    } else {
+        MixPCM<2>(b, out, frames, d->bytes, total, step);
     }
 }
 
@@ -260,7 +136,7 @@ void MixInto(float *dst, int frames)
     SDL_LockMutex(s_lock);
     for (AudioBuffer *b : s_buffers)
         if (b->playing)
-            MixBuffer(b, dst, frames, s_outputChannels);
+            MixBuffer(b, dst, frames);
     for (AudioStream *movie : s_movieStreams) {
         if (!movie->playing)
             continue;
@@ -300,11 +176,6 @@ extern "C" BOOL Audio_Init(int sampleRate, int channels)
     }
     s_lock = SDL_CreateMutex();
     s_outputRate = sampleRate > 0 ? sampleRate : 44100;
-    // Validate channel count: 2 (stereo), 4 (quad), 6 (5.1), 8 (7.1).
-    int ch = s_outputChannels;
-    if (ch != 2 && ch != 4 && ch != 6 && ch != 8)
-        ch = 2;
-    s_outputChannels = ch;
     SDL_AudioSpec spec = { SDL_AUDIO_F32, s_outputChannels, s_outputRate };
     s_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, Feed, NULL);
     if (s_stream == NULL) {
@@ -452,8 +323,7 @@ extern "C" AudioBuffer *Audio_DuplicateBuffer(AudioBuffer *source)
     b->data->refs++;
     b->frequency = source->frequency;
     b->volume = source->volume;
-    b->pan = source->pan;
-    UpdateGains(b);
+    UpdateGain(b);
     s_buffers.push_back(b);
     return b;
 }
@@ -562,16 +432,7 @@ extern "C" void Audio_SetVolume(AudioBuffer *buffer, LONG volume)
         return;
     Lock lock;
     buffer->volume = volume < AUDIO_VOLUME_MIN ? AUDIO_VOLUME_MIN : (volume > 0 ? 0 : volume);
-    UpdateGains(buffer);
-}
-
-extern "C" void Audio_SetPan(AudioBuffer *buffer, LONG pan)
-{
-    if (buffer == NULL)
-        return;
-    Lock lock;
-    buffer->pan = pan < AUDIO_PAN_LEFT ? AUDIO_PAN_LEFT : (pan > AUDIO_PAN_RIGHT ? AUDIO_PAN_RIGHT : pan);
-    UpdateGains(buffer);
+    UpdateGain(buffer);
 }
 
 extern "C" void Audio_SetFrequency(AudioBuffer *buffer, DWORD frequency)
@@ -582,136 +443,9 @@ extern "C" void Audio_SetFrequency(AudioBuffer *buffer, DWORD frequency)
     buffer->frequency = frequency == 0 ? buffer->data->sampleRate : frequency;
 }
 
-extern "C" BOOL Audio_SetOutputChannels(int channels)
-{
-    if (channels != 2 && channels != 4 && channels != 6 && channels != 8)
-        return FALSE;
-    s_outputChannels = channels;
-    return TRUE;
-}
-
 extern "C" int Audio_GetOutputChannels(void)
 {
     return s_outputChannels;
-}
-
-extern "C" void Audio_SetPosition(AudioBuffer *buffer, float x, float y, float z)
-{
-    if (buffer == NULL)
-        return;
-    Lock lock;
-    buffer->posX = x;
-    buffer->posY = y;
-    buffer->posZ = z;
-    buffer->spatial = true;
-}
-
-extern "C" void Audio_GetPosition(AudioBuffer *buffer, float *x, float *y, float *z)
-{
-    if (buffer == NULL) {
-        if (x) *x = 0.0f;
-        if (y) *y = 0.0f;
-        if (z) *z = 0.0f;
-        return;
-    }
-    Lock lock;
-    if (x) *x = buffer->posX;
-    if (y) *y = buffer->posY;
-    if (z) *z = buffer->posZ;
-}
-
-extern "C" void Audio_SetListenerPosition(float x, float y, float z)
-{
-    Lock lock;
-    s_listenerX = x;
-    s_listenerY = y;
-    s_listenerZ = z;
-}
-
-extern "C" void Audio_SetListenerOrientation(float fx, float fy, float fz,
-                                             float ux, float uy, float uz)
-{
-    Lock lock;
-    s_listenerFX = fx;
-    s_listenerFY = fy;
-    s_listenerFZ = fz;
-    s_listenerUX = ux;
-    s_listenerUY = uy;
-    s_listenerUZ = uz;
-}
-
-extern "C" void Audio_GetListenerPosition(float *x, float *y, float *z)
-{
-    Lock lock;
-    if (x) *x = s_listenerX;
-    if (y) *y = s_listenerY;
-    if (z) *z = s_listenerZ;
-}
-
-extern "C" void Audio_GetListenerOrientation(float *fx, float *fy, float *fz,
-                                             float *ux, float *uy, float *uz)
-{
-    Lock lock;
-    if (fx) *fx = s_listenerFX;
-    if (fy) *fy = s_listenerFY;
-    if (fz) *fz = s_listenerFZ;
-    if (ux) *ux = s_listenerUX;
-    if (uy) *uy = s_listenerUY;
-    if (uz) *uz = s_listenerUZ;
-}
-
-extern "C" void Audio_SetMinDistance(AudioBuffer *buffer, float distance)
-{
-    if (buffer == NULL)
-        return;
-    Lock lock;
-    buffer->minDistance = distance;
-}
-
-extern "C" void Audio_SetMaxDistance(AudioBuffer *buffer, float distance)
-{
-    if (buffer == NULL)
-        return;
-    Lock lock;
-    buffer->maxDistance = distance;
-}
-
-extern "C" void Audio_SetRolloffFactor(AudioBuffer *buffer, float rolloff)
-{
-    if (buffer == NULL)
-        return;
-    Lock lock;
-    buffer->rolloff = rolloff;
-}
-
-extern "C" void Audio_GetMinDistance(AudioBuffer *buffer, float *distance)
-{
-    if (buffer == NULL) {
-        if (distance) *distance = 0.0f;
-        return;
-    }
-    Lock lock;
-    if (distance) *distance = buffer->minDistance;
-}
-
-extern "C" void Audio_GetMaxDistance(AudioBuffer *buffer, float *distance)
-{
-    if (buffer == NULL) {
-        if (distance) *distance = 0.0f;
-        return;
-    }
-    Lock lock;
-    if (distance) *distance = buffer->maxDistance;
-}
-
-extern "C" void Audio_GetRolloffFactor(AudioBuffer *buffer, float *rolloff)
-{
-    if (buffer == NULL) {
-        if (rolloff) *rolloff = 0.0f;
-        return;
-    }
-    Lock lock;
-    if (rolloff) *rolloff = buffer->rolloff;
 }
 
 // ---- MS-ADPCM ---------------------------------------------------------------------

@@ -5,7 +5,6 @@
 #include "SceneryPack.h"
 #include "RoadCrestDraw.h"
 #include <cmath>
-#include "CrowdSelection.h"
 #include "ScenerySHA256.h"
 #include "SceneryPackFormat.h"
 #include "ScenerySourceFit.h"
@@ -753,7 +752,7 @@ static bool DrawReplacement(StageObject *object,const float *billboard,unsigned 
             Gfx_SetTexture(0,p.texture->surface);
             if(!p.vb&&!p.vertices.empty()&&(p.vb=Gfx_CreateVertexBuffer((DWORD)p.vertices.size()))){
                 GfxVertex *dst=Gfx_LockVertexBuffer(p.vb);
-                if(dst){memcpy(dst,p.vertices.data(),p.vertices.size()*sizeof(GfxVertex));Gfx_UnlockVertexBuffer(p.vb);}
+                if(dst){memcpy(dst,p.vertices.data(),p.vertices.size()*sizeof(GfxVertex));Gfx_UnlockVertexBuffer(p.vb);Gfx_SetVertexBufferFinal(p.vb);}
                 else{Gfx_DestroyVertexBuffer(p.vb);p.vb=nullptr;}
             }
             if(p.vb)Gfx_DrawPrimitiveVB(GFX_TRIANGLELIST,p.vb,0,(DWORD)p.vertices.size());
@@ -1028,7 +1027,7 @@ static void DrawGenericStrip(Mesh *mesh,MeshPart *part,Texture *source,bool both
  if(!gp.vb||(gp.settled&&++gp.settled>8)){
   if(!gp.vb)gp.vb=Gfx_CreateVertexBuffer((DWORD)total);
   GfxVertex*out=gp.vb?Gfx_LockVertexBuffer(gp.vb):nullptr;if(!out)return;
-  expand(out);Gfx_UnlockVertexBuffer(gp.vb);gp.settled=0;
+  expand(out);Gfx_UnlockVertexBuffer(gp.vb);Gfx_SetVertexBufferFinal(gp.vb);gp.settled=0;
  }
  stripIndices.clear();size_t base=0;
  for(auto&q:gp.quads){

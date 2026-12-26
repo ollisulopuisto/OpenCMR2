@@ -93,6 +93,10 @@ struct DriverCarRecord {
 // The four driver group records and the tables after them form one block:
 // the network setup packet copies them as offsets from the start of the
 // records (FrontendNetwork_WriteSetupPacket/ReadSetupPacket).
+// PORT: the weather classes of the stages (0 to 8) are indices all over the
+// game. Sets those of a save or of another player that are not one to 0.
+void RallyData_LimitWeatherClasses(void);
+
 struct RallyDriverGroupTable {
     DriverCarRecord groups[4];      // 0x000 each driver's car damage between stages
     CarSetup playerCarSetups[4];    // 0x520 each player's car setup

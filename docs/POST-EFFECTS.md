@@ -22,11 +22,10 @@ It does not introduce MetalFX, force effects on, or replace any game assets.
   those effects are skipped while ordinary rendering and grading remain.
 - New effect targets are released on resize before recreation. Two redundant
   ping-pong buffers are removed and a distinct grading target prevents feedback.
-  Lens grime also avoids sampling its output and supplies its full uniform block.
 
 ## Atmosphere fog addition
 
-An optional fog pass (video.fog, default off) now runs between lens grime and
+An optional fog pass (video.fog, default off) now runs between motion blur and
 DoF in the chain so blur and god rays stack on the fogged scene. It is a single
 full-screen scene+depth pass with distance fog, a ground-mist gradient, a sky
 cap and a sun-ward glow - screen-space, not occluded volumetric shafts. It is

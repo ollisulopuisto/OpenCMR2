@@ -9,6 +9,7 @@
 #include "platform/platform.h"
 #include "platform/testing.h"
 #include "platform/enhancements.h"
+#include "platform/prepared_packs.h"
 #include "platform/process_stream.h"
 #include "tuned_defaults.h"
 #include "port/sys.h"
@@ -74,6 +75,7 @@ std::string s_sceneryDir; // optional read-only scenery root, independent of sav
 EnhancementOptions s_enhancements;
 std::string s_carDir;
 std::string s_roadDir,s_textureDir;
+PreparedPacks::Pack s_packs; // a Packs folder; what the command line chose comes before it
 CarDisplayNames::Names s_carNames;
 std::string s_userDir;     // saves, settings, logs (ends with '/')
 std::string s_commandLine;
@@ -81,6 +83,7 @@ std::map<std::string, std::string> s_settings;  // "section.key" -> value
 FILE *s_logFile;
 const PlatformTestClock *s_testClock;
 const PlatformTestDialogs *s_testDialogs;
+bool s_testDevicePacks;
 bool s_setupCanceled;
 std::string s_lastMissingFile;  // game path of the last file that could not be read
 
@@ -757,6 +760,132 @@ bool PrepareEnhancementPack(bool cars=false,bool roads=false,bool textures=false
 }
 }
 
+// ---- prepared packs ----------------------------------------------------------
+
+namespace {
+bool PacksOn()
+{
+    auto it = s_enhancements.overrides.find("video.prepared_packs");
+    return (it != s_enhancements.overrides.end() ? it->second : Platform_GetSettingInt("video.prepared_packs", 1)) != 0;
+}
+
+const std::string &SceneryDir()
+{
+    return s_sceneryDir.empty() && PacksOn() ? s_packs.sceneryDir : s_sceneryDir;
+}
+
+const std::string &TextureDir()
+{
+    return s_textureDir.empty() && PacksOn() ? s_packs.textureDir : s_textureDir;
+}
+
+// What an option is when neither the command line nor the saved settings say: as the packs in use bring it, else the default.
+int UnsetOption(const std::string &key, int fallback)
+{
+    auto it = s_packs.options.find(key);
+    if (it != s_packs.options.end() && PacksOn())
+        return it->second;
+    return TunedDefault_Or(key.c_str(), fallback);
+}
+
+// The Packs folder beside the game data: Files > OpenCMR2 on an iPad, the app's own storage on Android. A computer
+// prepares its packs itself and takes a folder only from --packs-dir.
+std::string FindPacksFolder()
+{
+#if defined(__ANDROID__) || (defined(TARGET_OS_IOS) && TARGET_OS_IOS)
+    const bool device = true;
+#else
+    const bool device = s_testDevicePacks;
+#endif
+    if (!device)
+        return std::string();
+    namespace fs = std::filesystem;
+    std::vector<std::string> places;
+#if defined(TARGET_OS_IOS) && TARGET_OS_IOS
+    if (const char *documents = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS))
+        places.push_back(WithSlash(documents));
+#endif
+    std::error_code error;
+    const fs::path beside = fs::absolute(fs::u8path(s_dataDir + ".."), error).lexically_normal();
+    if (!error)
+        places.push_back(WithSlash(beside.generic_u8string()));
+    for (const std::string &place : places) {
+        const std::string found = FindUnder(place, {PreparedPacks::kFolder});
+        SDL_PathInfo info{};
+        if (!found.empty() && SDL_GetPathInfo(found.c_str(), &info) && info.type == SDL_PATHTYPE_DIRECTORY)
+            return found;
+    }
+    return std::string();
+}
+
+// Returns false only when a folder named on the command line cannot be used.
+bool LoadPacks()
+{
+    const bool named = !s_enhancements.packsDir.empty();
+    const std::string dir = named ? s_enhancements.packsDir : FindPacksFolder();
+    if (dir.empty())
+        return true;
+    std::string problem;
+    const Uint64 start = SDL_GetTicks();
+    if (!PreparedPacks::Read(dir, s_packs, problem)) {
+        Sys_Log("prepared packs: %s not used: %s", dir.c_str(), problem.c_str());
+        if (named) {
+            fprintf(stderr, "Cannot use %s: %s\n", dir.c_str(), problem.c_str());
+            return false;
+        }
+        if (PacksOn()) {
+            const std::string message = "The folder Packs cannot be used, so the game starts with the original scenery.\n\n" +
+                                        problem + "\n\nDelete the folder to start without this message.";
+            const SDL_MessageBoxButtonData ok = {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 0, "OK"};
+            SDL_MessageBoxData box{};
+            box.flags = SDL_MESSAGEBOX_WARNING;
+            box.title = "OpenCMR2 - Packs";
+            box.message = message.c_str();
+            box.numbuttons = 1;
+            box.buttons = &ok;
+            int choice = 0;
+            s_testDialogs ? s_testDialogs->messageBox(&box, &choice) : SDL_ShowMessageBox(&box, &choice);
+        }
+        return true;
+    }
+    if (!s_enhancements.textures.empty())
+        s_packs.textureDir.clear(); // --textures decides
+    OptionsChanged();
+    Sys_Log("prepared packs: %s, %zu files, %llu MB, checked in %llu ms, %s", dir.c_str(), s_packs.files,
+            (unsigned long long)(s_packs.bytes >> 20), (unsigned long long)(SDL_GetTicks() - start),
+            PacksOn() ? "in use" : "off (video.prepared_packs)");
+    return true;
+}
+
+bool ExportPacks()
+{
+    PreparedPacks::Source source;
+    source.sceneryDir = SceneryDir();
+    source.textureDir = TextureDir();
+    source.light = s_enhancements.exportLight;
+    for (const PreparedPacks::PackOption &option : PreparedPacks::kOptions)
+        source.options[option.key] = Sys_GetOption(option.key, option.fallback) != 0;
+    printf("Writing the prepared packs (%s)...\n", source.light ? "light" : "full");
+    fflush(stdout);
+    PreparedPacks::Pack written;
+    std::string problem;
+    if (!PreparedPacks::Write(s_enhancements.exportPacksDir, source, written, problem)) {
+        fprintf(stderr, "Packs not exported: %s\n", problem.c_str());
+        return false;
+    }
+    printf("Wrote %s%s: %zu files, %llu MB.\n"
+           "iPad/iPhone: copy the folder Packs beside Data in Files > OpenCMR2.\n"
+           "Android: copy it to the phone, then OpenCMR2 > Effects > Import. It is made from your own game: keep it private.\n",
+           WithSlash(s_enhancements.exportPacksDir).c_str(), PreparedPacks::kFolder, written.files,
+           (unsigned long long)(written.bytes >> 20));
+    return true;
+}
+}
+
+extern "C" BOOL Sys_HasPreparedPacks(void) { return !s_packs.sceneryDir.empty() || !s_packs.textureDir.empty(); }
+void Platform_SetTestDevicePacks(bool find) { s_testDevicePacks = find; }
+bool Platform_IsPrepareOnly(void) { return s_enhancements.prepareOnly; }
+
 // ---- platform lifecycle ------------------------------------------------------
 
 static KeyRemappingOptions s_keyRemapping;
@@ -771,6 +900,7 @@ bool Platform_Init(int argc, char **argv)
     s_enhancements=EnhancementOptions{};s_carDir.clear();s_roadDir.clear();s_textureDir.clear();s_carNames={};
     s_dataDir.clear();
     s_sceneryDir.clear();
+    s_packs = {};
     s_commandLine.clear();
     s_settings.clear();
     s_dirCache.clear();
@@ -885,8 +1015,8 @@ bool Platform_Init(int argc, char **argv)
     }
     s_enhancements.Apply();
     OptionsChanged();
-    Sys_Log("effective speed-feel settings: speed_motes=%d amount=%d stretch=%d size=%d speed_fov=%d dof=%d dof_blur=%d tunnel_vision=%d speed_streak=%d motion_blur=%d speed_hold=%d dof_focus_car=%d dof_blur_max_px=%d preset=%s (CLI overrides win over opencmr2.ini)",
-        Sys_GetOption("video.speed_motes",0),Sys_GetOption("video.speed_motes_amount",100),Sys_GetOption("video.speed_motes_stretch",0),Sys_GetOption("video.speed_motes_size",100),Sys_GetOption("video.speed_fov",0),
+    Sys_Log("effective speed-feel settings: speed_fov=%d dof=%d dof_blur=%d tunnel_vision=%d speed_streak=%d motion_blur=%d speed_hold=%d dof_focus_car=%d dof_blur_max_px=%d preset=%s (CLI overrides win over opencmr2.ini)",
+        Sys_GetOption("video.speed_fov",0),
         Sys_GetOption("video.depth_of_field",0),Sys_GetOption("video.dof_blur",30),Sys_GetOption("video.tunnel_vision",130),Sys_GetOption("video.speed_streak",0),Sys_GetOption("video.motion_blur",0),Sys_GetOption("video.speed_fov_hold",0),Sys_GetOption("video.dof_focus_car",0),Sys_GetOption("video.dof_blur_max_px",4),
         s_enhancements.testPreset.empty()?"none":s_enhancements.testPreset.c_str());
     Sys_Log("effective atmosphere settings: fog=%d fog_amount=%d fog_glow=%d fog_clear=%d fog_lights=%d fog_cull=%d fog_spatial=%d fog_evolve=%d air_motes=%d air_motes_amount=%d air_motes_cockpit_size=%d snow_glint=%d snow_material=%d particle_light=%d god_rays=%d god_rays_amount=%d",
@@ -905,6 +1035,10 @@ bool Platform_Init(int argc, char **argv)
     if(s_enhancements.NeedsPack()&&!PrepareEnhancementPack()) {Platform_Shutdown();return false;}
     if(!s_enhancements.cars.empty()&&s_enhancements.cars!="original"){
         if(!PrepareEnhancementPack(true)){Platform_Shutdown();return false;}
+    }
+    if (!LoadPacks() || (!s_enhancements.exportPacksDir.empty() && !ExportPacks())) {
+        Platform_Shutdown();
+        return false;
     }
     if(!s_carDir.empty()){
         Sys_Log("options: car overlay read-only=%s; replacement slots, native compatibility/physics unverified",s_carDir.c_str());
@@ -1553,6 +1687,11 @@ extern "C" const char *Sys_GetLastMissingFile(void)
     return s_lastMissingFile.c_str();
 }
 
+extern "C" void Sys_SetLastMissingFile(const char *path)
+{
+    s_lastMissingFile = path;
+}
+
 extern "C" SysFile *Sys_OpenFile(const char *path, int mode)
 {
     char host[1024];
@@ -1569,12 +1708,13 @@ extern "C" SysFile *Sys_OpenFile(const char *path, int mode)
     return file;
 }
 
-extern "C" const char *Sys_GetTextureDirectory(void){return s_textureDir.c_str();}
+extern "C" const char *Sys_GetTextureDirectory(void){return TextureDir().c_str();}
 extern "C" const char *Sys_GetRoadDirectory(void){return s_roadDir.c_str();}
-extern "C" BOOL Sys_HasSceneryDirectory(void){return !s_sceneryDir.empty();}
+extern "C" BOOL Sys_HasSceneryDirectory(void){return !SceneryDir().empty();}
 extern "C" SysFile *Sys_OpenSceneryFile(const char *relative)
 {
-    if(s_sceneryDir.empty()||!relative||!*relative)return nullptr;
+    const std::string &scenery=SceneryDir();
+    if(scenery.empty()||!relative||!*relative)return nullptr;
     std::string path(relative);
     // Scenery assets must stay under the explicit root. Never route saves here.
     if(path[0]=='/'||path.find('\\')!=path.npos||path.find(':')!=path.npos)return nullptr;
@@ -1582,7 +1722,7 @@ extern "C" SysFile *Sys_OpenSceneryFile(const char *relative)
     while(at<path.size()){size_t end=path.find('/',at);std::string part=path.substr(at,end==path.npos?end:end-at);
         if(part.empty()||part=="."||part=="..")return nullptr;if(end==path.npos)break;at=end+1;}
     if(path.back()=='/')return nullptr;
-    std::string host=FindUnder(s_sceneryDir,SplitGamePath(relative));
+    std::string host=FindUnder(scenery,SplitGamePath(relative));
     FILE *f=host.empty()?nullptr:OpenHostFile(host.c_str(), "rb");
     return f?new SysFile{f}:nullptr;
 }
@@ -1723,10 +1863,10 @@ static int GetOptionUncached(const char *name, int fallback)
     bool locked=(lock==s_enhancements.overrides.end()?Platform_GetSettingInt("video.drone_locked",0):lock->second)!=0;
     // Saved locked drone parameters win over stale launch flags on the next run.
     // The lock itself remains live-editable; adaptive camera motion still runs.
-    if(locked)return Platform_GetSettingInt(name,TunedDefault_Or(key.c_str(),fallback));
+    if(locked)return Platform_GetSettingInt(name,UnsetOption(key,fallback));
     }
     auto it=s_enhancements.overrides.find(key);
-    return it==s_enhancements.overrides.end()?Platform_GetSettingInt(name, TunedDefault_Or(key.c_str(),fallback)):it->second;
+    return it==s_enhancements.overrides.end()?Platform_GetSettingInt(name, UnsetOption(key,fallback)):it->second;
 }
 
 // Sys_GetOption runs thousands of times a frame from draw code (string lowering plus two map

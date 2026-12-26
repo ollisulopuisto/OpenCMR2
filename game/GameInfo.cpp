@@ -1130,13 +1130,15 @@ void NetworkChat_AppendLine(NetPlayerID *pFrom, char *text, char local)
     if (local) {
         if (++g_unk0x00817780 >= 5)
             g_unk0x00817780 = 0;
-        sprintf(g_unk0x00817784[g_unk0x00817780], g_chatLineFormat, (char *)RallyData_GetRecord(0), text);
+        snprintf(g_unk0x00817784[g_unk0x00817780], sizeof(g_unk0x00817784[0]), g_chatLineFormat, (char *)RallyData_GetRecord(0), text);
     } else {
         if (!Network_FindSessionPlayerIndex(pFrom, &local))
             return;
         if (++g_unk0x00817780 >= 5)
             g_unk0x00817780 = 0;
-        sprintf(g_unk0x00817784[g_unk0x00817780], g_chatLineFormat, Network_GetActiveSessionPlayerRecord(local)->shortName, text);
+        // PORT: cut to the line; the text is as long as its sender likes
+        snprintf(g_unk0x00817784[g_unk0x00817780], sizeof(g_unk0x00817784[0]), g_chatLineFormat,
+                 Network_GetActiveSessionPlayerRecord(local)->shortName, text);
     }
     line = g_unk0x00817780 + 5;
     pp = g_networkChatLines;
@@ -2296,6 +2298,7 @@ BYTE OptionMenu_LoadRegionalText(void)
     char *japan[1];
     char *poland[1];
     char **names;
+    DWORD size;
 
     europe[0] = g_str0x00529664;
     europe[1] = g_str0x0052965c;
@@ -2325,10 +2328,10 @@ BYTE OptionMenu_LoadRegionalText(void)
 
     sprintf(CFrontend::m_stringDest, g_strTxtFormat, names[CGameInfo::GetGameLanguage()]);
     g_optionLanguageText = (BYTE *)CGenericFileLoader::FindFile(OptionMenu_GetLanguageArchive(),
-                                                       CFrontend::m_stringDest, &g_optionLanguageTextInArchive, NULL, 0);
+                                                       CFrontend::m_stringDest, &g_optionLanguageTextInArchive, &size, 0);
     // the original tests the address of the buffer, so this is always true
     if (&g_optionLanguageText != NULL) {
-        CFrontend::BuildLocalizedTextStringTable(1, 0x146, &g_optionLanguageText);
+        CFrontend::BuildLocalizedTextStringTable(1, 0x146, &g_optionLanguageText, &size);
         CGame::RegisterCallback(OptionMenu_ReleaseSoundBuffer, NULL);
         return 1;
     }
@@ -2770,10 +2773,9 @@ void FrontendCredits_LoadText(char registerRelease)
     char *japan[1];
     char *poland[1];
     char **names;
-    char line[256];
     char *p;
     int size;
-    int i, n;
+    int i;
 
     europe[0] = g_strCreditsEnglish;
     europe[1] = g_strCreditsFrench;
@@ -2806,8 +2808,10 @@ void FrontendCredits_LoadText(char registerRelease)
             CGameInfo::GetGameRegionDirectory(), names[CGameInfo::GetGameLanguage()]);
     g_creditsFileBuffer = CFileBuffer::GetGenericFileBuffer(CFrontend::m_stringDest, TRUE);
 
-    size = CGenericFileLoader::GetGenericFileSize();
-    for (i = 0; i < size; i++) {
+    // PORT: up to a zero, where the splitting below ends too
+    g_creditsLineCount = 0;
+    size = g_creditsFileBuffer != NULL ? CGenericFileLoader::GetGenericFileSize() : 0;
+    for (i = 0; i < size && ((char *)g_creditsFileBuffer)[i] != '\0'; i++) {
         if (((char *)g_creditsFileBuffer)[i] == '"')
             g_creditsLineCount++;
     }
@@ -2821,15 +2825,13 @@ void FrontendCredits_LoadText(char registerRelease)
         for (i = 0; i < g_creditsLineCount; i++) {
             p = strchr(p, '"') + 1;
             ((char **)g_creditsLines)[i * 2] = p;
-            for (n = 0; *p != '"'; n++, p++)
-                line[n] = *p;
+            // PORT: the original also copied it to 256 bytes on the stack
+            p = strchr(p, '"');
             *p = '\0';
-            line[n] = '\0';
 
             p = strchr(p + 1, '"') + 1;
             ((char **)g_creditsLines)[i * 2 + 1] = p;
-            for (n = 0; *p != '"'; n++, p++)
-                line[n] = *p;
+            p = strchr(p, '"');
             *p = '\0';
             p++;
         }
@@ -2919,6 +2921,7 @@ BYTE FrontendText_LoadRegionLanguages(void)
     char **names;
     char *usa[3];
     char *europe[5];
+    DWORD sizes[5];
     BYTE i;
 
     europe[0] = g_strTextEnglish;
@@ -2951,10 +2954,10 @@ BYTE FrontendText_LoadRegionLanguages(void)
         g_languageTexts[i] = NULL;
         sprintf(CFrontend::m_stringDest, g_strTxtFormat, names[i]);
         g_languageTexts[i] = CGenericFileLoader::FindFile(CFrontend::GetLocalizedFrontendArchive(i), CFrontend::m_stringDest,
-                                                        &g_languageTextInArchive[i], NULL, 0);
+                                                        &g_languageTextInArchive[i], &sizes[i], 0);
     }
     if (g_languageTexts[0] != NULL) {
-        CFrontend::BuildLocalizedTextStringTable(CGameInfo::m_unk0x0081a754, 0x215, (BYTE **)g_languageTexts);
+        CFrontend::BuildLocalizedTextStringTable(CGameInfo::m_unk0x0081a754, 0x215, (BYTE **)g_languageTexts, sizes);
         CGame::RegisterCallback(FrontendText_ReleaseRegionLanguages, NULL);
         return 1;
     }

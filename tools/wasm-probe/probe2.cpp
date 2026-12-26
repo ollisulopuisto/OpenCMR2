@@ -31,7 +31,7 @@ int main() {
         VS(g_fixed3d_vert_glsl), VS(g_fixedtl_vert_glsl), VS(g_motionblur_vert_glsl), VS(g_particle_vert_glsl), VS(g_shadow_vert_glsl),
         FS(g_fixed_frag_glsl), FS(g_blur_frag_glsl), FS(g_brightpass_frag_glsl), FS(g_clouds_frag_glsl), FS(g_composite_frag_glsl),
         FS(g_dof_frag_glsl), FS(g_dust_composite_frag_glsl), FS(g_dust_volume_frag_glsl), FS(g_fog_frag_glsl),
-        FS(g_lens_grime_frag_glsl), FS(g_motionblur_frag_glsl), FS(g_particle_frag_glsl), FS(g_shadow_frag_glsl),
+        FS(g_motionblur_frag_glsl), FS(g_particle_frag_glsl), FS(g_shadow_frag_glsl),
         FS(g_spatial_aa_frag_glsl), FS(g_speedstreak_frag_glsl), FS(g_sun_glare_frag_glsl), FS(g_temporal_frag_glsl)
     };
     int pass = 0, fail = 0;

@@ -22,8 +22,6 @@ int main(void)
     Check(LensDirt_Accumulate(200, 100) == 255, "dirt clamps at 255");
     Check(LensDirt_Decay(255, 10) == 245, "dirt decays per frame");
     Check(LensDirt_Decay(5, 10) == 0, "dirt decays to zero");
-    Check(LensDirt_ShouldDraw(0) == false, "no dirt is invisible");
-    Check(LensDirt_ShouldDraw(1) == true, "any dirt is visible");
 
     // Shake amplitude from speed and impact level: zero at rest, grows with
     // both, clamped to a sane max.

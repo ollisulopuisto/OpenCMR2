@@ -29,11 +29,9 @@ constexpr float kMaxDrop = 5.0f;      // deepest foot below the card's own
 constexpr float kFringeClear = 12.0f; // from here on a ragged end may lie nearer the route than its post
 constexpr float kBendMin = 0.12f;     // sine of the smallest bend that hides the next card like a cut
 constexpr float kBendSeen = 250.0f;   // from this far along the road
-constexpr float kNoGround = -1e30f;
 
 inline uint32_t U32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
 inline uint32_t U16(const uint8_t *p) { uint16_t v; memcpy(&v, p, 2); return v; }
-inline float F32(const uint8_t *p) { float v; memcpy(&v, p, 4); return v; }
 inline uint64_t Cell(double x, double z, double size) {
     return (uint64_t(uint32_t((int32_t)std::floor(x / size))) << 32) | uint32_t((int32_t)std::floor(z / size));
 }
@@ -210,7 +208,6 @@ public:
         for (auto &v : s.c) v.y += offset(v.x, v.y, v.z);
         strips.push_back(s);
     }
-    void AddGround(const float x[3], const float y[3], const float z[3]) { ground.Add(x, y, z, nullptr); }
 
     // Which side every strip's body goes to, then which ends meet on one post.
     // Two strips are one row when they share a post and go different ways from it.

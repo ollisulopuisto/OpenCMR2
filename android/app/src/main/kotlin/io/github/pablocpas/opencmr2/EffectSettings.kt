@@ -14,8 +14,9 @@ import android.content.Context
  *
  * 3D trees and animated spectators are deliberately NOT here: they ride the
  * scenery-pack import on the effects screen (SceneryPack.kt). Packs are
- * prepared with the desktop build and read through --scenery-dir; the
- * automatic --trees/--spectators preparation flags stay desktop-only.
+ * prepared with the desktop build and found by the game beside its data (or
+ * read through --scenery-dir); the automatic --trees/--spectators preparation
+ * flags stay desktop-only.
  */
 object EffectSettings {
     /** Tri-state toggle values. DEFAULT passes no flag. */

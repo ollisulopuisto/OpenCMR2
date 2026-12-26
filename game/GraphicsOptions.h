@@ -141,50 +141,6 @@ inline int Anisotropy_IndexToLevel(int index)
 // need not be part of the on-disk record semantics.
 #define STAGE_OBJECT_BROKEN 0x10000000u
 
-// OpenCMR2: whether a hit at the given car speed (16.16) smashes a breakable
-// tree. Pure: no renderer or game state; the caller gates on
-// [video] video.tree_break. Below the threshold the tree is solid and the
-// crash stops the car; at or above it the tree is smashed and the car drives
-// through. Tunable constant: roughly full driving speed.
-inline bool TreeBreak_ShouldBreak(int speed)
-{
-    return speed >= 0x20000;
-}
-
-// OpenCMR2: per-object fall state for broken trees. A smashed tree falls
-// over slowly instead of vanishing: `angle` grows from 0 to 0x10000 (90 deg)
-// as the tree tips to the ground. Keyed by StageObject pointer like the
-// animation table. [video] video.tree_break gates the whole system.
-struct TreeFallState {
-    struct StageObject *pObject;  // key: the stage object this state belongs to
-    int angle;       // current fall angle in 16.16 degrees, 0..0x10000
-    int angularVel;  // degrees per frame, grows as the tree falls
-    int active;      // 1 once falling has started
-};
-
-// Table of per-object fall state, defined in Game.cpp.
-extern struct TreeFallState *g_treeFallStates;
-extern unsigned int g_treeFallStateCount;
-void TreeFall_ClearTable(void);
-
-// Advances a tree's fall by one frame: accelerates the angle, clamps at 90
-// degrees. Returns the current angle (0 = upright, 0x10000 = fully fallen).
-inline int TreeFall_Advance(int *angle, int *angularVel)
-{
-    if (*angularVel < 0x200)
-        *angularVel += 0x10;
-    *angle += *angularVel;
-    if (*angle > 0x10000)
-        *angle = 0x10000;
-    return *angle;
-}
-
-// Whether a fallen tree should still be drawn (angle < 90 deg).
-inline bool TreeFall_ShouldDraw(int angle)
-{
-    return angle < 0x10000;
-}
-
 // OpenCMR2: dirt on the camera lens. A level of 0 is a clean lens; 255 is
 // completely obscured. Impacts and off-road driving add dirt, each frame
 // decays it. Saved nowhere: a fresh stage starts clean.
@@ -202,12 +158,6 @@ inline unsigned int LensDirt_Accumulate(unsigned int level, int amount)
 inline unsigned int LensDirt_Decay(unsigned int level, int amount)
 {
     return level < (unsigned int)amount ? 0 : level - (unsigned int)amount;
-}
-
-// Whether the dirt level is worth drawing (any non-zero level shows).
-inline bool LensDirt_ShouldDraw(unsigned int level)
-{
-    return level != 0;
 }
 
 // Per-view dirt-on-the-lens levels, defined in RallyData.cpp.
@@ -303,42 +253,6 @@ inline int AnimFrame_Advance(int frame, int frameCount, int *timer)
     return frame;
 }
 
-// Animated texture index for an object: base texture + current frame.
-inline int AnimTexture_Index(int baseTexture, int frame)
-{
-    return baseTexture + frame;
-}
-
-// OpenCMR2: dirt on the windscreen. A level of 0 is a clean windscreen; 255 is
-// completely obscured. Driving in rain/dust/mud adds dirt, wipers clear it.
-// [video] video.windscreen_dirt gates accumulation; video.windscreen_wipers
-// gates clearing.
-#define WINDSCREEN_DIRT_MAX 255u
-
-// Adds `amount` of dirt to `level`, clamping at WINDSCREEN_DIRT_MAX.
-inline unsigned int WindscreenDirt_Accumulate(unsigned int level, int amount)
-{
-    unsigned int sum = level + (unsigned int)amount;
-    return sum > WINDSCREEN_DIRT_MAX ? WINDSCREEN_DIRT_MAX : sum;
-}
-
-// Decays `level` by `amount` per frame, flooring at 0.
-inline unsigned int WindscreenDirt_Decay(unsigned int level, int amount)
-{
-    return level < (unsigned int)amount ? 0 : level - (unsigned int)amount;
-}
-
-// Whether the dirt level is worth drawing (any non-zero level shows).
-inline bool WindscreenDirt_ShouldDraw(unsigned int level)
-{
-    return level != 0;
-}
-
-// Per-view dirt-on-the-windscreen levels, defined in RallyData.cpp.
-// Superseded for rendering by the windshield-local dirt map below; kept for
-// the old pause-scene overlay until that call site migrates.
-extern unsigned int g_windscreenDirt[8];
-
 // Windshield-local dirt map (game/WindshieldDirt.{h,cpp}): localised spatter,
 // wetness-dependent smearing, and blade-arc clearing driven by the cockpit
 // model's real sweep. Cockpit camera (type 3) only; the HUD draws over it.
@@ -388,64 +302,6 @@ int WindshieldGlass_GetInfo(int car, int *window, int *slot, unsigned *group,
 void WindshieldGlass_RestoreAll(void);
 void WindshieldGlass_ResetCache(void);
 
-// OpenCMR2: windscreen wipers. `video.windscreen_wipers` turns them on/off.
-// The wiper sweeps back and forth across the screen, clearing dirt as it
-// passes. State is per-view, kept in a global table.
-#define WIPER_SWEEP_TIME 60 // frames for one full sweep (about 1 second at 60 fps)
-
-// Per-view wiper state.
-struct WindscreenWiper {
-    uint8_t active;    // 1 if wipers are on
-    uint8_t phase;     // sweep phase (0..WIPER_SWEEP_TIME-1)
-    uint8_t dir;       // sweep direction: 0 = left-to-right, 1 = right-to-left
-};
-
-// Table of per-view wiper state.
-extern struct WindscreenWiper g_windscreenWipers[8];
-
-// OpenCMR2: frames remaining in a manually-triggered wiper sweep. When > 0,
-// the wiper sweeps once and then stops (unlike the always-on setting).
-extern int g_windscreenWiperManualFrames;
-
-// Returns the wiper sweep position (0.0 = left edge, 1.0 = right edge) for
-// the given view, advancing the phase by one tick.
-inline float WindscreenWiper_Sweep(int view)
-{
-    struct WindscreenWiper *w = &g_windscreenWipers[view];
-    if (!w->active && g_windscreenWiperManualFrames <= 0)
-        return -1.0f; // wipers off: no sweep
-    if (g_windscreenWiperManualFrames > 0) {
-        // Manual sweep triggered by the action button: sweep once, then stop.
-        w->active = 1;
-        g_windscreenWiperManualFrames--;
-        if (g_windscreenWiperManualFrames == 0)
-            w->active = 0;
-    }
-    w->phase++;
-    if (w->phase >= WIPER_SWEEP_TIME) {
-        w->phase = 0;
-        w->dir = w->dir ? 0 : 1; // reverse direction at end of sweep
-    }
-    float t = (float)w->phase / (float)(WIPER_SWEEP_TIME - 1);
-    return w->dir ? t : 1.0f - t;
-}
-
-
-// Clears dirt under the wiper sweep at the given position (0..1 across screen).
-inline void WindscreenWiper_ClearDirt(int view, float pos)
-{
-    // The wiper is a vertical band about 6% of screen width wide.
-    float band = 0.06f;
-    // Dirt is cleared in a circular/oval region centered on the sweep.
-    // We clear a fixed amount proportional to the dirt level.
-    unsigned int *level = &g_windscreenDirt[view];
-    if (*level == 0)
-        return;
-    // Clear more when dirt is heavy.
-    unsigned int clear = (*level > 128) ? 15 : (*level > 64) ? 10 : 5;
-    *level = *level < clear ? 0 : *level - clear;
-}
-
 // OpenCMR2: windscreen wiper action button. `video.windscreen_wiper_key`
 // holds a DIK physical key code; each rising edge toggles continuous wiping.
 // Explicit saved keys are retained. Default W is SDL_SCANCODE_W on every port.
@@ -473,53 +329,5 @@ bool TuningPanel_PreviewActive(void);
 bool TuningPanel_InfoShown(void);
 bool TuningPanel_FpsOnly(void);
 int TuningPanel_ToggleKey(void);
-
-// OpenCMR2: motion blur between frames. `video.motion_blur` is 0 (off) to
-// MOTION_BLUR_MAX; the mix factor is how much of the previous frame to blend
-// into the current one. A value of 0 disables it; the useful range is small
-// (a few tens) before ghosting dominates. [video] video.motion_blur gates it.
-#define MOTION_BLUR_MAX 100
-
-// Blend factor (0..255) of the previous frame into the current one, from the
-// user's strength setting. 0 means no blur; MOTION_BLUR_MAX maps to 255.
-inline int MotionBlur_Mix(int strength)
-{
-    if (strength <= 0)
-        return 0;
-    if (strength >= MOTION_BLUR_MAX)
-        return 255;
-    return (strength * 255) / MOTION_BLUR_MAX;
-}
-
-// OpenCMR2: bloom intensity. `video.bloom` is 0 (off) to BLOOM_MAX; the mix
-// factor scales how strongly the blurred bright pixels are added back.
-// [video] video.bloom gates it.
-#define BLOOM_MAX 100
-
-// Blend factor (0..255) of the bloom layer into the scene, from the user's
-// intensity setting. 0 means no bloom; BLOOM_MAX maps to 255.
-inline int Bloom_Intensity(int strength)
-{
-    if (strength <= 0)
-        return 0;
-    if (strength >= BLOOM_MAX)
-        return 255;
-    return (strength * 255) / BLOOM_MAX;
-}
-
-// OpenCMR2: directional shadow depth bias. `video.shadows` is 0 (off) or 1
-// (on); `bias` (0..100) is converted to a depth bias (hundredths of a depth
-// unit). [video] video.shadows gates it.
-#define SHADOW_BIAS_MAX 100
-
-// Bias (0..100) clamped to the valid range.
-inline int Shadow_Bias(int bias)
-{
-    if (bias < 0)
-        return 0;
-    if (bias > SHADOW_BIAS_MAX)
-        return SHADOW_BIAS_MAX;
-    return bias;
-}
 
 #endif

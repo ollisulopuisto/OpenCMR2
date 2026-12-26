@@ -27,7 +27,7 @@ inline int AirMote_Cap(int amountPercent) {
     int a = amountPercent < 0 ? 0 : amountPercent > AIR_MOTE_MAX_AMOUNT ? AIR_MOTE_MAX_AMOUNT : amountPercent;
     return AIR_MOTE_BASE * a / 100;
 }
-// Same pool discipline as the dust plume and speed motes: the last 64 slots stay
+// Same pool discipline as the dust plume: the last 64 slots stay
 // original-only. The cap above the base count applies while the pool is less than
 // three-quarters full (raised from half for the "more plentiful" revision: any other
 // spawn may still evict a mote first (see Particle_Spawn), so a fuller mote share can

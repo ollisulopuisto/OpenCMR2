@@ -526,12 +526,16 @@ void Frontend_SelectTextLanguage(int language)
     }
 }
 
-BYTE *Frontend_TerminateTextLine(BYTE *p, char next);
+BYTE *Frontend_TerminateTextLine(BYTE *p, BYTE *pEnd, char next);
 
 // Splits the loaded text files (one per language) into the string table.
 // FUNCTION: CMR2 0x004a3c90
-void CFrontend::BuildLocalizedTextStringTable(int languages, int count, BYTE **pFiles)
+// PORT: with the files' sizes. The lines a shorter file lacks are empty; the
+// original looked for them in what follows it.
+void CFrontend::BuildLocalizedTextStringTable(int languages, int count, BYTE **pFiles, const DWORD *pSizes)
 {
+    static char s_noText[1];
+    BYTE *pEnd;
     int i;
     int j;
     int row;
@@ -545,12 +549,11 @@ void CFrontend::BuildLocalizedTextStringTable(int languages, int count, BYTE **p
     if (m_textStrings != NULL) {
         for (i = 0, row = 0; i < languages; i++, row += count) {
             p = pFiles[i];
+            pEnd = p != NULL ? p + pSizes[i] : NULL;
             for (j = 0; j < count; j++) {
-                m_textStrings[row + j] = (char *)p;
-                if (j < count - 1)
-                    p = Frontend_TerminateTextLine(p, 1);
-                else
-                    Frontend_TerminateTextLine(p, 0);
+                m_textStrings[row + j] = p != pEnd ? (char *)p : s_noText;
+                if (p != pEnd)
+                    p = Frontend_TerminateTextLine(p, pEnd, j < count - 1);
             }
         }
     }
@@ -738,18 +741,25 @@ void CFrontend::CacheCarClassTextLabels(void)
 // Releases the text string table.
 // Terminates the line at p and, when asked, returns the start of the next one.
 // FUNCTION: CMR2 0x004a3d50
-BYTE *Frontend_TerminateTextLine(BYTE *p, char next)
+// PORT: returns pEnd when no line follows. Each loaded file or archive member
+// is followed by at least one byte that can be read.
+BYTE *Frontend_TerminateTextLine(BYTE *p, BYTE *pEnd, char next)
 {
-    while (*p >= 0x20)
+    while (p != pEnd && *p >= 0x20)
         p++;
+    if (p == pEnd) {
+        if (*p != 0)
+            p[-1] = 0;      // the file ends within the line
+        return pEnd;
+    }
     *p = 0;
     if (next != 0) {
         do {
             p++;
-        } while (*p < 0x20);
+        } while (p != pEnd && *p < 0x20);
         return p;
     }
-    return NULL;
+    return pEnd;
 }
 
 // FUNCTION: CMR2 0x004a3d80

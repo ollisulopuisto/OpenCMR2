@@ -45,10 +45,6 @@ int main(void)
         Check(timer == cases[i].wantTimer, "anim timer reset");
     }
 
-    // Animated texture index: base + frame.
-    Check(AnimTexture_Index(10, 0) == 10, "anim texture base frame 0");
-    Check(AnimTexture_Index(10, 3) == 13, "anim texture base + 3");
-
     {
         using namespace SceneryMotion;
         Check(Excitement(0,0,40)>.99f,"adjacent fast car fully excites");

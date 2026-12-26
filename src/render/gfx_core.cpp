@@ -40,11 +40,9 @@ uint32_t s_record = 1;              // recordings run (presented or flushed)
 // report the previous frame's draw cost.
 uint32_t s_frameDrawCalls = 0;
 uint32_t s_frameVertices = 0;
-uint32_t s_frameIndices = 0;
 uint32_t s_frameTriangles = 0;
 uint32_t s_lastDrawCalls = 0;
 uint32_t s_lastVertices = 0;
-uint32_t s_lastIndices = 0;
 uint32_t s_lastTriangles = 0;
 
 // Frames a vertex buffer stays out of locks before draws refer to it.
@@ -291,7 +289,6 @@ void RecordDraw(int primitive, bool transformed, const void *vertices, DWORD ver
     // draw time, snapshotted at present/flush).
     s_frameDrawCalls++;
     s_frameVertices += vertexCount;
-    s_frameIndices += indexCount;
     s_frameTriangles += (indices ? indexCount : vertexCount) / 3;
     s_frame.commands.push_back(cmd);
 }
@@ -641,24 +638,6 @@ extern "C" void Gfx_SetShadows(int type, int bias)
         s_executor->SetShadows(type, bias);
 }
 
-extern "C" void Gfx_SetChromaticAberration(int strength)
-{
-    if (s_executor != NULL)
-        s_executor->SetChromaticAberration(strength);
-}
-
-extern "C" void Gfx_SetVignette(int strength)
-{
-    if (s_executor != NULL)
-        s_executor->SetVignette(strength);
-}
-
-extern "C" void Gfx_SetFilmGrain(int strength)
-{
-    if (s_executor != NULL)
-        s_executor->SetFilmGrain(strength);
-}
-
 extern "C" void Gfx_SetDepthOfField(BOOL enabled, int focalDistance, int focalRange, int maxBlur)
 {
     if (s_executor != NULL)
@@ -731,11 +710,6 @@ extern "C" void Gfx_SetColorGrading(int temperature, int tint, int saturation, i
         s_executor->SetColorGrading(temperature, tint, saturation, contrast);
 }
 
-extern "C" int Gfx_IsOpenGL(void)
-{
-    return ChooseBackend() == BACKEND_GL;
-}
-
 extern "C" void Gfx_Shutdown(void)
 {
     while (!s_textures.empty())
@@ -805,11 +779,9 @@ static void Present(BOOL vsync, bool stretch)
     // OpenCMR2: snapshot this frame's stats for the debug overlay, then reset.
     s_lastDrawCalls = s_frameDrawCalls;
     s_lastVertices = s_frameVertices;
-    s_lastIndices = s_frameIndices;
     s_lastTriangles = s_frameTriangles;
     s_frameDrawCalls = 0;
     s_frameVertices = 0;
-    s_frameIndices = 0;
     s_frameTriangles = 0;
     s_record++;
     s_presentedFrames++;
@@ -874,7 +846,6 @@ extern "C" void Gfx_GetStreamBufferBytes(unsigned long long *vb, unsigned long l
     if (upload) *upload = u;
 }
 extern "C" uint32_t Gfx_GetFrameVertices(void) { return s_lastVertices; }
-extern "C" uint32_t Gfx_GetFrameIndices(void) { return s_lastIndices; }
 extern "C" uint32_t Gfx_GetFrameTriangles(void) { return s_lastTriangles; }
 
 // Runs what is recorded so far without ending the frame.
@@ -886,11 +857,9 @@ static void Flush(void)
     // OpenCMR2: snapshot this frame's stats for the debug overlay, then reset.
     s_lastDrawCalls = s_frameDrawCalls;
     s_lastVertices = s_frameVertices;
-    s_lastIndices = s_frameIndices;
     s_lastTriangles = s_frameTriangles;
     s_frameDrawCalls = 0;
     s_frameVertices = 0;
-    s_frameIndices = 0;
     s_frameTriangles = 0;
     s_record++;
     s_stateDirty = true;
@@ -1015,12 +984,6 @@ extern "C" void Gfx_SetLight(int index, const GfxLight *light)
         s_state.lights[index] = *light;
         Touch();
     }
-}
-
-extern "C" void Gfx_GetLight(int index, GfxLight *light)
-{
-    if (index >= 0 && index < 8)
-        *light = s_state.lights[index];
 }
 
 extern "C" void Gfx_EnableLight(int index, BOOL enable)
@@ -1161,6 +1124,12 @@ extern "C" const GfxVertex *Gfx_PeekVertexBuffer(GfxVertexBuffer *buffer, DWORD 
 
 extern "C" void Gfx_UnlockVertexBuffer(GfxVertexBuffer *)
 {
+}
+
+extern "C" void Gfx_SetVertexBufferFinal(GfxVertexBuffer *buffer)
+{
+    if (buffer != NULL)
+        buffer->lastLockFrame = s_presentedFrames - kStaticAfterFrames;   // a lock starts the wait again
 }
 
 extern "C" void Gfx_DrawPrimitiveVB(int primitive, GfxVertexBuffer *buffer, DWORD firstVertex, DWORD vertexCount)

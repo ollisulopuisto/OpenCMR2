@@ -8,7 +8,6 @@
 #include <cstring>
 #include "Graphics.h"
 #include "SceneryPack.h"
-#include "CrowdSelection.h"
 #include "ScenerySHA256.h"
 #include "SceneryMip.h"
 #include <filesystem>
@@ -531,11 +530,6 @@ int main(int argc,char **argv){
  if(argc>2&&!strcmp(argv[2],"atlas"))return AtlasIntegration(argv[1]);
  if(argc>2&&!strcmp(argv[2],"shade"))return ShadeIntegration(argv[1]);
  if(argc>2&&!strcmp(argv[2],"stacked"))return StackedIntegration(argv[1]);
- unsigned selected=0;for(int x=-1000;x<1000;x++){
-  auto a=CrowdSelection::Articulate(x*65536,1234567);
-  CHECK(a==CrowdSelection::Articulate(x*65536,1234567));selected+=a;
- }
- CHECK(selected>1150&&selected<1450);
 if(argc<2)return 0;base=argv[1];legacy=argc>2&&!strcmp(argv[2],"legacy");separate=argc>2&&!strcmp(argv[2],"separate");CHECK(Gfx_SetVideoMode(640,480,FALSE));
  bool identityMode=argc>2&&!strcmp(argv[2],"identity");
  std::filesystem::path temporary;
@@ -644,7 +638,7 @@ if(argc<2)return 0;base=argv[1];legacy=argc>2&&!strcmp(argv[2],"legacy");separat
  if(legacy){CHECK(!SceneryPack_Draw(&object,(float*)&billboard));
  CHECK(logs.find("frahit.bfl/tre_md1")!=std::string::npos&&logs.find("source-canvas-1 header")!=std::string::npos);
  auto logged=logs;CHECK(!SceneryPack_Draw(&object,(float*)&billboard));CHECK(logs==logged);strcpy(source.name,"spc_mn9a.dds");CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);CHECK(draws==1);SceneryPack_Clear();Gfx_Shutdown();puts("headerless legacy tree rejected; spectator preserved: pass");return 0;}
- CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);CHECK(draws==2);CHECK(world._41==3&&world._11==1);CHECK(mesh.flags==2&&object.pMesh==&mesh);
+ CHECK(SceneryPack_Draw(&object,(float*)&billboard));Gfx_Present(FALSE);CHECK(draws==2);CHECK(streamedBytes==0);CHECK(world._41==3&&world._11==1);CHECK(mesh.flags==2&&object.pMesh==&mesh);
  source.width=128;CHECK(!SceneryPack_Draw(&object,(float*)&billboard));CHECK(logs.find("dimensions differ")!=std::string::npos);source.width=256;
  CHECK(!captured.empty());CHECK(captured[0].x==.5f&&captured[0].y==0);
  auto restTree=captured;for(int i=0;i<15;i++)SceneryPack_Advance(65536);
