@@ -911,8 +911,26 @@ void CheckTouchDrivingActions()
             Input_TouchEvent(2, 125, 0.248f, 0.6f);
             Sys_Sleep(320);   // sooner back, and it is a new grip on the same turn
         }
-        Sys_SetOption("input.touch_mode", 0);
+        // Their curve is flatter than the dragged steering's: the standard one keeps more than half of what a straight one gives.
         Sys_SetOption("input.touch_travel", 1);
+        int straight = 0;
+        for (int curve = 0; curve < 5; curve++) {
+            Sys_SetOption("input.touch_curve", curve);
+            Input_ReloadTouchConfig();
+            Input_TouchEvent(0, 125, 0.2f, 0.6f);
+            for (int i = 1; i <= 4; i++)
+                Input_TouchEvent(1, 125, 0.2f + 0.012f * i, 0.6f);
+            Input_Update();
+            const int now = Input_GetAction(0, INPUT_STEER_RIGHT);
+            Check(curve == 0 || now < before, "a stronger curve makes a flick turn less");
+            if (curve == 0) straight = now;
+            Check(curve != 2 || now > straight / 2, "a small flick turns the wheel");
+            before = now;
+            Input_TouchEvent(2, 125, 0.248f, 0.6f);
+            Sys_Sleep(320);
+        }
+        Sys_SetOption("input.touch_curve", 2);
+        Sys_SetOption("input.touch_mode", 0);
         Input_ReloadTouchConfig();
         Input_TouchEvent(0, 123, 0.2f, 0.6f);
         Input_TouchEvent(0, 124, 0.8f, 0.6f);

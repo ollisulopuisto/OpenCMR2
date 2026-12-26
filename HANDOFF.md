@@ -9,6 +9,8 @@ flicks is now (FlickLever.h, input.touch_mode 3; sectors stay the standard):
 First drive with it: the layout is right, the feel not yet. The wheel was at full lock 31 % of the time against 10 % with the sectors,
 between the two only 23 % against 43 %: a stroke of the owner's is 14 mm in the middle, full lock came at 13. Now 22, which gives last
 night's strokes 6 % and 48 %; input.touch_travel sets it (17, 22, 28 mm), which it did not before.
+"The middle part understeers and the extremes over": so the curve is flatter here too (1.3 instead of 2.2 for "medium"), as creeping does
+not reach the wheel. A 6 mm flick turns 12 %, 10 mm 30, 14 mm 51 (before: 11, 50, 100).
 Played over the owner's recorded drive (1,840 steps): never turned the other way, 111 steps straight where the owner turned, 286 turned
 where the owner was straight (the wheel stays a little turned after a short move back). Tests: touch_flicks (both hands),
 touch_overlay_frame. UNVERIFIED: feel.
