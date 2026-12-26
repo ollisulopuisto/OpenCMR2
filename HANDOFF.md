@@ -1,3 +1,13 @@
+# Finland 1: tree rows stay on the graphics chip (26 December 2026)
+
+The owner saw 30 to 35 fps at Finland 1's start. It is the only stage with reconstructed tree rows (video.tree_rows), and DrawTreeRow did
+three things for every row in view, every frame: a SHA-256 of the card's shape, new colours for every vertex, all vertices into the frame.
+The owner's log had up to 148 MB of buffer for a frame's own vertices in heavy places, 31 MB in light ones. Now, as the 3D strips do it:
+- Each row has its own vertex buffer. A row relit is copied while its light changes and written again after 8 unchanged draws.
+- The checksum is worked out once per part and shape. Every draw compares the shape itself instead, also for parts that are no known row.
+Same picture. Test: tree_row_runtime (nothing copied, no second checksum, relit at once, a changed shape noticed).
+UNVERIFIED: the gain in the game; how much of the 148 MB the rows were.
+
 # iPad: flicks, a fourth pad style (26 December 2026)
 
 The owner's idea: a thumb on either side of the screen, and since nobody notices their thumbs creeping while driving, only quick moves

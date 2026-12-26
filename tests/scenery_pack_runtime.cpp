@@ -247,6 +247,18 @@ static int RowIntegration(const char*fixture){
  auto draw=[&](){captured.clear();bool ok=SceneryPack_DrawFixedPart(&mesh,&part);Gfx_Present(FALSE);return ok;};
  auto bind=[&](){SceneryPack_RegisterSource(&tex,"abc",3);};bind();
  CHECK(draw());CHECK(captured.size()==3);for(auto&q:captured)CHECK(q.z>=10&&q.x>=0&&q.x<=8&&q.diffuse==0xff808080);
+ // The rows stay on the graphics chip: nothing is copied for a frame, its first included, nor allocated for one.
+ CHECK(streamedBytes==0);
+ // Once per part: with the shape unchanged the checksum is not worked out again.
+ {const auto before=SceneryPack_RowChecks();for(int i=0;i<5;i++)CHECK(draw());CHECK(SceneryPack_RowChecks()==before&&streamedBytes==0&&captured.size()==3);}
+ // Relit: copied while the light changes, in the new colour at once; back on the chip when it has settled.
+ {const auto first=captured;v[0].diffuseColour=0xff102030;v[2].specularColour=0x40000000;CHECK(draw());CHECK(streamedBytes>0);const auto relit=captured;
+  bool colour=false,fog=false;for(size_t i=0;i<3;i++){colour|=relit[i].diffuse!=first[i].diffuse;fog|=relit[i].specular!=first[i].specular;CHECK(relit[i].x==first[i].x&&relit[i].y==first[i].y&&relit[i].z==first[i].z);}
+  CHECK(colour&&fog);
+  for(int i=0;i<12;i++){CHECK(draw());CHECK(!memcmp(captured.data(),relit.data(),3*sizeof(GfxVertex)));}CHECK(streamedBytes==0);
+  v[0].diffuseColour=0xff808080;v[2].specularColour=0;for(int i=0;i<12;i++)CHECK(draw());CHECK(streamedBytes==0&&!memcmp(captured.data(),first.data(),3*sizeof(GfxVertex)));}
+ // Another shape in the same part is noticed on the next draw, and the known one when it is back.
+ {const float x=v[0].x;v[0].x=.25f;CHECK(!draw()||captured.size()!=3);v[0].x=x;CHECK(draw());CHECK(captured.size()==3);}
  // Coexistence after merging #395: valid rows win; an explicitly enabled
  // hedge is the fallback when rows are switched off, never stacked on them.
  hedgeMode=1;CHECK(draw());CHECK(captured.size()==3);
