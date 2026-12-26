@@ -1134,3 +1134,8 @@ if(Python3_EXECUTABLE)
  # Keeps it that way: a test file nothing runs fails here.
  add_test(NAME all_tests_registered COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/all_tests_registered.py)
 endif()
+
+add_executable(mesh_parts_test mesh_parts.cpp ${PROJECT_SOURCE_DIR}/game/Mesh.cpp)
+target_include_directories(mesh_parts_test PRIVATE ${PROJECT_SOURCE_DIR}/game ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/src/port/compat)
+target_compile_options(mesh_parts_test PRIVATE "SHELL:-include ${PROJECT_SOURCE_DIR}/src/port/types.h" -fms-extensions)
+add_test(NAME mesh_parts COMMAND mesh_parts_test)

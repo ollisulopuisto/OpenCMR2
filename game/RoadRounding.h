@@ -616,6 +616,8 @@ inline bool Apply(const uint8_t*in,size_t n,const char*stage,std::vector<uint8_t
  for(size_t v=0;v<wxz.size();v++)if(bent[v]==1&&moved((int)v)){st.cutCorners++;st.maxCut=std::max(st.maxCut,std::hypot(cxz[v].x-wxz[v].x,cxz[v].z-wxz[v].z));}
  // Re-emit every mesh: original vertex/light prefix untouched, new vertices appended.
  std::vector<std::vector<int>> meshLedges(nm);for(size_t ei=0;ei<edges.size();ei++)if(!ledgeTris[ei].empty()){meshLedges[faces[giver((int)ei)].mesh].push_back((int)ei);st.ledges++;}
+ // By texture: the game makes a new part at every change of it and has room for 50 per mesh. In edge order there were up to 74.
+ for(auto&l:meshLedges)std::stable_sort(l.begin(),l.end(),[&](int a,int b){return U32(faces[giver(a)].rec+4)<U32(faces[giver(b)].rec+4);});
  std::vector<uint8_t> headers(in+ms,in+ss),tris,verts,lights;tris.reserve(size_t(nt)*76*2);
  uint32_t totalTris=0;
  for(int mi=0;mi<nm;mi++){const MeshInfo&m=meshes[mi];

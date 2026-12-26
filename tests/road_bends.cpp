@@ -85,6 +85,9 @@ static RoadPlan::Metrics Plan(const std::vector<Tri>&a,const std::vector<Tri>&b)
 
 static int Run(const Shape&s,int variation,int&worst){
  const std::vector<u8> in=Pack(Lay(s));std::vector<u8> out;RoadRounding::Options o;o.variation=variation;CHECK(RoadRounding::Apply(in.data(),in.size(),"fra01",out,nullptr,o));
+ // The game makes a new part at every change of texture and has room for 50 in a mesh: the ledges, laid last, add one per texture at most.
+ auto parts=[](const std::vector<Tri>&t,int mesh){int n=0,last=-1;for(auto&x:t)if(x.mesh==mesh&&x.tex!=last){n++;last=x.tex;}return n;};
+ {const auto was=Unpack(in),now=Unpack(out);for(int m=0;m<2;m++)CHECK(parts(now,m)<=parts(was,m)+Textures);}
  const std::vector<Tri> a=Unpack(in),b=Unpack(out);
  // Smooth, both edges. (A side road's corners are meant to be corners.)
  if(!s.sideRoad)for(int which=0;which<2;which++){double la=0,lb=0;const int before=Angular(Lines(a,which?Grass:Road,VergeA),la),after=Angular(Lines(b,which?Grass:Road,VergeA),lb);

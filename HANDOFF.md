@@ -17,6 +17,11 @@ Never wider than the real road (0.000 m on every stage), no new open edges or ov
 293 -> 234 ms, Greece 1 the slowest 245 -> 584 ms. Test: tests/road_bends.cpp (synthetic bends, side road, sector seam; red before).
 Still angular: lone corners near 70 degrees and hairpins on 6 m roads (the narrowing limit), lay-by and texture block corners (meant), and
 places where the original has a zero-area triangle on the edge (France 1 at 1421,534). NOT seen in the game yet.
+- A crash the tests had not seen: about every second start of France 1 with the first version ended in Sector_NearestCornerHeight. The
+  game makes a part of a mesh at every change of texture and has room for 50; the verge ledges, written in edge order, made up to 74 and
+  the rest went over the detail level behind the list. The ledges are now laid by texture (at most 46 on the 86 render models, 28 in
+  France 1), and Mesh_BuildParts sorts or cuts a mesh that does not fit, whatever made it. Main was at exactly 50 at worst. Also: a part
+  made only of vertices past the 999th had no first vertex. Tests: mesh_parts (the original writes over what follows), road_bends.
 
 # iPad: flicks, a fourth pad style (26 December 2026)
 
