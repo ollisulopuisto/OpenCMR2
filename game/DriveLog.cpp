@@ -1,12 +1,12 @@
 #include "DriveLog.h"
 #include "Car.h"
-#include "GameInfo.h"
 #include "platform/platform.h"
 #include "port/sys.h"
 #include <string>
 
 unsigned char RallyDataCountryIndex(void);
 unsigned char RallyDataStageIndex(void);
+int Race_GetPlayerRecordField4(BYTE index);   // whether this player's car is played back
 
 // The last thing of a physics step's controls: gas, brake and wheels as the step will use them.
 void DriveLog_Step(const Car *car)
@@ -29,7 +29,7 @@ void DriveLog_Step(const Car *car)
     DriveLogRow r;
     r.ms = Sys_GetTicksPrecise();
     r.country = RallyDataCountryIndex(); r.stage = RallyDataStageIndex();
-    r.replay = CGameInfo::GetGameModeOptionBit19() ? 1 : 0;
+    r.replay = Race_GetPlayerRecordField4(0) != 0 ? 1 : 0;
     r.speed = car->speed * k;
     r.wheel = (short)car->wheelSteeringAngle * (360.0 / 4096);
     r.steer = (unsigned char)car->flag0x1d0[1] - (unsigned char)car->flag0x1d0[0];

@@ -1,3 +1,13 @@
+# Two player replays with catch-up follow the race again (26 December 2026)
+
+The owner's two player arcade replay "got out of sync" while it ran at 2 to 4 times the speed. The speed is not the cause: stage_probe
+replays a scripted two player race bit for bit at 1, 4 and 8 times. With the catch-up option on, though, one car ended up 124 m off, at
+normal speed as well. Catch-up goes by how many checkpoints apart the cars are; the race stores where that count starts, once for every
+player, and the second time comes after the first player's recording has moved its car's record. So the replay began one checkpoint off and
+gave the cars other engines. It is stored once now (Race_UpdateDriverPreRaceScene). The race itself is unchanged, only its replay.
+Test: runtime_scenarios two-player-replay-catch-up (needs game data; fails without the fix). UNVERIFIED: that the owner had catch-up on;
+two player replays saved on disk. drive.csv's replay column now says 1 in a replay.
+
 # --drive-log: what the player's car does, to compare controls (26 December 2026)
 
 The owner's idea, after three rounds of guessing at the iPad's steering: record how they drive on the Mac and match the touch controls to

@@ -31,6 +31,15 @@ SCENARIOS = {
                               'OPENCMR2_PROBE_EXPECT_MODE': '1',
                               'OPENCMR2_PROBE_FINISH_AT_TICK': '500'}),
     'recorded-replay': (1000, {'OPENCMR2_PROBE_REPLAY_AT_TICK': '500'}),
+    # A two player race with the catch-up option, whose replay runs four times as fast: both cars must be where they were.
+    'two-player-replay-catch-up': (2300, {'OPENCMR2_PROBE_CURSORS': '0:2,88:1,28:1,29:0',
+                                          'OPENCMR2_PROBE_EXPECT_CARS': '2',
+                                          'OPENCMR2_PROBE_EXPECT_MODE': '6',
+                                          'OPENCMR2_PROBE_TWO_PLAYERS': '1',
+                                          'OPENCMR2_PROBE_CATCH_UP': '1',
+                                          'OPENCMR2_PROBE_REPLAY_SPEED': '4',
+                                          'OPENCMR2_PROBE_REPLAY_AT_TICK': '1200',
+                                          'fps': '60'}),
     # The replay must show the race's damage at the race's moments: compared
     # tick for tick, once as is and once with a jolt standing in for a re-run
     # that strays from the race (a dent and a windshield check it never had).
@@ -194,6 +203,29 @@ def verify_replay(log):
             'last_playing_tick': playback[-1][0], 'first_finished_tick': finished[0][0]}
 
 
+def verify_same_race(records, replay_at):
+    """Both cars drive the replay as they drove the race, to the last bit, after the replay's start is aligned with the race's."""
+    def places(car, part):
+        return [next(c for c in r['cars'] if c['id'] == car)['position'] for r in part]
+    race, replay = records[:replay_at - 1], records[replay_at:]
+    throttles = {c['max_throttle'] for r in race for c in r['cars']}
+    if len(throttles) < 3:
+        raise ValueError('catch-up never changed an engine: the race tests nothing')
+    same = {}
+    # The cars stand still at first, so the start itself says little: the shift is the one that fits both cars.
+    for shift in range(0, 200):
+        same[shift] = min(sum(a == b for a, b in zip(places(car, race)[shift:], places(car, replay))) for car in (0, 1))
+    shift = max(same, key=same.get)
+    compared = min(len(race) - shift, len(replay))
+    for car in (0, 1):
+        for step, (a, b) in enumerate(zip(places(car, race)[shift:], places(car, replay))):
+            if step > 10 and a != b:
+                raise ValueError(f'car {car} leaves its race at step {step} of {compared} of the replay: {b} instead of {a}')
+    if compared < 1000:
+        raise ValueError(f'only {compared} steps compared')
+    return {'compared_steps': compared}
+
+
 DAMAGE = re.compile(r'probe: damage tick=(\d+) grid=([-\d,]+) broken=(\d+) damaged=(\d+)')
 
 
@@ -278,6 +310,8 @@ def verify(probe, data, output, cpu_runs=False):
             report[name]['next_stage_driving_ticks'] = int(match[1])
         if name == 'recorded-replay':
             report[name]['replay'] = verify_replay(log)
+        if name.startswith('two-player-replay'):
+            report[name]['replay'] = verify_same_race(records, int(settings['OPENCMR2_PROBE_REPLAY_AT_TICK']))
         if name.startswith('recorded-replay-damage'):
             jolt = settings.get('OPENCMR2_PROBE_REPLAY_DAMAGE_JOLT')
             report[name]['damage'] = verify_replay_damage(

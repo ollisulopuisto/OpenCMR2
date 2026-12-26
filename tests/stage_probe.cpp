@@ -78,6 +78,9 @@ extern int SavedGames_GetCount();
 extern char g_winnerFormat[];
 extern char g_ghostName[4];
 
+int StageTiming_GetCheckpointField0(int index);
+int StageTiming_GetCheckpointField12(int index);
+void GameInfo_SetNetworkOptionBit11(BYTE on);   // the catch-up option of two player races
 static DWORD virtualTime = 1000;
 static double virtualFraction; // of the current millisecond, above 1000 FPS
 static DWORD Ticks() { return virtualTime; }
@@ -97,6 +100,7 @@ struct Probe : Diagnostics::TimingObserver {
     bool scenarioCorrect = true;
     bool playbackCorrect = true;
     bool finishInjected = false;
+    bool replaying = false;
     bool leftRace = false;      // a state other than driving after the finish
     int challengeWidth = 0, challengeHeight = 0;
     bool challengeSizeSet = false, challengeLayoutSeen = false, challengeLayoutRestored = true;
@@ -269,6 +273,19 @@ struct Probe : Diagnostics::TimingObserver {
             c.field_0x1dc = c.field_0x1e0 = 0;
             memset(c.field_0x1d4, 0, sizeof(c.field_0x1d4));
         }
+        // OPENCMR2_PROBE_TWO_PLAYERS: both local players drive, steering a little to and fro with full gas and now and then
+        // the brake, so that they run into each other and into the scenery.
+        if (getenv("OPENCMR2_PROBE_CATCH_UP")) GameInfo_SetNetworkOptionBit11(1);
+        if (state == 8 && getenv("OPENCMR2_PROBE_TWO_PLAYERS"))
+            for (int player = 0; player < 2 && player < g_carOrderCount; ++player) {
+                Car &car = *Car_Get(player);
+                const unsigned hash = (drivingTick / 12 * 7919u + player * 104729u) * 2654435761u >> 24;
+                memset(car.flag0x1d0, 0, sizeof(car.flag0x1d0));
+                if (hash % 3 != 2) car.flag0x1d0[hash % 3] = char(20 + hash % 40);
+                car.flag0x1d0[2] = player && getenv("OPENCMR2_PROBE_CATCH_UP") ? 0 : 63;   // one falls behind
+                car.flag0x1d0[3] = hash > 235 ? 63 : 0;
+                car.handbrake = 0;
+            }
         input.tick = tick; input.state = state;
         for (int i = 0; i < 4; ++i) {
             input.digital[i] = c.flag0x1d0[i];
@@ -293,7 +310,9 @@ struct Probe : Diagnostics::TimingObserver {
                 for (int car = 0; car < g_carOrderCount; ++car)
                     Replay_StopRecording(reinterpret_cast<BYTE *>(Race_GetPlayerRecordPointer(car)));
                 Race_StartPlayerAndOpponentReplays(0);
+                if (getenv("OPENCMR2_PROBE_TWO_PLAYERS")) Race_StartPlayerAndOpponentReplays(1);   // the fade of each player does it
                 fprintf(stderr, "probe: recorded replay started at tick %u\n", tick + 1);
+                replaying = true;
             }
             auto *stream = Race_GetPlayerRecordPointer(0);
             if (stream && tick % 25 == 0)
@@ -366,6 +385,8 @@ struct Probe : Diagnostics::TimingObserver {
                 const CarDamageRecord &damage = g_carDamageRecords[int(c.index)];
                 Array("damage_intensity", damage.damage.intensity);
             }
+            fprintf(trace, ",\"route\":%d,\"progress\":%d,\"max_throttle\":%d", StageTiming_GetCheckpointField0(c.index),
+                    StageTiming_GetCheckpointField12(c.index), c.maxThrottleTorque);
             fprintf(trace, ",\"checkpoint_group\":%d,\"checkpoint_split\":%d,\"finish\":%u,\"split_times\":[",
                     StageTiming_GetCheckpointGroupIndex(c.index), StageTiming_GetCheckpointSplitIndex(c.index), StageTiming_GetCheckpointField19(c.index));
             for (int split = 0; split < 12; ++split) fprintf(trace, "%s%d", split ? "," : "", StageTiming_GetCarSplitTime(c.index, split));
@@ -699,7 +720,11 @@ int main(int argc, char **argv) {
                 const DWORD pattern[] = {7, 13, 33, 5, 22, 48, 9, 23};
                 virtualTime += pattern[(raceFrame - 1) % 8];
             } else {
-                const uint64_t micros = uint64_t(raceFrame) * 1000000 / fps;
+                // OPENCMR2_PROBE_REPLAY_SPEED: the replay's clock runs so many times as fast, several steps to a frame.
+                static const unsigned replaySpeed = getenv("OPENCMR2_PROBE_REPLAY_SPEED") ? unsigned(atoi(getenv("OPENCMR2_PROBE_REPLAY_SPEED"))) : 1;
+                static uint64_t extraFrames = 0;
+                if (probe.replaying) extraFrames += replaySpeed - 1;
+                const uint64_t micros = (uint64_t(raceFrame) + extraFrames) * 1000000 / fps;
                 virtualTime = raceOrigin + DWORD(micros / 1000);
                 virtualFraction = double(micros % 1000) / 1000.0;
             }
