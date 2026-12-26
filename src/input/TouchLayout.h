@@ -91,6 +91,7 @@ struct TouchConfig {
     float millimetre = 0.0064f;         // in short edges
     float flickLock = 22.0f;            // quick movement for full lock (input.touch_travel)
     float regripMs = 300.0f;            // a thumb lifted for less only took a new grip
+    float brakeGasMs = 600.0f;          // the brake leaves the gas on for so long: with keys the owner never lets go for a short one
     float releaseMs = 150.0f;           // after that its lever goes down over so long
 
     float buttonRadius = 0.045f;       // drawn pause/camera/gear buttons

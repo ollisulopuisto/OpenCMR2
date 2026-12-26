@@ -284,7 +284,8 @@ TouchControls::Flicks TouchControls::ReadFlicks() const
     Flicks out;
     out.turn = m_wheel.level * Clamp01(1.0f - gone(FlickSteerSide()) / m_config.releaseMs);
     if (gone(1 - FlickSteerSide()) <= 0.0f) {
-        out.gas = m_pedal.state == FlickPedal::GAS;
+        out.gas = m_pedal.state == FlickPedal::GAS ||
+                  (m_pedal.state == FlickPedal::BRAKE && m_ms - m_pedal.sinceMs < m_config.brakeGasMs);
         out.brake = m_pedal.state == FlickPedal::BRAKE;
         out.handbrake = m_pedal.state == FlickPedal::HANDBRAKE;
     }

@@ -1061,6 +1061,19 @@ void AutoGear_UpdateSteeringScale(void)
     g_unk0x00592160 = g_pAutoGearCar->maxSteeringAngleDegrees * 0x1680;
 }
 
+// PORT: the lock AutoGear_UpdateSteeringScale gives this car now, in fixed degrees; leaves its state alone.
+int AutoGear_SteeringLock(Car *pCar)
+{
+    Car *const car = g_pAutoGearCar;
+    const int scale = g_unk0x00592160;
+    g_pAutoGearCar = pCar;
+    AutoGear_UpdateSteeringScale();
+    const int lock = g_unk0x00592160;
+    g_pAutoGearCar = car;
+    g_unk0x00592160 = scale;
+    return lock;
+}
+
 void AutoGear_RampDirectionState(void);
 extern int g_physicsTimeStep;
 

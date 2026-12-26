@@ -1,3 +1,17 @@
+# iPad: the flicks steer like the arrow keys (26 December 2026)
+
+"Still feels bad. Can we track me playing on Mac and then somehow match touch ctrl to that?" The owner drove Finland 1 with keys and
+--drive-log (176 s, 5 km, "won most segments"). What that shows, against the flicks:
+- The wheels are straight half of the time and past 11 degrees a tenth of it. Same speed, recorded flicks: past 23 degrees a quarter.
+- A key turns the wheels out by 2.0 degrees a step of 40 ms, less as they turn (1.0 from 13 degrees), and back by 3.5; the axis jumped.
+- The gas is on 97 % of the time, also under 55 of 58 brake taps (0.04 to 1.5 s). The flicks let go of it for every one, and the
+  engine then needs 0.8 s to build up again.
+So for the flicks StageObject_TurnWheelsLikeKeys (game/StageObjects.cpp) now turns the wheels towards the thumb's angle at a key's pace
+(its quickest tenth), and the end of the travel is the most the owner used at that speed: 0.9 of the lock below 80 km/h, 0.6 from about
+150. A brake pull keeps the gas for 0.6 s. Input only, before the replay's record is written; no physics changed, other pad styles,
+gamepads and keys as before. Not taken over: keys straighten by themselves, a flick stays until the thumb goes back.
+Tests: input_actions (a 0.2 s throw gives the angle a 0.2 s key press gives), touch_flicks. UNVERIFIED: feel.
+
 # iPad: gas and brake build up as on the keyboard (26 December 2026)
 
 The owner noticed that the engine revs up more slowly with the arrow key on the Mac. The game knows two kinds of pedals: a key's gas

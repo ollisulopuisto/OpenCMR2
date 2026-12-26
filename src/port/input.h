@@ -158,9 +158,9 @@ BOOL Input_IsAnalogPedals(int player);
    setup's steering speed, about as fast as keys turn the wheels; a wheel's
    or joystick's axis is followed directly, as the original did. */
 BOOL Input_IsSmoothSteering(int player);
-/* Whether the middle of the steering's travel turns less the faster the car goes (StageObject_ShapeThumbstickSteering), full
-   travel still being full lock: a gamepad's stick, which is eased as well, and the thumb of the flicks, which is not. */
-BOOL Input_IsSteeringShapedBySpeed(int player);
+/* Whether the player's axis is a thumb whose turn is to build up and run back as with the arrow keys
+   (StageObject_TurnWheelsLikeKeys): the flicks of the touch screen. */
+BOOL Input_TurnsWheelsLikeKeys(int player);
 /* Whether a joystick or controller was connected or disconnected since the
    previous call. */
 BOOL Input_DevicesChanged(void);

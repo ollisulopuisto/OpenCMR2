@@ -12784,8 +12784,10 @@ void SurfaceSound_UpdateNearestNetworkCarEngines(void)
         pHandle++;
     } while (--limit);
 }
+int AutoGear_SteeringLock(Car *pCar);   // TrackCollision.cpp
+
 // PORT: a thumbstick's travel (eased steering, a gamepad's, steeringInputMode
-// 1; also the flicks on a touch screen) spread over the lock by speed, so that each part of the travel serves an
+// 1; also the flicks on a touch screen, below) spread over the lock by speed, so that each part of the travel serves an
 // equal share of the steering drivers do at that speed, while its end still
 // gives full lock, as a key held long enough does. Fitted on the 24 recorded
 // runs of the super specials (three difficulties, both sides, 74,000 steps
@@ -12808,6 +12810,50 @@ int StageObject_ShapeThumbstickSteering(int value, int speed)
     if (blend > 0x10000)
         blend = 0x10000;
     return value + FixMul(FixMul(value, value) - value, blend);
+}
+
+// PORT: the flicks of a touch screen turn the front wheels as the arrow keys do. A thumb asks for any angle at once and
+// holds it; a key builds the turn up and lets the wheels run back when it goes. Measured on the owner's own drive with
+// keys (Finland 1, 4,400 steps, 26 December 2026), in degrees per 40 ms step:
+//  - out 2.0 from straight ahead, 1.0 from 13 degrees on; the quickest tenth, taken here, 2.4 and 1.4;
+//  - back 3.5 always;
+//  - at most 32 degrees below a speed of 0.9, 24 to 1.2, 17 to 1.5 and 12 above: 0.9, 0.8, 0.7 and 0.6 of the lock.
+// value: where the thumb is (signed, 0x10000 = its end); speed: the car's; lock and angle: the lock at this speed and the
+// wheels as they are, in fixed degrees. Returns the part of the lock for this step. It goes by the wheels and not by the
+// last answer, so asking twice in a step changes nothing.
+int StageObject_TurnWheelsLikeKeys(int value, int speed, int lock, int angle)
+{
+    const int kBack = 0x38000;
+    int most, target, out, next;
+
+    if (lock <= 0)
+        return 0;
+    most = 0x10000 - FixMul(speed - 0x7333, 0x51eb);
+    if (most > 0x10000)
+        most = 0x10000;
+    if (most < 0x8ccc)
+        most = 0x8ccc;
+    target = FixMul(lock, FixMul(StageObject_ShapeThumbstickSteering(value < 0 ? -value : value, speed), most));
+    if (value < 0)      // seen in a mirror: the target is never negative
+        angle = -angle;
+    out = 0x26666 - FixMul(angle < 0 ? 0 : angle, 0x15c2);
+    if (out < 0x16666)
+        out = 0x16666;
+    if (angle > target)
+        next = angle - kBack > target ? angle - kBack : target;
+    else {
+        next = angle < 0 ? angle + kBack : angle + out;
+        if (angle < 0 && next > out)
+            next = out;
+        if (next > target)
+            next = target;
+    }
+    next = FixDiv(next, lock);
+    if (next > 0x10000)
+        next = 0x10000;
+    if (next < -0x10000)
+        next = -0x10000;
+    return value < 0 ? -next : next;
 }
 
 // Refreshes the on-screen control indicators of the active car (steer, throttle,
@@ -12877,11 +12923,18 @@ void StageObject_UpdatePlayerControlIndicators(int player, int device)
                 else
                     g_controlCar->steeringInputMode = 2;
                 pAxis = &((int *)pDev)[axisSteer * 5 + 0x11f];
-                half = *pAxis < 0 ? -*pAxis : *pAxis;
-                if (g_controlCar->steeringInputMode == 1 || Input_IsSteeringShapedBySpeed(player))   // PORT
-                    half = StageObject_ShapeThumbstickSteering(half, g_controlCar->speed);
-                half = FixMul(half, 0x3f0000) >> 16;
-                if (*pAxis < 0)
+                raw = *pAxis;
+                half = raw < 0 ? -raw : raw;
+                if (Input_TurnsWheelsLikeKeys(player)) {   // PORT
+                    raw = StageObject_TurnWheelsLikeKeys(raw, g_controlCar->speed, AutoGear_SteeringLock(g_controlCar),
+                                                         (short)g_controlCar->wheelSteeringAngle * 0x1680);
+                    half = ((raw < 0 ? -raw : raw) * 0x3f + 0x8000) >> 16;   // the nearest: small steps must not get lost
+                } else {
+                    if (g_controlCar->steeringInputMode == 1)   // PORT
+                        half = StageObject_ShapeThumbstickSteering(half, g_controlCar->speed);
+                    half = FixMul(half, 0x3f0000) >> 16;
+                }
+                if (raw < 0)
                     g_controlCar->flag0x1d0[0] = (char)half;
                 else
                     g_controlCar->flag0x1d0[1] = (char)half;

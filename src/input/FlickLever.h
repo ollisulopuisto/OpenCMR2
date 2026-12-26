@@ -120,6 +120,7 @@ struct FlickPedal {
     static constexpr float kRelease = 4.0f;     // mm back that let go
 
     enum State { GAS, BRAKE, HANDBRAKE } state = GAS;
+    double sinceMs = 0.0;                       // when the state last changed
 
     void Reset() { *this = FlickPedal(); }
     void Land(float at, double ms) { stroke.Land(at, ms); done = false; }
@@ -137,6 +138,8 @@ struct FlickPedal {
             state = up <= -kPress ? BRAKE : up >= kPress ? HANDBRAKE : GAS;
         else if (state == BRAKE ? up >= kRelease : up <= -kRelease)
             state = GAS;
+        if (state != was)
+            sinceMs = ms;
         done = state != was;                    // one move does one thing: letting go of the brake never pulls the handbrake
     }
 

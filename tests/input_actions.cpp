@@ -17,12 +17,14 @@
 
 #include <SDL3/SDL.h>
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <string>
 
 int StageObject_ShapeThumbstickSteering(int value, int speed);   // game/StageObjects.cpp
+int StageObject_TurnWheelsLikeKeys(int value, int speed, int lock, int angle);
 
 extern void Input_MergeAssignedJoystickButtons(int slot, DeviceInfo *out);
 extern void Input_RescanChangedJoysticks();
@@ -871,7 +873,7 @@ void CheckTouchDrivingActions()
           "touch steering and throttle are gradual");
     Check(Input_IsAnalogSteering(0) && Input_IsAnalogPedals(0), "the game reads touch as an axis");
     Check(!Input_IsSmoothSteering(0), "the wheels follow the thumb at once");
-    Check(!Input_IsSteeringShapedBySpeed(0), "at every speed alike, except with the flicks");
+    Check(!Input_TurnsWheelsLikeKeys(0), "at once, except with the flicks");
     {   // The middle of the travel gives way as the car gets faster; both ends stay.
         const int slow = 0x4000, fast = 0x14000, eighth = INPUT_FULL / 8, half = INPUT_FULL / 2;
         for (int speed : {0, slow, 0x8ccc, fast, 0x40000})
@@ -880,6 +882,36 @@ void CheckTouchDrivingActions()
         Check(StageObject_ShapeThumbstickSteering(eighth, slow) == eighth, "slow: as the thumb says");
         Check(StageObject_ShapeThumbstickSteering(eighth, fast) < eighth / 2, "fast: a small turn is less than half");
         Check(StageObject_ShapeThumbstickSteering(half, fast) < half * 3 / 4 && StageObject_ShapeThumbstickSteering(half, fast) > half / 2, "and half a turn a little less");
+    }
+    {   // The flicks: a thumb thrown to its end and back turns the wheels as the owner's keys did (measured, Finland 1).
+        const int speed = 0x14000, lock = 0x1b6a7e;   // 1.25, about 110 km/h, where the lock is 27.4 degrees
+        double wheels = 0;
+        auto step = [&](double thumb) {
+            const int part = StageObject_TurnWheelsLikeKeys((int)(thumb * 0x10000), speed, lock, (int)(wheels * 0x10000));
+            wheels = (double)part / 0x10000 * lock / 0x10000;
+            return wheels;
+        };
+        const double first = step(1);
+        Check(first > 1.5 && first < 2.6, "the first step turns the wheels by about two degrees, not to the end");
+        for (int i = 0; i < 4; i++)
+            step(1);
+        Check(wheels > 5.6 && wheels < 11.9, "0.2 s, the usual key press, gives the angle it gives with keys");
+        const double before = wheels;
+        Check(before - step(0) > 3.4 && before - wheels < 3.6, "back by 3.5 degrees a step");
+        for (int i = 0; i < 3; i++)
+            step(0);
+        Check(wheels == 0, "and straight, without going past");
+        for (int i = 0; i < 50; i++)
+            step(-1);
+        Check(wheels < -16 && wheels > -22, "held at the end: what the owner used at most, not the whole lock");
+        const double held = wheels;
+        Check(fabs(step(-1) - held) < 0.01, "and there it stays");
+        step(1);
+        Check(wheels > held + 3.4 && wheels < held + 3.6, "the other way: first back");
+        for (int i = 0; i < 50; i++)
+            step(0.3);
+        Check(wheels > 0.5 && wheels < 4, "a small move is a small turn");
+        Check(StageObject_TurnWheelsLikeKeys(INPUT_FULL, 0, 47 << 16, 47 << 16) == INPUT_FULL, "slow: full lock is there for the hairpins");
     }
     Sys_SetOption("input.touch_response", 1);
     Input_ReloadTouchConfig();
@@ -919,7 +951,7 @@ void CheckTouchDrivingActions()
                 Input_TouchEvent(1, 125, 0.2f + 0.012f * i, 0.6f);
             Input_Update();
             Check(Input_IsAnalogSteering(0) && !Input_IsAnalogPedals(0), "flicks: the wheel is an axis, the pedals are keys");
-            Check(Input_IsSteeringShapedBySpeed(0) && !Input_IsSmoothSteering(0), "it turns less at speed, but at once");
+            Check(Input_TurnsWheelsLikeKeys(0) && !Input_IsSmoothSteering(0), "it turns the wheels as keys do");
             const int now = Input_GetAction(0, INPUT_STEER_RIGHT);
             Check(now > 0 && now < before, "a longer steering travel makes a flick turn less");
             before = now;

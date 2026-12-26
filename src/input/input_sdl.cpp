@@ -1120,11 +1120,9 @@ extern "C" BOOL Input_IsAnalogPedals(int player)
     return player >= 0 && player < INPUT_PLAYERS && s_players[player].channels[CHANNEL_PEDALS].analog;
 }
 
-extern "C" BOOL Input_IsSteeringShapedBySpeed(int player)
+extern "C" BOOL Input_TurnsWheelsLikeKeys(int player)
 {
-    if (player == 0 && s_touchSteering && s_touchControls.Config().mode == TOUCH_MODE_FLICKS)
-        return TRUE;
-    return Input_IsSmoothSteering(player);
+    return player == 0 && s_touchSteering && s_touchControls.Config().mode == TOUCH_MODE_FLICKS;
 }
 
 extern "C" BOOL Input_IsSmoothSteering(int player)

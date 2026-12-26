@@ -105,7 +105,9 @@ static void Run(bool mirrored)
         drive.Pedal(-4, 70);
         CHECK(drive.t.Input().accelerate == 1);                           // too short to mean it
         drive.Pedal(-10);
-        CHECK(drive.t.Input().brake == 1 && drive.t.Input().accelerate == 0 && !drive.t.Input().handbrake);
+        CHECK(drive.t.Input().brake == 1 && drive.t.Input().accelerate == 1 && !drive.t.Input().handbrake);   // a short one keeps the gas
+        drive.t.SetTime(drive.ms + 700);
+        CHECK(drive.t.Input().brake == 1 && drive.t.Input().accelerate == 0 && !drive.t.Input().handbrake);   // a long one does not
         drive.Wait(3000);
         CHECK(drive.t.Input().brake == 1);                                // for as long as it takes to back out of the trees
         drive.Steer(13);
@@ -151,6 +153,8 @@ static void Run(bool mirrored)
         drive.Steer(-7);
         CHECK(drive.t.FlickPad(steer).cross < -.4f && drive.t.FlickPad(steer).cross > -.7f && drive.t.FlickPad(pedal).cross == 0);
         drive.Pedal(-9);
+        CHECK(drive.t.FlickPad(pedal).sector == (TouchControls::FLICK_BRAKE | TouchControls::FLICK_GAS));   // both, while both are on
+        drive.t.SetTime(drive.ms + 700);
         CHECK(drive.t.FlickPad(pedal).sector == TouchControls::FLICK_BRAKE);
         drive.Pedal(9); drive.Pedal(9);
         CHECK(drive.t.FlickPad(pedal).sector == TouchControls::FLICK_HANDBRAKE);
