@@ -66,6 +66,21 @@ public:
         }
         return value;
     }
+    // A padded, LSB-first lookahead. The caller still has to check that
+    // the selected code's real length fits before advancing.
+    uint32_t PeekSeven() const {
+        if (!Left()) return 0;
+        const size_t byte = position / 8;
+        const unsigned shift = unsigned(position & 7);
+        uint32_t value = data[byte];
+        if (shift > 1 && byte + 1 < size / 8)
+            value |= uint32_t(data[byte + 1]) << 8;
+        return (value >> shift) & 127u;
+    }
+    void Skip(unsigned count) {
+        Require(count <= Left(), "truncated Bink bitstream");
+        position += count;
+    }
     void Align() { Read(unsigned((-position) & 31)); }
 };
 
@@ -121,18 +136,41 @@ struct VideoState {
     }
 };
 
+// The longest code is seven bits. Expand every LSB-first prefix across
+// its suffixes so a single byte gives both the symbol index and code length.
+using HuffTable = std::array<std::array<uint8_t, 128>, 16>;
+constexpr HuffTable MakeHuffTable()
+{
+    HuffTable table{};
+    for (unsigned tree = 0; tree < table.size(); ++tree) {
+        for (unsigned symbol = 0; symbol < 16; ++symbol) {
+            const unsigned length = bink_tree_lens[tree][symbol];
+            const unsigned prefix = bink_tree_bits[tree][symbol];
+            if (!length || length > 7 || prefix >= (1u << length)) return {};
+            for (unsigned code = prefix; code < 128; code += 1u << length) {
+                if (table[tree][code]) return {};  // prefixes must not overlap
+                table[tree][code] = uint8_t((length << 4) | symbol);
+            }
+        }
+    }
+    return table;
+}
+constexpr HuffTable binkHuff = MakeHuffTable();
+constexpr bool HuffTableIsComplete()
+{
+    for (const auto &tree : binkHuff)
+        for (uint8_t entry : tree)
+            if (!entry) return false;
+    return true;
+}
+static_assert(HuffTableIsComplete(), "BIKi Huffman prefixes must cover every lookahead");
+
 uint8_t Huff(Bits *bits, const Tree &tree) {
     if (!tree.vlc_num)
         return tree.syms[bits->Read(4)];
-    unsigned code = 0;
-    for (unsigned length = 1; length <= 7; ++length) {
-        code |= bits->Read(1) << (length - 1);
-        for (int symbol = 0; symbol < 16; ++symbol)
-            if (bink_tree_lens[tree.vlc_num][symbol] == length &&
-                bink_tree_bits[tree.vlc_num][symbol] == code)
-                return tree.syms[symbol];
-    }
-    throw std::runtime_error("invalid Bink Huffman code");
+    const unsigned entry = binkHuff[tree.vlc_num][bits->PeekSeven()];
+    bits->Skip(entry >> 4);
+    return tree.syms[entry & 15];
 }
 #define GET_HUFF(gb, tree) Huff(gb, tree)
 
