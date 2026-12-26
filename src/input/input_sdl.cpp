@@ -186,12 +186,12 @@ void LoadTouchConfig()
     const char *buttons = Platform_GetSetting("input.touch_buttons", "auto");
     config.buttons = strcmp(buttons, "auto") == 0 ? IosTouchNavigation()
                                                   : strcmp(buttons, "on") == 0 || strcmp(buttons, "1") == 0;
-    // How far the steering thumb goes for full lock: 14, 17.5 or 22 mm on an 11-inch iPad.
+    // How far the steering thumb goes for full lock: 14, 17.5 or 22 mm on an 11-inch iPad; 17, 22 or 28 mm of quick moves with the flicks.
     const char *travel = Platform_GetSetting("input.touch_travel", "medium");
     if (strcmp(travel, "short") == 0 || strcmp(travel, "0") == 0)
-        config.steerFullDeflection = 0.09f;
+        config.steerFullDeflection = 0.09f, config.flickLock = 17.0f;
     else if (strcmp(travel, "long") == 0 || strcmp(travel, "2") == 0)
-        config.steerFullDeflection = 0.143f;
+        config.steerFullDeflection = 0.143f, config.flickLock = 28.0f;
     // How the steering grows over that travel: half way gives 50, 33, 22, 14 or 9 % of lock, the end always full lock.
     static const struct { const char *name; float gentle; } curves[] = {
         {"straight", 1.0f}, {"mild", 1.6f}, {"medium", 2.2f}, {"strong", 2.8f}, {"extreme", 3.5f}};

@@ -89,7 +89,7 @@ struct TouchConfig {
 
     // Flicks mode, in millimetres of lever (FlickLever.h). The steering thumb's half of the screen follows `hand`.
     float millimetre = 0.0064f;         // in short edges
-    float flickLock = 13.0f;            // quick movement for full lock
+    float flickLock = 22.0f;            // quick movement for full lock (input.touch_travel)
     float regripMs = 300.0f;            // a thumb lifted for less only took a new grip
     float releaseMs = 150.0f;           // after that its lever goes down over so long
 

@@ -893,6 +893,31 @@ void CheckTouchDrivingActions()
         Sys_SetOption("input.touch_curve", 2);
         Input_ReloadTouchConfig();
     }
+    {   // Flicks: the same quick move turns less the longer the travel, and none of them reaches full lock with it.
+        Input_TouchEvent(2, 123, 0.4f, 0.6f);
+        Input_TouchEvent(2, 124, 0.8f, 0.6f);
+        Sys_SetOption("input.touch_mode", 3);
+        int before = INPUT_FULL;
+        for (int travel = 0; travel < 3; travel++) {
+            Sys_SetOption("input.touch_travel", travel);
+            Input_ReloadTouchConfig();
+            Input_TouchEvent(0, 125, 0.2f, 0.6f);
+            for (int i = 1; i <= 4; i++)
+                Input_TouchEvent(1, 125, 0.2f + 0.012f * i, 0.6f);
+            Input_Update();
+            const int now = Input_GetAction(0, INPUT_STEER_RIGHT);
+            Check(now > 0 && now < before, "a longer steering travel makes a flick turn less");
+            before = now;
+            Input_TouchEvent(2, 125, 0.248f, 0.6f);
+            Sys_Sleep(320);   // sooner back, and it is a new grip on the same turn
+        }
+        Sys_SetOption("input.touch_mode", 0);
+        Sys_SetOption("input.touch_travel", 1);
+        Input_ReloadTouchConfig();
+        Input_TouchEvent(0, 123, 0.2f, 0.6f);
+        Input_TouchEvent(0, 124, 0.8f, 0.6f);
+        Input_TouchEvent(1, 124, 0.8f, 0.6f - 0.0355f);
+    }
     Sys_SetOption("input.touch_travel", 2);
     Input_ReloadTouchConfig();
     Input_TouchEvent(1, 123, 0.2f + 0.065f, 0.6f);

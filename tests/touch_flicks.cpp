@@ -20,6 +20,7 @@ struct Drive {
     {
         TouchConfig c;
         c.mode = TOUCH_MODE_FLICKS;
+        c.flickLock = 13;          // the moves below are written for this much
         c.hand = mirrored ? TOUCH_HAND_RIGHT : TOUCH_HAND_LEFT;
         steerSide = mirrored ? 0 : 1;
         t.SetConfig(c);
