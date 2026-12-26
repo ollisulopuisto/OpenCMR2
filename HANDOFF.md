@@ -1,3 +1,12 @@
+# France 1: bushes and forest edges get the 3D body of the other stages (26 December 2026)
+
+The owner: "bushes still flat". fra01 still had the first generation's relief (fixed strips) for its few reviewed cards; every other
+card stood as a flat picture. It now takes the shared strip body (StripVolume.h), as nearly every stage does. Behind a dense card each
+layer shows its picture another way (mirrored, closer up, or both): all alike, a knob of the outline stood there four times in a row
+from the side. That goes for all stages with these strips; bare trees keep theirs.
+Tests: strip_volume, stage_gates. Seen in France 1, 24 places before and after: hedges have depth and an uneven top. Frame time there
+6.70 -> 6.88 ms (one run each, within what runs differ by). The new layers were not looked at in the other countries.
+
 # Smoother bends: the road's edge and the verge's edge are one curve each (25 December 2026)
 
 Owner: "corners still appear kinda sharp", then on France 1 "still not smooth curves?". Drawing only, game/RoadRounding.h. Causes found:
