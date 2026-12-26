@@ -110,8 +110,65 @@ static void BenchmarkRawColors(double budgetMs)
     Check(budgetMs <= 0 || timings[3] < budgetMs, "local RAW-color decode budget exceeded");
 }
 
+// Exercise the largest transform size (4,096 complex samples in either
+// mode) at the usual 44.1 kHz stereo movie rate.
+static void TestLargeAudio(bool dct, double budgetMs, bool benchmark)
+{
+    constexpr unsigned rate = 44100, frames = 160;
+    auto audio = Audio(dct, rate), video = Video(8, 8, 6, 16);
+    std::vector<uint8_t> packet(4);
+    Put32(packet, 0, audio.size());
+    packet.insert(packet.end(), audio.begin(), audio.end());
+    packet.insert(packet.end(), video.begin(), video.end());
+    auto data = Container(8, 8, std::vector<std::vector<uint8_t>>(benchmark ? frames : 2, packet),
+                          0x2000 | (dct ? 0x1000 : 0), rate);
+    Bink::Decoder decoder;
+    Bink::Frame frame;
+    Check(Open(decoder, data, 7), "open large-transform movie");
+    Check(decoder.GetInfo().sampleRate == rate && decoder.GetInfo().channels == 2, "large audio format");
+    for (unsigned n = 0; n < 2; ++n) {
+        const bool decoded = decoder.Decode(frame);
+        Check(decoded, decoder.Error().c_str());
+        Check(frame.audio.size() == 3840, "large audio output size");
+        auto sampleAt = [&](unsigned index, unsigned channel) {
+            constexpr double pi = 3.14159265358979323846;
+            if (!dct) return float((index % 2 ? 0 : 2.0) / std::sqrt(4096.0) / 32768);
+            const double sign = channel ? -1 : 1;
+            return float(2 * (1 + sign * std::cos(pi * (index + 0.5) / 2048)) / std::sqrt(2048.0) / 32768);
+        };
+        for (unsigned i = 0; i < frame.audio.size(); ++i) {
+            const unsigned index = dct ? i / 2 : i, channel = dct ? i % 2 : 0;
+            const unsigned length = dct ? 2048 : 4096, overlap = length / 16;
+            float expected = sampleAt(index, channel);
+            if (n && index < overlap) {
+                const unsigned weight = dct ? i : index;
+                expected = (sampleAt(length - overlap + index, channel) * (256 - weight) + expected * weight) / 256;
+            }
+            Check(std::abs(expected - frame.audio[i]) < 1e-9f, "large audio transform or overlap");
+        }
+    }
+    if (!benchmark) return;
+    std::array<double, 7> timings;
+    float sampleSum = 0;
+    for (double &ms : timings) {
+        Check(Open(decoder, data, 7), "reopen audio benchmark movie");
+        const auto start = std::chrono::steady_clock::now();
+        for (unsigned n = 0; n < frames; ++n) {
+            Check(decoder.Decode(frame), "decode audio benchmark frame");
+            sampleSum += frame.audio[2 * n + (n & 1)];
+        }
+        ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / frames;
+    }
+    std::sort(timings.begin(), timings.end());
+    std::printf("%s BIKi stereo %u Hz: %.4f ms/frame (sample sum %.9g)\n", dct ? "DCT" : "RDFT", rate, timings[3], sampleSum);
+    if (dct) Check(budgetMs <= 0 || timings[3] < budgetMs, "local BIKi DCT decode budget exceeded");
+}
+
 int main(int argc, char **argv) {
     TestRawColors();
+    const bool audioBenchmark = argc > 1 && std::strcmp(argv[1], "--audio") == 0;
+    for (bool dct : {false, true})
+        TestLargeAudio(dct, audioBenchmark && argc > 2 ? std::atof(argv[2]) : 0.0, audioBenchmark);
     Bink::Decoder decoder;
     Bink::Frame frame;
     auto data = Container(9, 9, {Video(9, 9, 6, 81), Video(9, 9, 0, 0), Video(9, 9, 2, 0)});
@@ -185,6 +242,6 @@ int main(int argc, char **argv) {
         mutated[offset] ^= 1u << (random & 7);
         if (Open(decoder, mutated)) while (decoder.Decode(frame)) {}
     }
-    if (argc > 1) BenchmarkRawColors(std::atof(argv[1]));
+    if (argc > 1 && !audioBenchmark) BenchmarkRawColors(std::atof(argv[1]));
     std::puts("Bink container, video, audio, truncation and corruption tests passed");
 }
