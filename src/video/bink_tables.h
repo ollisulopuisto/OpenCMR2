@@ -36,7 +36,7 @@ static const uint8_t bink_scan[64] = {
     52, 53, 60, 61, 54, 55, 62, 63
 };
 
-static const uint8_t bink_tree_bits[16][16] = {
+static constexpr uint8_t bink_tree_bits[16][16] = {
     {
         0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
         0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F,
@@ -103,7 +103,7 @@ static const uint8_t bink_tree_bits[16][16] = {
     },
 };
 
-static const uint8_t bink_tree_lens[16][16] = {
+static constexpr uint8_t bink_tree_lens[16][16] = {
     { 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4 },
     { 1, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5 },
     { 2, 2, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5 },

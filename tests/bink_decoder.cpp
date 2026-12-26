@@ -1,8 +1,117 @@
 #include "bink_fixture.h"
+#include "../src/video/bink_tables.h"
+#include <array>
+#include <chrono>
 
 using namespace BinkTest;
 
-int main() {
+// BIKi RAW_BLOCK luma with non-identity trees (including 7-bit codes).
+// Every tree remaps symbol zero to 15; the other symbols follow in order.
+static unsigned Luma(unsigned x, unsigned y) { return 16 + (x * 73 + y * 103) % 220; }
+
+static std::vector<uint8_t> RawColorVideo(unsigned width, unsigned height)
+{
+    Writer bits;
+    bits.Write(0, 32);
+    constexpr unsigned lowTree = 15;
+    auto writeTree = [&](unsigned tree) {
+        bits.Write(tree, 4);
+        bits.Write(1, 1);
+        bits.Write(0, 3);
+        bits.Write(15, 4);
+    };
+    auto symbol = [&](unsigned tree, unsigned nibble) {
+        // The code tables are LSB-first, like Writer::Write.
+        const unsigned index = (nibble + 1) & 15;
+        bits.Write(bink_tree_bits[tree][index], bink_tree_lens[tree][index]);
+    };
+    for (int source = 0; source < 9; ++source) {
+        if (source == 2) {
+            for (unsigned hi = 0; hi < 16; ++hi)
+                writeTree(1 + (hi % 15));
+            writeTree(lowTree);
+        } else if (source != 6 && source != 7) {
+            bits.Write(0, 4);
+        }
+    }
+    const unsigned blocks = (width + 7) / 8;
+    unsigned prevHi = 0;
+    for (unsigned by = 0; by < (height + 7) / 8; ++by) {
+        for (int source = 0; source < 9; ++source) {
+            if (by && source != 0 && source != 2) continue;  // other bundles ended on row zero
+            bits.Write(source == 0 ? blocks : source == 2 ? blocks * 64 : 0, Length(width, source));
+            if (source == 0) {
+                bits.Write(1, 1);
+                bits.Write(9, 4);  // all RAW_BLOCK
+            } else if (source == 2) {
+                bits.Write(0, 1);  // each color is coded individually
+                for (unsigned bx = 0; bx < blocks; ++bx) {
+                    for (unsigned y = 0; y < 8; ++y) {
+                        for (unsigned x = 0; x < 8; ++x) {
+                            const unsigned color = Luma(bx * 8 + x, by * 8 + y);
+                            const unsigned hi = color >> 4;
+                            symbol(1 + (prevHi % 15), hi);
+                            symbol(lowTree, color & 15);
+                            prevHi = hi;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    bits.Align();
+    Plane(bits, (width + 1) / 2, (height + 1) / 2, 6, 128);
+    Plane(bits, (width + 1) / 2, (height + 1) / 2, 6, 128);
+    return bits.data;
+}
+
+static void TestRawColors()
+{
+    constexpr unsigned w = 33, h = 25;
+    auto payload = RawColorVideo(w, h);
+    auto data = Container(w, h, {payload});
+    Bink::Decoder decoder;
+    Bink::Frame frame;
+    Check(Open(decoder, data), "open remapped color fixture");
+    const bool decoded = decoder.Decode(frame);
+    Check(decoded, decoder.Error().c_str());
+    for (unsigned y = 0; y < h; ++y)
+        for (unsigned x = 0; x < w; ++x) {
+            const auto color = (298 * (Luma(x, y) - 16) + 128) >> 8;
+            const auto i = (y * w + x) * 4;
+            Check(frame.bgrx[i] == color && frame.bgrx[i + 1] == color &&
+                  frame.bgrx[i + 2] == color && frame.bgrx[i + 3] == 255, "remapped RAW pixel");
+        }
+    // Preserve a structurally valid container, but cut the luma codewords.
+    payload.resize(payload.size() / 2);
+    auto shortPacket = Container(w, h, {payload});
+    Check(Open(decoder, shortPacket) && !decoder.Decode(frame) && frame.bgrx.empty(), "truncated color bundle");
+}
+
+static void BenchmarkRawColors(double budgetMs)
+{
+    constexpr unsigned w = 640, h = 360, frames = 12;
+    auto data = Container(w, h, std::vector<std::vector<uint8_t>>(frames, RawColorVideo(w, h)));
+    Bink::Decoder decoder;
+    Bink::Frame frame;
+    std::array<double, 7> timings;
+    unsigned sum = 0;
+    for (double &ms : timings) {
+        Check(Open(decoder, data), "open benchmark movie");
+        const auto start = std::chrono::steady_clock::now();
+        for (unsigned n = 0; n < frames; ++n) {
+            Check(decoder.Decode(frame), "decode benchmark frame");
+            sum += frame.bgrx[n * 104 + 72];
+        }
+        ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / frames;
+    }
+    std::sort(timings.begin(), timings.end());
+    std::printf("RAW-color BIKi %ux%u: %.3f ms/frame (sample sum %u)\n", w, h, timings[3], sum);
+    Check(budgetMs <= 0 || timings[3] < budgetMs, "local RAW-color decode budget exceeded");
+}
+
+int main(int argc, char **argv) {
+    TestRawColors();
     Bink::Decoder decoder;
     Bink::Frame frame;
     auto data = Container(9, 9, {Video(9, 9, 6, 81), Video(9, 9, 0, 0), Video(9, 9, 2, 0)});
@@ -76,5 +185,6 @@ int main() {
         mutated[offset] ^= 1u << (random & 7);
         if (Open(decoder, mutated)) while (decoder.Decode(frame)) {}
     }
+    if (argc > 1) BenchmarkRawColors(std::atof(argv[1]));
     std::puts("Bink container, video, audio, truncation and corruption tests passed");
 }
