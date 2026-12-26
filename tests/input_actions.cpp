@@ -22,6 +22,8 @@
 #include <filesystem>
 #include <string>
 
+int StageObject_ShapeThumbstickSteering(int value, int speed);   // game/StageObjects.cpp
+
 extern void Input_MergeAssignedJoystickButtons(int slot, DeviceInfo *out);
 extern void Input_RescanChangedJoysticks();
 extern BYTE g_carSimulationClockFlags;
@@ -869,6 +871,16 @@ void CheckTouchDrivingActions()
           "touch steering and throttle are gradual");
     Check(Input_IsAnalogSteering(0) && Input_IsAnalogPedals(0), "the game reads touch as an axis");
     Check(!Input_IsSmoothSteering(0), "the wheels follow the thumb at once");
+    Check(!Input_IsSteeringShapedBySpeed(0), "at every speed alike, except with the flicks");
+    {   // The middle of the travel gives way as the car gets faster; both ends stay.
+        const int slow = 0x4000, fast = 0x14000, eighth = INPUT_FULL / 8, half = INPUT_FULL / 2;
+        for (int speed : {0, slow, 0x8ccc, fast, 0x40000})
+            Check(StageObject_ShapeThumbstickSteering(0, speed) == 0 && StageObject_ShapeThumbstickSteering(INPUT_FULL, speed) == INPUT_FULL,
+                  "straight and full lock are the same at every speed");
+        Check(StageObject_ShapeThumbstickSteering(eighth, slow) == eighth, "slow: as the thumb says");
+        Check(StageObject_ShapeThumbstickSteering(eighth, fast) < eighth / 2, "fast: a small turn is less than half");
+        Check(StageObject_ShapeThumbstickSteering(half, fast) < half * 3 / 4 && StageObject_ShapeThumbstickSteering(half, fast) > half / 2, "and half a turn a little less");
+    }
     Sys_SetOption("input.touch_response", 1);
     Input_ReloadTouchConfig();
     Input_TouchEvent(1, 123, 0.2f + 0.065f, 0.6f);
@@ -907,6 +919,7 @@ void CheckTouchDrivingActions()
                 Input_TouchEvent(1, 125, 0.2f + 0.012f * i, 0.6f);
             Input_Update();
             Check(Input_IsAnalogSteering(0) && !Input_IsAnalogPedals(0), "flicks: the wheel is an axis, the pedals are keys");
+            Check(Input_IsSteeringShapedBySpeed(0) && !Input_IsSmoothSteering(0), "it turns less at speed, but at once");
             const int now = Input_GetAction(0, INPUT_STEER_RIGHT);
             Check(now > 0 && now < before, "a longer steering travel makes a flick turn less");
             before = now;

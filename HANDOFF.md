@@ -4,7 +4,10 @@ The owner noticed that the engine revs up more slowly with the arrow key on the 
 builds up over 20 steps of 40 ms along a sine and goes twice as fast (AutoGear_RampDigitalThrottle), an axis is power at once. The
 thumbs were an axis at 0 or 100 %: full torque in one step, so the wheels spun and the car stepped out, taken for bad steering.
 Except with the rails, whose pedals are gradual, touch now reports the pedals as keys and the steering as an axis, a pair the game
-already had. Input only; no physics changed. Test: input_actions. UNVERIFIED: feel; sectors change as well.
+already had. "Oversteers at the start of the range" remained: 6 mm gave 11 % of the lock at every speed. The flicks now go through the curve the
+gamepads have (StageObject_ShapeThumbstickSteering: the middle gives way with speed, the ends stay), without their easing, which felt
+late: at about 100 km/h 6 mm turn 4 % and 14 mm 32 %, nearly standing 12 and 51.
+Input only; no physics changed. Test: input_actions. UNVERIFIED: feel; sectors change as well.
 
 # iPad: the flicks steer to the side (26 December 2026)
 

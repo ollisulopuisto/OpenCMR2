@@ -12785,7 +12785,7 @@ void SurfaceSound_UpdateNearestNetworkCarEngines(void)
     } while (--limit);
 }
 // PORT: a thumbstick's travel (eased steering, a gamepad's, steeringInputMode
-// 1) spread over the lock by speed, so that each part of the travel serves an
+// 1; also the flicks on a touch screen) spread over the lock by speed, so that each part of the travel serves an
 // equal share of the steering drivers do at that speed, while its end still
 // gives full lock, as a key held long enough does. Fitted on the 24 recorded
 // runs of the super specials (three difficulties, both sides, 74,000 steps
@@ -12793,7 +12793,7 @@ void SurfaceSound_UpdateNearestNetworkCarEngines(void)
 // lock they used with k = 0 at a speed of 0.25, 0.5 at 0.55, then 0.38 more
 // per unit of speed up to 1 (a square from 1.85). At speed 1.25, 60% of the
 // travel gives 41% of the lock instead of 60%.
-static int StageObject_ShapeThumbstickSteering(int value, int speed)
+int StageObject_ShapeThumbstickSteering(int value, int speed)
 {
     int blend;
 
@@ -12878,7 +12878,7 @@ void StageObject_UpdatePlayerControlIndicators(int player, int device)
                     g_controlCar->steeringInputMode = 2;
                 pAxis = &((int *)pDev)[axisSteer * 5 + 0x11f];
                 half = *pAxis < 0 ? -*pAxis : *pAxis;
-                if (g_controlCar->steeringInputMode == 1)   // PORT
+                if (g_controlCar->steeringInputMode == 1 || Input_IsSteeringShapedBySpeed(player))   // PORT
                     half = StageObject_ShapeThumbstickSteering(half, g_controlCar->speed);
                 half = FixMul(half, 0x3f0000) >> 16;
                 if (*pAxis < 0)
