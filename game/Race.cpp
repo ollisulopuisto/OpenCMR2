@@ -2678,7 +2678,11 @@ big:
     }
     if (((char)RallyData_GetSelectionFlag26() != 0 || (char)RallyData_GetSelectionFlag27() != 0) &&
         CGameInfo::GetGameModeOptionBit19() == 0) {
-        StageTiming_StorePreviousCarCheckpoints();
+        // PORT: once for all cars. Every player comes here, and the second one comes after the first one's recording has
+        // moved its car's route record: the replay then began one checkpoint off, and the catch-up option of two player
+        // races, which goes by that count, gave the cars other engines than in the race.
+        if ((char)param2 == 0)
+            StageTiming_StorePreviousCarCheckpoints();
         if (CGameInfo::GetConfiguredGameMode() == 4)
             StageTiming_SetStartSelectionIndex(*RallyData_GetChampionshipState() >> 12 & 0xf);
     }
