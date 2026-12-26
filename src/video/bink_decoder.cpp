@@ -925,7 +925,23 @@ void DecodeVideo(VideoState &s, const uint8_t *data, size_t bytes, Frame &frame)
 
 // Radix-2 complex FFT, unnormalised inverse. Bink uses only small fixed powers of two.
 constexpr double Pi = 3.14159265358979323846;
-void InverseFFT(std::vector<std::complex<double>> &a) {
+// Stage length 2h stores h weights at offset h-1. Keep the original
+// multiplication recurrence, so reuse does not change its rounding.
+void PrepareFFT(size_t n, std::vector<std::complex<double>> &weights) {
+    weights.resize(n - 1);
+    for (size_t length = 2; length <= n; length <<= 1) {
+        const size_t half = length / 2;
+        const double angle = 2 * Pi / length;
+        const std::complex<double> step(std::cos(angle), std::sin(angle));
+        std::complex<double> w(1, 0);
+        for (size_t j = 0; j < half; ++j) {
+            weights[half - 1 + j] = w;
+            w *= step;
+        }
+    }
+}
+void InverseFFT(std::vector<std::complex<double>> &a,
+                const std::vector<std::complex<double>> &weights) {
     size_t n = a.size();
     for (size_t i = 1, j = 0; i < n; ++i) {
         size_t bit = n >> 1;
@@ -934,14 +950,12 @@ void InverseFFT(std::vector<std::complex<double>> &a) {
         if (i < j) std::swap(a[i], a[j]);
     }
     for (size_t length = 2; length <= n; length <<= 1) {
-        double angle = 2 * Pi / length;
-        std::complex<double> step(std::cos(angle), std::sin(angle));
+        const size_t half = length / 2;
+        const auto *stage = weights.data() + half - 1;
         for (size_t start = 0; start < n; start += length) {
-            std::complex<double> w(1, 0);
-            for (size_t j = 0; j < length / 2; ++j) {
-                auto even = a[start + j], odd = a[start + j + length / 2] * w;
-                a[start + j] = even + odd; a[start + j + length / 2] = even - odd;
-                w *= step;
+            for (size_t j = 0; j < half; ++j) {
+                auto even = a[start + j], odd = a[start + j + half] * stage[j];
+                a[start + j] = even + odd; a[start + j + half] = even - odd;
             }
         }
     }
@@ -953,7 +967,7 @@ struct AudioState {
     float root = 0;
     std::vector<unsigned> bands;
     std::vector<float> previous[2];
-    std::vector<std::complex<double>> transform;
+    std::vector<std::complex<double>> transform, fftWeights, dctPhase;
     void Init(unsigned rate, unsigned count, bool useDct) {
         channels = count; dct = useDct; first = true;
         length = rate < 22050 ? 512 : (rate < 44100 ? 1024 : 2048);
@@ -973,6 +987,12 @@ struct AudioState {
         bands[countBands] = length;
         for (unsigned i = 0; i < codedChannels; ++i) previous[i].assign(overlap, 0);
         transform.resize(dct ? length * 2 : length);
+        PrepareFFT(transform.size(), fftWeights);
+        dctPhase.resize(dct ? length - 1 : 0);
+        for (unsigned k = 1; k <= dctPhase.size(); ++k) {
+            const double angle = Pi * k / (2 * length);
+            dctPhase[k - 1] = {std::cos(angle), std::sin(angle)};
+        }
     }
     float Float(Bits &bits) {
         int exponent = bits.Read(5);
@@ -1006,8 +1026,7 @@ struct AudioState {
             // DCT III via the even, phase-shifted spectrum of a 2N-point FFT.
             transform[0] = 2 * c[0];
             for (unsigned k = 1; k < length; ++k) {
-                double angle = Pi * k / (2 * length);
-                transform[k] = double(c[k]) * std::complex<double>(std::cos(angle), std::sin(angle));
+                transform[k] = double(c[k]) * dctPhase[k - 1];
                 transform[2 * length - k] = std::conj(transform[k]);
             }
         } else {
@@ -1017,7 +1036,7 @@ struct AudioState {
                 transform[length - k] = std::conj(transform[k]);
             }
         }
-        InverseFFT(transform);
+        InverseFFT(transform, fftWeights);
         float scale = dct ? 1.0f / length : 0.5f;
         for (unsigned i = 0; i < length; ++i) c[i] = transform[i].real() * scale;
         return c;
