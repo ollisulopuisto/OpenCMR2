@@ -1,3 +1,22 @@
+# iPad: flicks, a fourth pad style (26 December 2026)
+
+The owner's idea: a thumb on either side of the screen, and since nobody notices their thumbs creeping while driving, only quick moves
+count. Options > Touch controls > Pad style: flicks (input.touch_mode 3; sectors stay the standard). Two levers (FlickLever.h):
+- Both thumbs resting: gas. A quick push up of a thumb turns to its side, 13 mm to full lock with the steering curve; it holds.
+  The difference between the levers steers. A quick pull ends it; pulled most of the way back counts as all the way.
+- One lever 18 mm up, or both 7: brake. The other thumb pulled down 6 mm from rest: handbrake, no gas; a push up lets go.
+- A thumb lifted for under 0.3 s took a new grip: nothing changes. Longer: its turn fades in 0.15 s. Both off: the car rolls.
+- Quick is over 45 mm/s, until under 22. GUESSES, to be set from the owner's recorded thumbs.
+Drawn beside each thumb: gas, the turn rising to the brake, the handbrake below.
+Tests: touch_flicks (jumpy event times, creeping, new grips; each rule shown to fail without it), touch_overlay_frame.
+UNVERIFIED: feel on the iPad.
+
+# Sound volume counts once (26 December 2026)
+
+The mixer turned every sound below full volume down twice (audio_sdl.cpp: once in the gain, once per sample, since 28 October): 6 dB down
+came out as 12. Now once, as DirectSound. Heard as: quieter sounds are louder against the loud ones. The owner's call.
+Test: replay_export_hooks (0, -6.02 and -20 dB; fails with it applied twice). UNVERIFIED: how the balance sounds in the game.
+
 # New trees are not copied into their first frames (25 December 2026)
 
 After "Swaying trees stay on the graphics chip" a tour of 24 places in Finland 1 was no faster (51.2 before, 50.9 fps after, one run each)
