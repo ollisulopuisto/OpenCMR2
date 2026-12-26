@@ -167,9 +167,7 @@ void TouchControls::PointerDown(int id, float x, float y)
     if (slot->role == ROLE_FLICK_LEFT || slot->role == ROLE_FLICK_RIGHT) {
         const int side = slot->role - ROLE_FLICK_LEFT;
         FlickThumb &thumb = m_flick[side];
-        if (side != FlickSteerSide() && !thumb.held && m_ms - thumb.liftedMs > m_config.regripMs)
-            m_pedal.Reset();
-        LandFlick(side, x, y);                  // the pedals carry on from what they were, wherever the thumb lands
+        LandFlick(side, x, y);
         thumb.held = true;
         thumb.y = y;
     }
@@ -218,9 +216,7 @@ void TouchControls::PointerUp(int id)
             FlickThumb &thumb = m_flick[was - ROLE_FLICK_LEFT];
             const Pointer *other = Newest(was);
             thumb.held = other != NULL;
-            thumb.liftedMs = m_ms;
-            if (was - ROLE_FLICK_LEFT == FlickSteerSide())
-                m_wheel.Lift(m_ms);
+            was - ROLE_FLICK_LEFT == FlickSteerSide() ? m_wheel.Lift(m_ms) : m_pedal.Lift(m_ms);
             if (other != NULL)
                 LandFlick(was - ROLE_FLICK_LEFT, other->x, other->y);
         }
@@ -279,18 +275,16 @@ const TouchControls::Pointer *TouchControls::Newest(Role role) const
     return found;
 }
 
-// What the thumbs do now. A lifted pedal thumb's stays while it may be taking a new grip, then the gas goes; the steering lets go at once.
+// What the thumbs do now. A lifted one lets go at once, but for what is left of a short swipe.
 TouchControls::Flicks TouchControls::ReadFlicks() const
 {
-    const FlickThumb &pedals = m_flick[1 - FlickSteerSide()];
+    const bool held = m_flick[1 - FlickSteerSide()].held;
     Flicks out;
     out.turn = m_wheel.Turn(m_ms);
-    if (pedals.held || m_ms - pedals.liftedMs <= m_config.regripMs) {
-        out.gas = m_pedal.state == FlickPedal::GAS ||
-                  (m_pedal.state == FlickPedal::BRAKE && m_ms - m_pedal.sinceMs < m_config.brakeGasMs);
-        out.brake = m_pedal.state == FlickPedal::BRAKE;
-        out.handbrake = m_pedal.state == FlickPedal::HANDBRAKE;
-    }
+    out.gas = held && (m_pedal.state == FlickPedal::GAS ||
+                       (m_pedal.state == FlickPedal::BRAKE && m_ms - m_pedal.sinceMs < m_config.brakeGasMs));
+    out.brake = m_pedal.Pulled(FlickPedal::BRAKE, held, m_ms);
+    out.handbrake = m_pedal.Pulled(FlickPedal::HANDBRAKE, held, m_ms);
     return out;
 }
 

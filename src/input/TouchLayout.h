@@ -90,7 +90,6 @@ struct TouchConfig {
     // Flicks mode, in millimetres of lever (FlickLever.h). The steering thumb's half of the screen follows `hand`.
     float millimetre = 0.0064f;         // in short edges
     float flickLock = 22.0f;            // quick movement for full lock (input.touch_travel)
-    float regripMs = 300.0f;            // a pedal thumb lifted for less only took a new grip
     float brakeGasMs = 600.0f;          // the brake leaves the gas on for so long: with keys the owner never lets go for a short one
 
     float buttonRadius = 0.045f;       // drawn pause/camera/gear buttons
@@ -225,7 +224,7 @@ private:
     bool m_gears = false;
     // Where each thumb landed last.
     struct Place { bool seen = false; float x = 0.0f, y = 0.0f; } m_steerPlace, m_pedalPlace;
-    struct FlickThumb { bool held = false; double liftedMs = -1e9; float y = 0.60f; } m_flick[2];
+    struct FlickThumb { bool held = false; float y = 0.60f; } m_flick[2];
     FlickLever m_wheel;
     FlickPedal m_pedal;
     void LandFlick(int side, float x, float y);

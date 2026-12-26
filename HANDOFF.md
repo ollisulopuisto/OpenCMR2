@@ -1,3 +1,16 @@
+# iPad: a swipe of the steering thumb is a key press (26 December 2026)
+
+"The feel is totally off", after the change below. The owner's drive (Finland 1, Subaru, drive.csv and thumbs.csv) shows why: they do not
+rest the steering thumb, they swipe for 0.1 to 0.2 s and lift, as if tapping a key. The lever stayed for 0.3 s after the lift, for a new
+grip, and let go over 0.15 more, and the next swipe came on top: three small ones 0.8 s apart made 25 degrees and a crash. Turns: 0.66 a
+second of 0.72 s and 14 degrees in the middle; with keys 1.33 of 0.28 s and 8 degrees.
+Now a swipe counts as a key held for 40 ms + 10 ms a millimetre since it began; the thumb's lift ends it, the next one starts from
+straight ahead, one the other way turns at once. A thumb that stays on the glass holds the turn. The pedal thumb had
+the same wait: the gas stayed on for 0.3 s after the lift ("didn't stop accelerating when i let go"). It goes at once now; a pull lifted
+at once brakes for 0.2 s. The wheels turn at the keys' usual pace,
+not their quickest tenth, and the travel is no longer softened by speed on top. Played over the same thumbs and speeds: 0.28 s and
+9 degrees in the middle, straight 49 % of the time (keys 52 %). Tests: touch_flicks, input_actions. UNVERIFIED: feel.
+
 # iPad: the flicks steer like the arrow keys (26 December 2026)
 
 "Still feels bad. Can we track me playing on Mac and then somehow match touch ctrl to that?" The owner drove Finland 1 with keys and

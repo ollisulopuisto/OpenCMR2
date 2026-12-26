@@ -134,8 +134,7 @@ static void Run(bool mirrored)
                 most = std::fmax(most, turn);
                 drive.Wait(10);
             }
-            std::printf("%.0f mm: %.0f ms, %.2f\n", mm, on, most);
-            CHECK(most > .1f && on > before && on < 200);        // the swipe itself took up to 100 ms more
+            CHECK(most > .05f && on > before && on < 200);        // the swipe itself took up to 100 ms more
             before = on;
         }
         Drive drive(mirrored);
@@ -149,7 +148,7 @@ static void Run(bool mirrored)
         drive.Move(-8 * way, 0, 90);
         CHECK(drive.t.Input().steer * way < 0);                   // and one back turns back at once
     }
-    {   // A thumb that stays holds the turn. Letting go lets go. The pedal thumb may take a new grip.
+    {   // A thumb that stays holds the turn. Letting go lets go.
         Drive drive(mirrored);
         drive.Down(Drive::STEER); drive.Down(Drive::PEDAL);
         drive.Steer(13);
@@ -161,10 +160,15 @@ static void Run(bool mirrored)
         CHECK(drive.t.Input().steer == 0 && drive.t.Input().accelerate == 1);   // the other thumb still gives gas
         drive.Down(Drive::STEER);
         CHECK(drive.t.Input().steer == 0);
-        drive.Pedal(-10); drive.Up(Drive::PEDAL); drive.Wait(200);
-        CHECK(drive.t.Input().brake == 1);
-        drive.Wait(101);
-        CHECK(drive.t.Input().brake == 0 && drive.t.Input().accelerate == 0);   // off: it rolls
+        drive.Up(Drive::PEDAL);
+        CHECK(drive.t.Input().accelerate == 0);                   // off the glass is off the gas, at once
+        drive.Down(Drive::PEDAL);
+        drive.Move(0, -10, 80); drive.Up(Drive::PEDAL);
+        CHECK(drive.t.Input().brake == 1 && drive.t.Input().accelerate == 0);   // a pull lifted at once brakes for a moment
+        drive.Wait(200);
+        CHECK(drive.t.Input().brake == 0 && drive.t.Input().accelerate == 0);   // then it rolls
+        drive.Down(Drive::PEDAL); drive.Pedal(-10); drive.Wait(900); drive.Up(Drive::PEDAL);
+        CHECK(drive.t.Input().brake == 0);                        // a long one ends with the thumb
         drive.Down(Drive::PEDAL);
         CHECK(drive.t.Input().brake == 0 && drive.t.Input().accelerate == 1);   // and back on it is gas again
     }

@@ -149,8 +149,20 @@ struct FlickPedal {
     enum State { GAS, BRAKE, HANDBRAKE } state = GAS;
     double sinceMs = 0.0;                       // when the state last changed
 
-    void Reset() { *this = FlickPedal(); }
-    void Land(float at, double ms) { stroke.Land(at, ms); done = false; }
+    static constexpr float kPressMs = 200.0f;   // a pull lifted at once still brakes for so long since it began, as a tapped key
+
+    // A thumb on the glass is gas, a lifted one is nothing: like a key, without waiting whether it comes back.
+    void Land(float at, double ms) { stroke.Land(at, ms); state = GAS; done = false; }
+    void Lift(double ms)
+    {
+        if (state != GAS) {
+            swipe = state;
+            swipeUntil = sinceMs + kPressMs;
+        }
+        state = GAS;
+        stroke.way = 0;
+    }
+    bool Pulled(State what, bool held, double ms) const { return (held && state == what) || (swipe == what && ms < swipeUntil); }
     void Move(float at, double ms)
     {
         const int before = stroke.way;
@@ -173,5 +185,7 @@ struct FlickPedal {
 private:
     FlickStroke stroke;
     bool done = false;
+    State swipe = GAS;                          // what a lifted pull still does...
+    double swipeUntil = 0.0;                    // ...until then
 };
 #endif
