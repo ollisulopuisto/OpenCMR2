@@ -6,13 +6,13 @@
  * Nobody looks at their thumbs while driving, so they creep along the glass unnoticed; where a thumb is says little, a
  * sharp move says a lot. A quick push up raises the lever by its length, a quick pull lowers it, and slow movement does
  * nothing at all, at rest or in a bend. The owner's idea, 26 December 2026. Pure: millimetres and milliseconds in,
- * tests/touch_flicks.cpp runs exactly this. The limits are guesses until recorded thumbs say better.
+ * tests/touch_flicks.cpp runs exactly this. The speeds come from a recorded drive; the rest is a guess.
  */
 #include <math.h>
 
 struct FlickLever {
-    static constexpr float kQuick = 45.0f;      // mm/s that make a move a quick one...
-    static constexpr float kSlow = 22.0f;       // ...until it is slower than this
+    static constexpr float kQuick = 30.0f;      // mm/s that make a move a quick one...
+    static constexpr float kSlow = 15.0f;       // ...until it is slower than this
     static constexpr float kSmoothMs = 20.0f;   // the speed is smoothed over about this long
     static constexpr float kStillMs = 70.0f;    // no event for so long: the thumb stood still
     static constexpr float kRest = 3.0f;        // mm: below this the lever is down
