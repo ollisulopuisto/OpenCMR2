@@ -357,6 +357,11 @@ add_executable(snow_material_scene_test snow_material_scene.cpp)
 target_link_libraries(snow_material_scene_test PRIVATE opencmr2_platform)
 add_test(NAME snow_material_scene COMMAND snow_material_scene_test)
 
+add_executable(audio_pcm_mix_test audio_pcm_mix.cpp)
+target_include_directories(audio_pcm_mix_test PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(audio_pcm_mix_test PRIVATE SDL3::SDL3)
+add_test(NAME audio_pcm_mix COMMAND audio_pcm_mix_test)
+
 add_executable(replay_export_hooks_test replay_export_hooks.cpp)
 target_link_libraries(replay_export_hooks_test PRIVATE opencmr2_platform)
 add_test(NAME replay_export_hooks COMMAND replay_export_hooks_test ${CMAKE_COMMAND})
