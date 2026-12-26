@@ -90,6 +90,8 @@ TouchControls::Role TouchControls::RoleFor(float x, float y) const
             return (Role)(ROLE_FIRST_SMALL_BUTTON + buttons[i].button);
     }
     if (m_config.mode != TOUCH_MODE_CLASSIC) {
+        if (m_config.mode == TOUCH_MODE_FLICKS)
+            return x < 0.5f ? ROLE_FLICK_LEFT : ROLE_FLICK_RIGHT;
         // The screen halves pick the circle, mirrored for left-handed use.
         bool leftHalf = x < 0.5f;
         if (m_config.hand == TOUCH_HAND_LEFT)
@@ -162,6 +164,21 @@ void TouchControls::PointerDown(int id, float x, float y)
     slot->sector = SECTOR_GAS;
     slot->frames = 0;
     slot->role = RoleFor(x, y);
+    if (slot->role == ROLE_FLICK_LEFT || slot->role == ROLE_FLICK_RIGHT) {
+        FlickThumb &thumb = m_flick[slot->role - ROLE_FLICK_LEFT];
+        if (!thumb.held && m_ms - thumb.liftedMs > m_config.regripMs)
+            thumb.lever.Reset();
+        thumb.lever.Land(UpMm(y), m_ms);        // carries on from where the lever was, wherever the thumb lands
+        thumb.held = true;
+        thumb.y = y;
+    }
+}
+
+void TouchControls::SetTime(double ms)
+{
+    m_ms = ms;
+    for (FlickThumb &thumb : m_flick)
+        thumb.lever.Tick(ms);
 }
 
 void TouchControls::PointerMove(int id, float x, float y)
@@ -175,6 +192,8 @@ void TouchControls::PointerMove(int id, float x, float y)
             UpdateHandbrake(p);
         else if (p.role == ROLE_SECTORS)
             UpdateSector(p);
+        else if ((p.role == ROLE_FLICK_LEFT || p.role == ROLE_FLICK_RIGHT) && Newest(p.role) == &p)
+            m_flick[p.role - ROLE_FLICK_LEFT].lever.Move(UpMm(y), m_ms);
         return;
     }
 }
@@ -184,8 +203,17 @@ void TouchControls::PointerUp(int id)
     for (Pointer &p : m_pointers) {
         if (p.id != id)
             continue;
+        const Role was = p.role;
         p.id = -1;
         p.role = ROLE_NONE;
+        if (was == ROLE_FLICK_LEFT || was == ROLE_FLICK_RIGHT) {
+            FlickThumb &thumb = m_flick[was - ROLE_FLICK_LEFT];
+            const Pointer *other = Newest(was);
+            thumb.held = other != NULL;
+            thumb.liftedMs = m_ms;
+            if (other != NULL)
+                thumb.lever.Land(UpMm(other->y), m_ms);
+        }
         p.handbrake = false;
         return;
     }
@@ -241,9 +269,38 @@ const TouchControls::Pointer *TouchControls::Newest(Role role) const
     return found;
 }
 
+// The levers as they count now: a lifted thumb's stays up while it may be taking a new grip, then goes down.
+TouchControls::Flicks TouchControls::ReadFlicks() const
+{
+    Flicks out;
+    float level[2] = {0.0f, 0.0f};
+    for (int i = 0; i < 2; i++) {
+        const FlickThumb &thumb = m_flick[i];
+        const float gone = thumb.held ? 0.0f : (float)(m_ms - thumb.liftedMs) - m_config.regripMs;
+        level[i] = thumb.lever.level * Clamp01(1.0f - gone / m_config.releaseMs);
+        if (gone <= 0.0f) {
+            out.gas = true;
+            out.handbrake = out.handbrake || thumb.lever.handbrake;
+        }
+    }
+    out.left = level[0];
+    out.right = level[1];
+    out.brake = fmaxf(level[0], level[1]) >= m_config.flickBrake || fminf(level[0], level[1]) >= m_config.flickBoth;
+    if (out.brake || out.handbrake)
+        out.gas = false;
+    return out;
+}
+
 TouchInput TouchControls::Input() const
 {
     TouchInput out;
+    if (m_config.mode == TOUCH_MODE_FLICKS) {
+        const Flicks now = ReadFlicks();
+        out.steer = Steering(Gradual(now.right - now.left, FlickLever::kRest, m_config.flickLock));
+        out.accelerate = now.gas ? 1.0f : 0.0f;
+        out.brake = now.brake ? 1.0f : 0.0f;
+        out.handbrake = now.handbrake;
+    }
     // Steering ownership: the most recent steering pointer (placeholder,
     // unsettled design). Accelerate/brake/handbrake aggregate across every
     // pointer: a held brake keeps braking while ANY pointer holds it, so
@@ -353,6 +410,8 @@ void TouchControls::KeepPlaces(const TouchControls &other)
 {
     m_steerPlace = other.m_steerPlace;
     m_pedalPlace = other.m_pedalPlace;
+    for (int i = 0; i < 2; i++)
+        m_flick[i].y = other.m_flick[i].y;
 }
 
 TouchPad TouchControls::SteerPad() const
@@ -392,5 +451,23 @@ TouchPad TouchControls::SectorPad() const
     pad.currentX = p != NULL ? p->x : pad.anchorX;
     pad.currentY = p != NULL ? p->y : pad.anchorY;
     pad.sector = p != NULL ? p->sector : SECTOR_GAS;
+    return pad;
+}
+
+TouchPad TouchControls::FlickPad(int side) const
+{
+    TouchPad pad;
+    const FlickThumb &thumb = m_flick[side];
+    const Flicks now = ReadFlicks();
+    pad.active = thumb.held;
+    pad.radius = m_config.circleRadius;
+    pad.travel = 0.13f;
+    // Beside the thumb, not under it, and whole on the picture.
+    const float inset = 0.33f / m_unitsX, room = 0.20f / m_unitsY;
+    pad.anchorX = pad.currentX = side == 0 ? m_x0 + inset : m_x1 - inset;
+    pad.anchorY = fminf(fmaxf(thumb.y, m_y0 + room), m_y1 - room);
+    pad.currentY = pad.anchorY;
+    pad.cross = Clamp01((side == 0 ? now.left : now.right) / m_config.flickLock);
+    pad.sector = (now.brake ? FLICK_BRAKE : 0) | (now.gas ? FLICK_GAS : 0) | (now.handbrake && thumb.lever.handbrake ? FLICK_HANDBRAKE : 0);
     return pad;
 }
