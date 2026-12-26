@@ -168,6 +168,7 @@ struct GfxFrame {
 
 struct GfxReadback {
     bool requested = false;
+    bool wait = false;   // Gfx_SetReadBackWait
     int x = 0, y = 0, width = 0, height = 0;
     bool ready = false;
     int readyWidth = 0, readyHeight = 0;

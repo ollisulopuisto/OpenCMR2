@@ -149,6 +149,9 @@ add_test(NAME stage_gates COMMAND stage_gates_test)
 add_executable(road_rounding_test road_rounding.cpp)
 target_include_directories(road_rounding_test PRIVATE ${PROJECT_SOURCE_DIR}/game)
 add_test(NAME road_rounding COMMAND road_rounding_test)
+add_executable(road_bends_test road_bends.cpp)
+target_include_directories(road_bends_test PRIVATE ${PROJECT_SOURCE_DIR}/game)
+add_test(NAME road_bends COMMAND road_bends_test)
 # Manual offline diagnostic over owned extracted render models (not a ctest).
 add_executable(road_rounding_probe road_rounding_probe.cpp)
 target_include_directories(road_rounding_probe PRIVATE ${PROJECT_SOURCE_DIR}/game)
@@ -206,12 +209,18 @@ add_test(NAME saved_game COMMAND saved_game_test)
 set_tests_properties(saved_game PROPERTIES TIMEOUT 30)
 
 # Damaged and hostile files and messages against the game's own readers (damaged_file.h).
-foreach(source damaged_archives.cpp damaged_gzip.cpp damaged_messages.cpp damaged_media.cpp damaged_models.cpp damaged_profiles.cpp)
+foreach(source damaged_archives.cpp damaged_gzip.cpp damaged_messages.cpp damaged_media.cpp damaged_models.cpp damaged_profiles.cpp damaged_stage.cpp)
     string(REGEX REPLACE "^damaged_(.*)\\.cpp$" "\\1" damaged ${source})
     add_executable(damaged_${damaged}_test ${source})
     target_link_libraries(damaged_${damaged}_test PRIVATE opencmr2_platform)
     add_test(NAME damaged_${damaged} COMMAND damaged_${damaged}_test)
     set_tests_properties(damaged_${damaged} PROPERTIES TIMEOUT 60)
+endforeach()
+
+# A stage file the race cannot do without: its loader ends the game with a message.
+foreach(file collision route calls start fin profile profile_missing ai ai_missing)
+    add_test(NAME damaged_stage_${file} COMMAND damaged_stage_test ${file})
+    set_tests_properties(damaged_stage_${file} PROPERTIES TIMEOUT 60)
 endforeach()
 
 add_executable(bink_decode bink_decode.cpp)
@@ -1131,3 +1140,8 @@ if(Python3_EXECUTABLE)
  # Keeps it that way: a test file nothing runs fails here.
  add_test(NAME all_tests_registered COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/all_tests_registered.py)
 endif()
+
+add_executable(mesh_parts_test mesh_parts.cpp ${PROJECT_SOURCE_DIR}/game/Mesh.cpp)
+target_include_directories(mesh_parts_test PRIVATE ${PROJECT_SOURCE_DIR}/game ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/src/port/compat)
+target_compile_options(mesh_parts_test PRIVATE "SHELL:-include ${PROJECT_SOURCE_DIR}/src/port/types.h" -fms-extensions)
+add_test(NAME mesh_parts COMMAND mesh_parts_test)

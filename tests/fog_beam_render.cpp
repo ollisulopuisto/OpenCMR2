@@ -165,6 +165,7 @@ int main(int argc, char **argv)
     testWindow = SDL_CreateWindow("fog beam rendered pixels", W, H, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
     require(testWindow != NULL, SDL_GetError());
     require(Gfx_SetVideoMode(W, H, FALSE), "video mode");
+    Gfx_SetReadBackWait(TRUE);   // this frame's picture, however far behind the graphics chip is
 
     // Production projection state for FogBeam_ProjectLights: 96x64, symmetric
     // perspective (w = z). Independent of the ortho used for the scene quad.

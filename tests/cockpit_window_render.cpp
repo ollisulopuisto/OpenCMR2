@@ -152,6 +152,7 @@ int main(int argc, char **argv)
     testWindow = SDL_CreateWindow("cockpit window depth rendered pixels", W, H, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
     require(testWindow != NULL, SDL_GetError());
     require(Gfx_SetVideoMode(W, H, FALSE), "video mode");
+    Gfx_SetReadBackWait(TRUE);   // this frame's picture, however far behind the graphics chip is
 
     static Graphics gfx;
     memset(&gfx, 0, sizeof gfx);
