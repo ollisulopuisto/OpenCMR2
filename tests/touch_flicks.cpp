@@ -16,11 +16,11 @@ struct Drive {
     float at[2] = {0, 0};          // mm from where it started: the steering thumb to the right, the pedal thumb up
     float slip[2] = {0, 0};        // the same thumbs in the direction that means nothing for them
     int steerSide;
-    explicit Drive(bool mirrored = false, float lock = 13)
+    explicit Drive(bool mirrored = false)
     {
         TouchConfig c;
         c.mode = TOUCH_MODE_FLICKS;
-        c.flickLock = lock;        // most moves below are written for 13
+        c.flickMost = 1;
         c.hand = mirrored ? TOUCH_HAND_RIGHT : TOUCH_HAND_LEFT;
         steerSide = mirrored ? 0 : 1;
         t.SetConfig(c);
@@ -50,8 +50,6 @@ struct Drive {
     void Pedal(float mm, double time = 100) { Move(0, mm, time); Wait(100); }
 };
 
-static bool Near(float a, float b, float by = .02f) { return std::fabs(a - b) <= by; }
-
 static void Run(bool mirrored)
 {
     {   // Resting is gas and straight, however far the thumbs creep.
@@ -66,32 +64,24 @@ static void Run(bool mirrored)
         }
         CHECK(drive.at[0] > 25 && drive.at[1] < -15);                     // they are far from where they landed by now
     }
-    for (float way : {-1.f, 1.f}) {   // A quick move turns that way, a longer one more; it holds through creeping; one back ends it.
-        Drive drive(mirrored);
-        auto turn = [&] { return drive.t.Input().steer * way; };
-        drive.Down(Drive::STEER); drive.Down(Drive::PEDAL);
-        drive.Steer(6 * way, 90);
-        const float gentle = turn();
-        CHECK(gentle > .02f && gentle < .35f && drive.t.Input().accelerate == 1);
-        for (int i = 0; i < 20; i++) drive.Steer(i % 2 ? -1.0f : .6f, 120);
-        CHECK(Near(turn(), gentle, .001f));
-        drive.Steer(7 * way);
-        CHECK(turn() > .8f && drive.t.Input().accelerate == 1 && drive.t.Input().brake == 0);
-        drive.Steer(12 * way);
-        CHECK(turn() == 1);                                               // no farther than full lock...
-        drive.Steer(-5 * way);
-        CHECK(turn() < .6f && turn() > .1f);                              // ...so the way back begins at once
-        drive.Steer(5 * way);
-        // The move back is never exact: short of the middle and a little past it are both straight ahead.
-        for (float back : {-9.5f, -13.f, -16.5f}) {
-            CHECK(turn() > .8f);
-            drive.Steer(back * way);
-            CHECK(drive.t.Input().steer == 0 && drive.t.Input().accelerate == 1);
-            drive.Steer(13 * way);
+    for (float way : {-1.f, 1.f}) {   // A quick move presses the key of that way, however long it is; creeping changes nothing.
+        for (float mm : {6.f, 13.f, 30.f}) {
+            Drive drive(mirrored);
+            auto turn = [&] { return drive.t.Input().steer * way; };
+            drive.Down(Drive::STEER); drive.Down(Drive::PEDAL);
+            drive.Steer(mm * way, 60 + mm * 4);
+            CHECK(turn() == 1 && drive.t.Input().accelerate == 1 && drive.t.Input().brake == 0);
+            for (int i = 0; i < 20; i++) drive.Steer(i % 2 ? -1.0f : .6f, 120);
+            CHECK(turn() == 1);
+            drive.Steer(9 * way);
+            CHECK(turn() == 1);                                           // the same way again: still that key
+            drive.Steer(-7 * way);
+            CHECK(turn() == 0);                                           // a short one back lets go
+            drive.Steer(-6 * way);
+            CHECK(turn() == -1);                                          // and from straight ahead a short one is enough
+            drive.Steer(25 * way, 160);
+            CHECK(turn() == 1);                                           // an S-bend in one long move
         }
-        // An S-bend in one long move: straight from one side to the other.
-        drive.Steer(-25 * way, 160);
-        CHECK(turn() < -.7f);
         // Up and down mean nothing to this thumb.
         Drive other(mirrored);
         other.Down(Drive::STEER);
@@ -119,34 +109,35 @@ static void Run(bool mirrored)
         drive.Pedal(-20, 140);
         CHECK(!drive.t.Input().handbrake && drive.t.Input().brake == 0 && drive.t.Input().accelerate == 1);
     }
-    for (float way : {-1.f, 1.f}) {   // A swipe is a key press: it turns the wheel for as long as it is long, then lets go, and the next one starts anew.
-        float before = 0;
-        for (float mm : {8.f, 12.f, 20.f}) {
-            Drive drive(mirrored, 22);
+    for (float way : {-1.f, 1.f}) {   // The longer the touch, the longer the key is down: that alone tells a small turn from a big one.
+        auto pressed = [&](float mm, double swipe, double stays) {
+            Drive drive(mirrored);
             drive.Down(Drive::STEER); drive.Down(Drive::PEDAL);
-            drive.Move(mm * way, 0, 100);
-            drive.Up(Drive::STEER);
-            float on = 0, most = 0;
-            for (int i = 0; i < 100; i++) {
-                const float turn = drive.t.Input().steer * way;
-                CHECK(turn >= 0);
-                if (turn > 0) on += 10;
-                most = std::fmax(most, turn);
-                drive.Wait(10);
+            double on = 0;
+            auto count = [&](double time) { for (double i = 0; i < time; i += 5) { drive.Wait(5); on += drive.t.Input().steer * way > 0 ? 5 : 0; } };
+            for (double at = 5; at <= swipe; at += 5) {           // eased in and out, an event every 5 ms
+                const float part = (float)(at / swipe);
+                drive.at[0] = mm * way * part * part * (3 - 2 * part);
+                count(5);
+                drive.t.PointerMove(1, drive.X(0), drive.Y(0));
             }
-            CHECK(most > .05f && on > before && on < 200);        // the swipe itself took up to 100 ms more
-            before = on;
-        }
+            count(stays);
+            drive.Up(Drive::STEER);
+            count(400);
+            CHECK(drive.t.Input().steer == 0);
+            return on;
+        };
         Drive drive(mirrored);
+        const double tap = pressed(8, 60, 0), usual = pressed(20, 200, 50), held = pressed(20, 200, 800);
+        CHECK(tap >= 70 && tap <= 95);                            // never less than two steps of the wheels
+        CHECK(usual > 180 && usual < 250);                        // the owner's usual touch of 0.25 s: their usual key press
+        CHECK(held > usual + 740 && held < usual + 760);          // and every moment more counts
+        CHECK(std::fabs(pressed(12, 200, 50) - usual) < 35);      // the length of the swipe hardly does
         drive.Down(Drive::STEER); drive.Down(Drive::PEDAL);
-        for (int i = 0; i < 4; i++) {                             // four short ones in a row, as the owner takes a bend
-            drive.Move(6 * way, 0, 90);
-            CHECK(drive.t.Input().steer * way > 0 && drive.t.Input().steer * way < .5f);   // never more than one of them
-            drive.Up(Drive::STEER); drive.Wait(60); drive.Down(Drive::STEER);
-        }
-        drive.Wait(20);
+        drive.Move(8 * way, 0, 90);
+        drive.Up(Drive::STEER); drive.Wait(20); drive.Down(Drive::STEER);
         drive.Move(-8 * way, 0, 90);
-        CHECK(drive.t.Input().steer * way < 0);                   // and one back turns back at once
+        CHECK(drive.t.Input().steer * way == -1);                 // one the other way turns at once
     }
     {   // A thumb that stays holds the turn. Letting go lets go.
         Drive drive(mirrored);
@@ -180,7 +171,12 @@ static void Run(bool mirrored)
         CHECK(drive.t.FlickPad(pedal).active && drive.t.FlickPad(pedal).sector == TouchControls::FLICK_GAS);
         CHECK(drive.t.FlickPad(steer).anchorY < drive.Y(Drive::STEER) - .1f);   // above the thumb, not under it
         drive.Steer(-7);
-        CHECK(drive.t.FlickPad(steer).cross < -.4f && drive.t.FlickPad(steer).cross > -.7f && drive.t.FlickPad(pedal).cross == 0);
+        const float first = drive.t.FlickPad(steer).cross;
+        CHECK(first < -.1f && first > -.4f && drive.t.FlickPad(pedal).cross == 0);
+        drive.Wait(300);
+        CHECK(drive.t.FlickPad(steer).cross < first - .2f);       // it grows while the thumb stays, as the wheels turn
+        drive.Wait(2000);
+        CHECK(drive.t.FlickPad(steer).cross == -1);
         drive.Pedal(-9);
         CHECK(drive.t.FlickPad(pedal).sector == (TouchControls::FLICK_BRAKE | TouchControls::FLICK_GAS));   // both, while both are on
         drive.t.SetTime(drive.ms + 700);

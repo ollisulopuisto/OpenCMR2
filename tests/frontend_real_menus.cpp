@@ -12,6 +12,7 @@
 #include <iterator>
 #include <string>
 #include <cstring>
+#include "port/sys.h"
 
 extern void FrontendMenu_BuildOptions();
 extern void FrontendMenu_BuildQuitConfirmation();
@@ -73,6 +74,16 @@ int main()
         touch->cursor = 0;
         CHECK(Menu_Update(touch, MENU_INPUT_SELECT) == nullptr);
     }
+    // Flicks steer by time: their own row for how far, and a curve row that says it does nothing and does nothing.
+    const auto tap = [&](int row) { touch->cursor = (char)row; CHECK(Menu_Update(touch, MENU_INPUT_SELECT) == nullptr); };
+    CHECK(strcmp(touch->items[1].text, "Farthest turn: medium") == 0);
+    tap(1);
+    CHECK(strcmp(touch->items[1].text, "Farthest turn: small") == 0 && Sys_GetOption("input.touch_travel", 1) == 2);
+    tap(1); tap(1);
+    tap(2);
+    CHECK(strcmp(touch->items[2].text, "Steering curve: not with flicks") == 0 && Sys_GetOption("input.touch_curve", 2) == 2);
+    tap(0); tap(0); tap(0);
+    CHECK(strstr(touch->items[0].text, "sectors") != nullptr);
     for (int i = 1; i < 7; i++) {
         char before[64];
         snprintf(before, sizeof before, "%s", touch->items[i].text);
@@ -80,6 +91,7 @@ int main()
         CHECK(Menu_Update(touch, MENU_INPUT_SELECT) == nullptr);
         CHECK(strcmp(before, touch->items[i].text) != 0);
     }
+    tap(0);   // flicks again
     touch->cursor = 7;
     CHECK(Menu_Update(touch, MENU_INPUT_SELECT) == options);
     CHECK(Menu_Update(touch, MENU_INPUT_BACK) == options);

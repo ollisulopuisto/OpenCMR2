@@ -45,8 +45,15 @@ static const char *TouchResponseText(int v) { return v == 1 ? "eased" : "direct"
 
 static void FrontendMenu_RefreshTouchRows(void)
 {
-    sprintf(s_travelRow, "Steering travel: %s", TouchTravelText(Sys_GetOption("input.touch_travel", 1)));
-    sprintf(s_curveRow, "Steering curve: %s", TouchCurveText(Sys_GetOption("input.touch_curve", 2)));
+    if (Sys_GetOption("input.touch_mode", 2) == 3) {   // the flicks steer by time: no travel and no curve
+        static const char *const most[] = {"far", "medium", "small"};
+        const int travel = Sys_GetOption("input.touch_travel", 1);
+        sprintf(s_travelRow, "Farthest turn: %s", most[travel >= 0 && travel < 3 ? travel : 1]);
+        sprintf(s_curveRow, "Steering curve: not with flicks");
+    } else {
+        sprintf(s_travelRow, "Steering travel: %s", TouchTravelText(Sys_GetOption("input.touch_travel", 1)));
+        sprintf(s_curveRow, "Steering curve: %s", TouchCurveText(Sys_GetOption("input.touch_curve", 2)));
+    }
     sprintf(s_responseRow, "Steering response: %s", TouchResponseText(Sys_GetOption("input.touch_response", 0)));
     sprintf(s_modeRow, "Pad style: %s", TouchModeText(Sys_GetOption("input.touch_mode", 2)));
     sprintf(s_handRow, "Steering thumb: %s", TouchHandText(Sys_GetOption("input.touch_handed", 1)));
@@ -65,7 +72,11 @@ static void FrontendMenu_CycleTouchSetting(Menu *, MenuItem *item, const char *k
 
 void FrontendMenu_CycleTouchMode(Menu *m, MenuItem *item) { FrontendMenu_CycleTouchSetting(m, item, "input.touch_mode", 4, 2); }
 void FrontendMenu_CycleTouchTravel(Menu *m, MenuItem *item) { FrontendMenu_CycleTouchSetting(m, item, "input.touch_travel", 3, 1); }
-void FrontendMenu_CycleTouchCurve(Menu *m, MenuItem *item) { FrontendMenu_CycleTouchSetting(m, item, "input.touch_curve", 5, 2); }
+void FrontendMenu_CycleTouchCurve(Menu *m, MenuItem *item)
+{
+    if (Sys_GetOption("input.touch_mode", 2) != 3)   // the flicks have no curve: nothing changes unseen
+        FrontendMenu_CycleTouchSetting(m, item, "input.touch_curve", 5, 2);
+}
 void FrontendMenu_CycleTouchResponse(Menu *m, MenuItem *item) { FrontendMenu_CycleTouchSetting(m, item, "input.touch_response", 2); }
 void FrontendMenu_CycleTouchHand(Menu *m, MenuItem *item) { FrontendMenu_CycleTouchSetting(m, item, "input.touch_handed", 2, 1); }
 void FrontendMenu_CycleTouchPads(Menu *m, MenuItem *item) { FrontendMenu_CycleTouchSetting(m, item, "input.touch_controls", 3); }

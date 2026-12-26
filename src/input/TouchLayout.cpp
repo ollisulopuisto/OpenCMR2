@@ -199,7 +199,7 @@ void TouchControls::PointerMove(int id, float x, float y)
         else if (p.role == ROLE_SECTORS)
             UpdateSector(p);
         else if ((p.role == ROLE_FLICK_LEFT || p.role == ROLE_FLICK_RIGHT) && Newest(p.role) == &p)
-            p.role - ROLE_FLICK_LEFT == FlickSteerSide() ? m_wheel.Move(RightMm(x), m_ms, m_config.flickLock) : m_pedal.Move(UpMm(y), m_ms);
+            p.role - ROLE_FLICK_LEFT == FlickSteerSide() ? m_wheel.Move(RightMm(x), m_ms) : m_pedal.Move(UpMm(y), m_ms);
         return;
     }
 }
@@ -275,7 +275,7 @@ const TouchControls::Pointer *TouchControls::Newest(Role role) const
     return found;
 }
 
-// What the thumbs do now. A lifted one lets go at once, but for what is left of a short swipe.
+// What the thumbs do now. A lifted one lets go at once, but for what is left of a tap.
 TouchControls::Flicks TouchControls::ReadFlicks() const
 {
     const bool held = m_flick[1 - FlickSteerSide()].held;
@@ -293,7 +293,7 @@ TouchInput TouchControls::Input() const
     TouchInput out;
     if (m_config.mode == TOUCH_MODE_FLICKS) {
         const Flicks now = ReadFlicks();
-        out.steer = Steering(Gradual(now.turn, FlickLever::kRest, m_config.flickLock));
+        out.steer = now.turn * m_config.flickMost;
         out.accelerate = now.gas ? 1.0f : 0.0f;
         out.brake = now.brake ? 1.0f : 0.0f;
         out.handbrake = now.handbrake;
@@ -466,8 +466,7 @@ TouchPad TouchControls::FlickPad(int side) const
     pad.anchorY = fminf(fmaxf(thumb.y - (steers ? 0.20f / m_unitsY : 0.0f), m_y0 + room), m_y1 - room);
     pad.currentY = pad.anchorY;
     if (steers) {
-        const float turn = now.turn / m_config.flickLock;
-        pad.cross = turn < -1.0f ? -1.0f : turn > 1.0f ? 1.0f : turn;
+        pad.cross = now.turn * fminf(1.0f, (float)(m_wheel.HeldMs(m_ms) + 100.0) / 900.0f);   // grows about as the wheels turn
         pad.sector = FLICK_STEER;
     } else {
         pad.sector = (now.brake ? FLICK_BRAKE : 0) | (now.gas ? FLICK_GAS : 0) | (now.handbrake ? FLICK_HANDBRAKE : 0);

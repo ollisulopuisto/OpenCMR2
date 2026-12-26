@@ -946,45 +946,30 @@ void CheckTouchDrivingActions()
         Sys_SetOption("input.touch_curve", 2);
         Input_ReloadTouchConfig();
     }
-    {   // Flicks: the same quick move turns less the longer the travel, and none of them reaches full lock with it.
+    {   // Flicks: a held thumb turns the wheels to an end that the setting chooses, however far the swipe went.
         Input_TouchEvent(2, 123, 0.4f, 0.6f);
         Input_TouchEvent(2, 124, 0.8f, 0.6f);
         Sys_SetOption("input.touch_mode", 3);
-        int before = INPUT_FULL;
+        const float ends[] = {1.0f, 0.9f, 0.75f};
         for (int travel = 0; travel < 3; travel++) {
             Sys_SetOption("input.touch_travel", travel);
             Input_ReloadTouchConfig();
-            Input_TouchEvent(0, 125, 0.2f, 0.6f);
-            for (int i = 1; i <= 4; i++)
-                Input_TouchEvent(1, 125, 0.2f + 0.012f * i, 0.6f);
-            Input_Update();
-            Check(Input_IsAnalogSteering(0) && !Input_IsAnalogPedals(0), "flicks: the wheel is an axis, the pedals are keys");
-            Check(Input_TurnsWheelsLikeKeys(0) && !Input_IsSmoothSteering(0), "it turns the wheels as keys do");
-            const int now = Input_GetAction(0, INPUT_STEER_RIGHT);
-            Check(now > 0 && now < before, "a longer steering travel makes a flick turn less");
-            before = now;
-            Input_TouchEvent(2, 125, 0.248f, 0.6f);
-            Sys_Sleep(320);   // sooner back, and it is a new grip on the same turn
+            for (float far : {0.010f, 0.030f}) {
+                Input_TouchEvent(0, 125, 0.2f, 0.6f);
+                for (int i = 1; i <= 4; i++)
+                    Input_TouchEvent(1, 125, 0.2f + far * i, 0.6f);
+                Input_Update();
+                Check(Input_IsAnalogSteering(0) && !Input_IsAnalogPedals(0), "flicks: the wheel is an axis, the pedals are keys");
+                Check(Input_TurnsWheelsLikeKeys(0) && !Input_IsSmoothSteering(0), "it turns the wheels as keys do");
+                Check(abs(Input_GetAction(0, INPUT_STEER_RIGHT) - (int)(ends[travel] * INPUT_FULL)) < INPUT_FULL / 100,
+                      "the end is the setting's, not the swipe's");
+                Input_TouchEvent(2, 125, 0.2f + far * 4, 0.6f);
+                Sys_Sleep(120);
+                Input_Update();
+                Check(Input_GetAction(0, INPUT_STEER_RIGHT) == 0, "and lifted it is straight");
+            }
         }
-        // Their curve is flatter than the dragged steering's: the standard one keeps more than half of what a straight one gives.
         Sys_SetOption("input.touch_travel", 1);
-        int straight = 0;
-        for (int curve = 0; curve < 5; curve++) {
-            Sys_SetOption("input.touch_curve", curve);
-            Input_ReloadTouchConfig();
-            Input_TouchEvent(0, 125, 0.2f, 0.6f);
-            for (int i = 1; i <= 4; i++)
-                Input_TouchEvent(1, 125, 0.2f + 0.012f * i, 0.6f);
-            Input_Update();
-            const int now = Input_GetAction(0, INPUT_STEER_RIGHT);
-            Check(curve == 0 || now < before, "a stronger curve makes a flick turn less");
-            if (curve == 0) straight = now;
-            Check(curve != 2 || now > straight / 2, "a small flick turns the wheel");
-            before = now;
-            Input_TouchEvent(2, 125, 0.248f, 0.6f);
-            Sys_Sleep(320);
-        }
-        Sys_SetOption("input.touch_curve", 2);
         Sys_SetOption("input.touch_mode", 0);
         Input_ReloadTouchConfig();
         Input_TouchEvent(0, 123, 0.2f, 0.6f);

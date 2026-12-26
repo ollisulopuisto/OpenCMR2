@@ -1,3 +1,16 @@
+# iPad: the flicks steer by time, not by distance (27 December 2026)
+
+"The key is DURATION OF TOUCH. Longer touch = steer harder" (the owner). Their drive agrees: 25 to 30 mm for nearly every swipe whatever the
+bend, 0.25 s on the glass, and the two bends with a held thumb went wide or into the trees. FlickLever (src/input/FlickLever.h) is now an arrow
+key: a swipe of 3 mm presses the key of that way, lifting lets go, a short swipe back lets go too, a long one (10 mm) presses the
+other. A tap counts for 0.08 s at least. How far the thumb went means nothing. The wheels turn at the keys' pace as before, to 0.9 of the end
+that fits the speed; Options > Touch controls: "Farthest turn" far / medium / small (input.touch_travel, 1.0 / 0.9 / 0.75). The curve does
+nothing with flicks, and its row says so. The bar on the picture grows while the thumb stays.
+The same thumbs and speeds played through it: turns of 0.28 s and 9 degrees in the middle, a tenth of them past 14
+(keys 0.24, 8 and 16); that says nothing of how the car would have gone. The gas was compared too: it rises and falls exactly as with a key,
+unchanged. The owner: "a bit off but a lesser problem"; one difference left is that the brake cuts it after 0.6 s.
+Tests: touch_flicks, input_actions, frontend_real_menus. UNVERIFIED: feel.
+
 # iPad: the ends of the steering travel fit the speed (26 December 2026)
 
 "MUCH better tho maybe oversteering at the ends?", and the first segment won. The drive (62 s): the middle turn is 9 degrees and 0.32 s

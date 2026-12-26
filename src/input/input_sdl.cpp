@@ -186,22 +186,20 @@ void LoadTouchConfig()
     const char *buttons = Platform_GetSetting("input.touch_buttons", "auto");
     config.buttons = strcmp(buttons, "auto") == 0 ? IosTouchNavigation()
                                                   : strcmp(buttons, "on") == 0 || strcmp(buttons, "1") == 0;
-    // How far the steering thumb goes for full lock: 14, 17.5 or 22 mm on an 11-inch iPad; 17, 22 or 28 mm of quick moves with the flicks.
+    // How far the steering thumb goes for full lock: 14, 17.5 or 22 mm on an 11-inch iPad. The flicks steer by
+    // time: there it is how far a held thumb turns the wheels.
     const char *travel = Platform_GetSetting("input.touch_travel", "medium");
     if (strcmp(travel, "short") == 0 || strcmp(travel, "0") == 0)
-        config.steerFullDeflection = 0.09f, config.flickLock = 17.0f;
+        config.steerFullDeflection = 0.09f, config.flickMost = 1.0f;
     else if (strcmp(travel, "long") == 0 || strcmp(travel, "2") == 0)
-        config.steerFullDeflection = 0.143f, config.flickLock = 28.0f;
+        config.steerFullDeflection = 0.143f, config.flickMost = 0.75f;
     // How the steering grows over that travel: half way gives 50, 33, 22, 14 or 9 % of lock, the end always full lock.
-    // The flicks are flatter: creeping does not reach the wheel there, so the middle need not be numb. Half way: 50, 45, 41, 29, 19 %.
-    static const struct { const char *name; float gentle, flicks; } curves[] = {
-        {"straight", 1.0f, 1.0f}, {"mild", 1.6f, 1.15f}, {"medium", 2.2f, 1.3f}, {"strong", 2.8f, 1.8f}, {"extreme", 3.5f, 2.4f}};
-    if (config.mode == TOUCH_MODE_FLICKS)
-        config.steerGentle = curves[2].flicks;
+    static const struct { const char *name; float gentle; } curves[] = {
+        {"straight", 1.0f}, {"mild", 1.6f}, {"medium", 2.2f}, {"strong", 2.8f}, {"extreme", 3.5f}};
     const char *curve = Platform_GetSetting("input.touch_curve", "medium");
     for (int i = 0; i < (int)SDL_arraysize(curves); i++)
         if (strcmp(curve, curves[i].name) == 0 || (curve[0] == '0' + i && curve[1] == '\0'))
-            config.steerGentle = config.mode == TOUCH_MODE_FLICKS ? curves[i].flicks : curves[i].gentle;
+            config.steerGentle = curves[i].gentle;
     const char *response = Platform_GetSetting("input.touch_response", "direct");
     s_touchEased = strcmp(response, "eased") == 0 || strcmp(response, "1") == 0;
     s_touchControls.SetConfig(config);
