@@ -133,16 +133,23 @@ int main()
         CHECK(afterWorld.size() == 7 && middle(afterWorld[6], 520, 1120));
         for (int i = 0; i < 5; i++) CHECK((afterWorld[i + 1].alpha > 180) == lit[sector][i]);
     }
-    // One thumb of the flicks: the stem, how far the lever is up it, then brake above, gas and handbrake below.
-    held = Pad(12, 500, 1100, 0); held.pressed = 0; Frame(true);
-    CHECK(afterWorld.size() == 5);
-    for (int i = 1; i <= 4; i++) CHECK(afterWorld[i].alpha < 60);
-    held = Pad(12, 500, 1100, .5f); held.sector = 1 | 2; Frame(true);
-    CHECK(afterWorld.size() == 6 && near(afterWorld[2].y1 - afterWorld[2].y0, 123 * .5f) && afterWorld[2].alpha > 180);
-    CHECK(afterWorld[3].y1 < 1100 && afterWorld[5].y0 > 1100 && middle(afterWorld[4], 500, 1100));
-    CHECK(afterWorld[3].alpha > 180 && afterWorld[4].alpha < 60 && afterWorld[5].alpha > 180);
-    held.sector = 4; Frame(true);
-    CHECK(afterWorld[3].alpha < 60 && afterWorld[4].alpha > 180 && afterWorld[5].alpha < 60);
+    // The flicks. The pedal thumb: handbrake above, gas in the middle, brake below, lit one at a time.
+    const int says[3] = {2, 4, 1};
+    for (int on = 0; on < 3; on++) {
+        held = Pad(12, 500, 1100, 0); held.sector = says[on]; Frame(true);
+        CHECK(afterWorld.size() == 4 && afterWorld[1].y1 < 1100 && middle(afterWorld[2], 500, 1100) && afterWorld[3].y0 > 1100);
+        for (int i = 0; i < 3; i++) CHECK((afterWorld[i + 1].alpha > 180) == (i == on));
+    }
+    // The steering thumb: the bar, lit from its middle to the side the wheel is turned to, and the knob at the end of that.
+    for (float turn : {-.5f, 0.f, 1.f}) {
+        held = Pad(12, 500, 1100, turn); held.sector = 8; Frame(true);
+        CHECK(afterWorld.size() == (turn != 0 ? 4u : 3u));
+        CHECK(middle(afterWorld[1], 500, 1100) && near(afterWorld[1].x1 - afterWorld[1].x0, 2 * 123) && afterWorld[1].alpha < 60);
+        if (turn != 0) CHECK(near(afterWorld[2].x1 - afterWorld[2].x0, 123 * std::fabs(turn)) && afterWorld[2].alpha > 180);
+        CHECK(middle(afterWorld.back(), 500 + 123 * turn, 1100) && afterWorld.back().alpha > 180);
+    }
+    held.pressed = 0; Frame(true);
+    CHECK(afterWorld.back().alpha < 60);
     held = Pad(0, 600, 1130, 0);
     // Not on menus and movies, not on the menu frame after a race frame, and back with the next race frame.
     // The menus still learn where the picture is: their gestures need it.

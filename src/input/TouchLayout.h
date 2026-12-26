@@ -7,7 +7,7 @@
  * behavior is unit-testable off device.
  *
  * Two modes:
- *  - TOUCH_MODE_FLICKS: a thumb on either side of the screen, quick moves up and down only (FlickLever.h).
+ *  - TOUCH_MODE_FLICKS: one thumb steers with quick moves to the side, the other rests for gas (FlickLever.h).
  *  - TOUCH_MODE_SECTORS (the standard): one thumb only steers, dragged left
  *    or right from wherever it lands; up and down mean nothing. For the
  *    other thumb the gas, on for as long as it is down, and four sectors
@@ -87,11 +87,9 @@ struct TouchConfig {
     float sectorOut = 0.043f;           // ...and this near the middle it is only gas again
     float sectorStick = 8.0f;           // degrees past a border before the next sector takes over
 
-    // Flicks mode, in millimetres of lever (FlickLever.h). Both thumbs resting is gas; the difference of their levers steers.
+    // Flicks mode, in millimetres of lever (FlickLever.h). The steering thumb's half of the screen follows `hand`.
     float millimetre = 0.0064f;         // in short edges
-    float flickLock = 13.0f;            // difference for full lock
-    float flickBrake = 18.0f;           // one lever this high brakes too: a gap above full lock, not to brake by accident
-    float flickBoth = 7.0f;             // both levers this high: brake
+    float flickLock = 13.0f;            // quick movement for full lock
     float regripMs = 300.0f;            // a thumb lifted for less only took a new grip
     float releaseMs = 150.0f;           // after that its lever goes down over so long
 
@@ -158,8 +156,9 @@ public:
     // Takes over where the other's pads were touched last.
     void KeepPlaces(const TouchControls &other);
     TouchPad SectorPad() const;
-    // Flicks mode, side 0 left and 1 right: cross = the lever as a share of full lock's height, sector = what it does now.
-    enum FlickLight { FLICK_BRAKE = 1, FLICK_HANDBRAKE = 2, FLICK_GAS = 4 };
+    // Flicks mode, side 0 left and 1 right. The steering thumb's has FLICK_STEER and cross = the turn, -1..1 of full lock;
+    // the other's says what it does now.
+    enum FlickLight { FLICK_BRAKE = 1, FLICK_HANDBRAKE = 2, FLICK_GAS = 4, FLICK_STEER = 8 };
     TouchPad FlickPad(int side) const;
 
     // Fixed classic-mode regions in normalized window coordinates (already
@@ -214,7 +213,8 @@ private:
     Role RoleFor(float x, float y) const;
     void UpdateHandbrake(Pointer &p) const;
     void UpdateSector(Pointer &p) const;
-    struct Flicks { float left = 0.0f, right = 0.0f; bool gas = false, brake = false, handbrake = false; };
+    struct Flicks { float turn = 0.0f; bool gas = false, brake = false, handbrake = false; };   // turn in mm
+    int FlickSteerSide() const { return m_config.hand == TOUCH_HAND_LEFT ? 1 : 0; }
     Flicks ReadFlicks() const;
     float Steering(float amount) const; // 0..1 of the way to full lock, either sign
     const Pointer *Newest(Role role) const;
@@ -225,8 +225,12 @@ private:
     bool m_gears = false;
     // Where each thumb landed last.
     struct Place { bool seen = false; float x = 0.0f, y = 0.0f; } m_steerPlace, m_pedalPlace;
-    struct FlickThumb { FlickLever lever; bool held = false; double liftedMs = -1e9; float y = 0.55f; } m_flick[2];
+    struct FlickThumb { bool held = false; double liftedMs = -1e9; float y = 0.60f; } m_flick[2];
+    FlickLever m_wheel;
+    FlickPedal m_pedal;
+    void LandFlick(int side, float x, float y);
     double m_ms = 0.0;
+    float RightMm(float x) const { return x * m_unitsX / m_config.millimetre; }
     float UpMm(float y) const { return -y * m_unitsY / m_config.millimetre; }
     // Window sides in short edges, and the picture inside the window.
     float m_unitsX = 1.0f, m_unitsY = 1.0f;

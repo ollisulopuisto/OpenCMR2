@@ -9,129 +9,157 @@
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "line %d: %s (steer %.2f gas %.0f brake %.0f hand %d)\n", __LINE__, #x, \
     drive.t.Input().steer, drive.t.Input().accelerate, drive.t.Input().brake, (int)drive.t.Input().handbrake); std::exit(1); } } while (0)
 
+// The usual hand: the right thumb steers. Left-handed mirrors it, so that the tests below run both ways.
 struct Drive {
     TouchControls t;
     double ms = 1000;
-    float at[2] = {60, 60};        // mm from the bottom, left and right thumb
-    explicit Drive(TouchConfig c = TouchConfig())
+    float at[2] = {0, 0};          // mm from where it started: the steering thumb to the right, the pedal thumb up
+    float slip[2] = {0, 0};        // the same thumbs in the direction that means nothing for them
+    int steerSide;
+    explicit Drive(bool mirrored = false)
     {
+        TouchConfig c;
         c.mode = TOUCH_MODE_FLICKS;
+        c.hand = mirrored ? TOUCH_HAND_RIGHT : TOUCH_HAND_LEFT;
+        steerSide = mirrored ? 0 : 1;
         t.SetConfig(c);
         t.SetScreen(1180, 820, 0, 0, 1, 1);
         t.SetTime(ms);
     }
-    float Y(int side) const { return 1 - at[side] * .0064f; }
-    float X(int side) const { return side ? .93f : .07f; }
-    void Down(int side) { t.SetTime(ms); t.PointerDown(side + 1, X(side), Y(side)); }
-    void Up(int side) { t.SetTime(ms); t.PointerUp(side + 1); }
+    float X(int thumb) const { return ((thumb == 0) == (steerSide == 1) ? .87f : .13f) + (thumb == 0 ? at[0] : slip[1]) * .0064f * 820 / 1180; }
+    float Y(int thumb) const { return .6f - (thumb == 1 ? at[1] : slip[0]) * .0064f; }
+    enum { STEER, PEDAL };
+    void Down(int thumb) { t.SetTime(ms); t.PointerDown(thumb + 1, X(thumb), Y(thumb)); }
+    void Up(int thumb) { t.SetTime(ms); t.PointerUp(thumb + 1); }
     void Wait(double time) { ms += time; t.SetTime(ms); }
-    // Both thumbs at once, eased in and out as a hand moves, an event every 8 or 17 ms.
-    void Move(float left, float right, double time)
+    // Both thumbs at once, eased in and out as a hand moves, an event every 8 or 17 ms. Fingers never go quite straight.
+    void Move(float right, float up, double time, float across = .25f)
     {
-        const float from[2] = {at[0], at[1]}, by[2] = {left, right};
+        const float from[2] = {at[0], at[1]}, side[2] = {slip[0], slip[1]}, by[2] = {right, up};
         const double start = ms;
         for (int i = 0; ms < start + time; i++) {
             ms = std::fmin(start + time, ms + (i % 3 ? 8 : 17));
             const float s = (float)((ms - start) / time), eased = s * s * (3 - 2 * s);
             t.SetTime(ms);
-            for (int side = 0; side < 2; side++)
-                if (by[side] != 0) { at[side] = from[side] + by[side] * eased; t.PointerMove(side + 1, X(side), Y(side)); }
+            for (int k = 0; k < 2; k++)
+                if (by[k] != 0) { at[k] = from[k] + by[k] * eased; slip[k] = side[k] + by[k] * across * eased; t.PointerMove(k + 1, X(k), Y(k)); }
         }
     }
+    void Steer(float mm, double time = 110) { Move(mm, 0, time); Wait(100); }
+    void Pedal(float mm, double time = 100) { Move(0, mm, time); Wait(100); }
 };
 
 static bool Near(float a, float b, float by = .02f) { return std::fabs(a - b) <= by; }
 
-int main()
+static void Run(bool mirrored)
 {
     {   // Resting is gas and straight, however far the thumbs creep.
-        Drive drive;
+        Drive drive(mirrored);
         CHECK(drive.t.Input().accelerate == 0);
-        drive.Down(0); drive.Down(1);
+        drive.Down(Drive::STEER); drive.Down(Drive::PEDAL);
         CHECK(drive.t.Input().accelerate == 1 && drive.t.Input().steer == 0);
         for (int i = 0; i < 40; i++) {
-            drive.Move(i % 2 ? .7f : 1.2f, i % 3 ? -.9f : .2f, 100);      // up to 12 mm/s
+            drive.Move(i % 2 ? .7f : 1.0f, i % 3 ? -.9f : .2f, 100);      // up to 15 mm/s for a moment
             const TouchInput in = drive.t.Input();
             CHECK(in.accelerate == 1 && in.steer == 0 && in.brake == 0 && !in.handbrake);
         }
-        CHECK(drive.at[0] > 95 && drive.at[1] < 45);                      // they are far from where they landed by now
+        CHECK(drive.at[0] > 25 && drive.at[1] < -15);                     // they are far from where they landed by now
     }
-    for (int side = 0; side < 2; side++) {   // A flick turns that way, a longer one more; it holds through creeping; a pull ends it.
-        Drive drive;
-        const float way = side ? 1.f : -1.f;
-        auto flick = [&](float mm, double time) { drive.Move(side ? 0 : mm, side ? mm : 0, time); };
-        drive.Down(0); drive.Down(1);
-        flick(7, 90); drive.Wait(100);
-        const float gentle = drive.t.Input().steer * way;
-        CHECK(gentle > .03f && gentle < .35f && drive.t.Input().accelerate == 1);
-        for (int i = 0; i < 20; i++) flick(i % 2 ? -1.5f : .8f, 120);
-        CHECK(Near(drive.t.Input().steer * way, gentle, .03f));
-        flick(6, 90); drive.Wait(100);
-        CHECK(drive.t.Input().steer * way > .7f && drive.t.Input().brake == 0 && drive.t.Input().accelerate == 1);
-        // The pull back is never exact: short of it and past it are both straight ahead, without a handbrake.
-        for (float back : {-9.f, -13.f, -21.f}) {
-            flick(back, 110); drive.Wait(100);
-            CHECK(drive.t.Input().steer == 0 && !drive.t.Input().handbrake && drive.t.Input().accelerate == 1);
-            flick(13, 110); drive.Wait(100);
-            CHECK(drive.t.Input().steer * way > .7f);
+    for (float way : {-1.f, 1.f}) {   // A quick move turns that way, a longer one more; it holds through creeping; one back ends it.
+        Drive drive(mirrored);
+        auto turn = [&] { return drive.t.Input().steer * way; };
+        drive.Down(Drive::STEER); drive.Down(Drive::PEDAL);
+        drive.Steer(6 * way, 90);
+        const float gentle = turn();
+        CHECK(gentle > .02f && gentle < .35f && drive.t.Input().accelerate == 1);
+        for (int i = 0; i < 20; i++) drive.Steer(i % 2 ? -1.0f : .6f, 120);
+        CHECK(Near(turn(), gentle, .001f));
+        drive.Steer(7 * way);
+        CHECK(turn() > .8f && drive.t.Input().accelerate == 1 && drive.t.Input().brake == 0);
+        drive.Steer(12 * way);
+        CHECK(turn() == 1);                                               // no farther than full lock...
+        drive.Steer(-5 * way);
+        CHECK(turn() < .6f && turn() > .1f);                              // ...so the way back begins at once
+        drive.Steer(5 * way);
+        // The move back is never exact: short of the middle and a little past it are both straight ahead.
+        for (float back : {-9.5f, -13.f, -16.5f}) {
+            CHECK(turn() > .8f);
+            drive.Steer(back * way);
+            CHECK(drive.t.Input().steer == 0 && drive.t.Input().accelerate == 1);
+            drive.Steer(13 * way);
         }
-        flick(9, 90); drive.Wait(100);                                    // once more up: the brake as well
-        CHECK(drive.t.Input().steer * way > .9f && drive.t.Input().brake == 1 && drive.t.Input().accelerate == 0);
-        flick(-9, 90); drive.Wait(100);
-        CHECK(drive.t.Input().brake == 0 && drive.t.Input().steer * way > .5f && drive.t.Input().accelerate == 1);
+        // An S-bend in one long move: straight from one side to the other.
+        drive.Steer(-25 * way, 160);
+        CHECK(turn() < -.7f);
+        // Up and down mean nothing to this thumb.
+        Drive other(mirrored);
+        other.Down(Drive::STEER);
+        for (int i = 0; i < 12; i++) { other.ms += 8; other.slip[0] += 2 * way; other.t.SetTime(other.ms); other.t.PointerMove(1, other.X(0), other.Y(0)); }
+        other.Wait(100);
+        if (other.t.Input().steer != 0 || other.t.Input().brake != 0) { std::fprintf(stderr, "the steering thumb went up or down and did something\n"); std::exit(1); }
     }
-    {   // Both thumbs up: brake, straight even when one goes a little farther. One of them back a little: turns the other way.
-        Drive drive;
-        drive.Down(0); drive.Down(1);
-        drive.Move(12, 10, 110); drive.Wait(100);
-        CHECK(drive.t.Input().brake == 1 && drive.t.Input().steer == 0 && drive.t.Input().accelerate == 0);
-        drive.Move(-5, 0, 80); drive.Wait(100);
-        CHECK(drive.t.Input().steer >= 0 && !drive.t.Input().handbrake);
-        drive.Move(-14, -14, 120); drive.Wait(100);
-        CHECK(drive.t.Input().brake == 0 && drive.t.Input().steer == 0 && drive.t.Input().accelerate == 1 && !drive.t.Input().handbrake);
-    }
-    {   // Handbrake turn: the other thumb pulled down; a push lets it go and does not turn.
-        Drive drive;
-        drive.Down(0); drive.Down(1);
-        drive.Move(0, 14, 110); drive.Wait(60);
-        drive.Move(-10, 0, 100);
-        CHECK(drive.t.Input().handbrake && drive.t.Input().steer > .7f && drive.t.Input().accelerate == 0);
-        drive.Wait(400);
-        CHECK(drive.t.Input().handbrake);
-        const float before = drive.t.Input().steer;
-        drive.Move(12, 0, 110); drive.Wait(100);
-        CHECK(!drive.t.Input().handbrake && Near(drive.t.Input().steer, before) && drive.t.Input().accelerate == 1);
+    {   // The other thumb: down brakes (and reverses once the car stands), a push up lets go and never pulls the handbrake on the way.
+        Drive drive(mirrored);
+        drive.Down(Drive::STEER); drive.Down(Drive::PEDAL);
+        drive.Pedal(-4, 70);
+        CHECK(drive.t.Input().accelerate == 1);                           // too short to mean it
+        drive.Pedal(-10);
+        CHECK(drive.t.Input().brake == 1 && drive.t.Input().accelerate == 0 && !drive.t.Input().handbrake);
+        drive.Wait(3000);
+        CHECK(drive.t.Input().brake == 1);                                // for as long as it takes to back out of the trees
+        drive.Steer(13);
+        CHECK(drive.t.Input().brake == 1 && drive.t.Input().steer > .8f); // and the other thumb steers meanwhile
+        drive.Pedal(24, 140);
+        CHECK(drive.t.Input().brake == 0 && drive.t.Input().accelerate == 1 && !drive.t.Input().handbrake);
+        drive.Pedal(9);
+        CHECK(drive.t.Input().handbrake && drive.t.Input().accelerate == 0 && drive.t.Input().brake == 0 && drive.t.Input().steer > .8f);
+        drive.Pedal(-20, 140);
+        CHECK(!drive.t.Input().handbrake && drive.t.Input().brake == 0 && drive.t.Input().accelerate == 1);
     }
     {   // A new grip in a bend changes nothing, wherever the thumb lands. Letting go does.
-        Drive drive;
-        drive.Down(0); drive.Down(1);
-        drive.Move(0, 13, 110); drive.Wait(100);
+        Drive drive(mirrored);
+        drive.Down(Drive::STEER); drive.Down(Drive::PEDAL);
+        drive.Steer(13);
         const float turn = drive.t.Input().steer;
-        CHECK(turn > .7f);
-        drive.Up(1); drive.Wait(200);
+        CHECK(turn > .8f);
+        drive.Up(Drive::STEER); drive.Wait(200);
         CHECK(drive.t.Input().steer == turn && drive.t.Input().accelerate == 1);
-        drive.at[1] -= 25;
-        drive.Down(1); drive.Wait(50);
+        drive.at[0] -= 15;
+        drive.Down(Drive::STEER); drive.Wait(50);
         CHECK(drive.t.Input().steer == turn);
-        drive.Up(1); drive.Wait(380);
+        drive.Up(Drive::STEER); drive.Wait(380);
         CHECK(drive.t.Input().steer < turn);
         drive.Wait(200);
-        CHECK(drive.t.Input().steer == 0 && drive.t.Input().accelerate == 1);   // the left thumb still gives gas
-        drive.Down(1);
+        CHECK(drive.t.Input().steer == 0 && drive.t.Input().accelerate == 1);   // the other thumb still gives gas
+        drive.Down(Drive::STEER);
         CHECK(drive.t.Input().steer == 0);
-        drive.Up(0); drive.Up(1); drive.Wait(301);
-        CHECK(drive.t.Input().accelerate == 0);                                 // both off: it rolls
+        drive.Pedal(-10); drive.Up(Drive::PEDAL); drive.Wait(200);
+        CHECK(drive.t.Input().brake == 1);
+        drive.Wait(101);
+        CHECK(drive.t.Input().brake == 0 && drive.t.Input().accelerate == 0);   // off: it rolls
+        drive.Down(Drive::PEDAL);
+        CHECK(drive.t.Input().brake == 0 && drive.t.Input().accelerate == 1);   // and back on it is gas again
     }
     {   // What the picture shows.
-        Drive drive;
-        drive.Down(0); drive.Down(1);
-        CHECK(drive.t.FlickPad(0).active && drive.t.FlickPad(0).sector == TouchControls::FLICK_GAS && drive.t.FlickPad(1).cross == 0);
-        CHECK(drive.t.FlickPad(0).anchorX > drive.X(0) && drive.t.FlickPad(1).anchorX < drive.X(1));   // beside the thumbs
-        drive.Move(0, 13, 110); drive.Wait(100);
-        CHECK(drive.t.FlickPad(1).cross > .8f && drive.t.FlickPad(0).cross == 0);
-        drive.Move(-10, 0, 100);
-        CHECK(drive.t.FlickPad(0).sector == TouchControls::FLICK_HANDBRAKE && drive.t.FlickPad(1).sector == 0);
+        Drive drive(mirrored);
+        const int steer = drive.steerSide, pedal = 1 - steer;
+        drive.Down(Drive::STEER); drive.Down(Drive::PEDAL);
+        CHECK(drive.t.FlickPad(steer).active && drive.t.FlickPad(steer).sector == TouchControls::FLICK_STEER && drive.t.FlickPad(steer).cross == 0);
+        CHECK(drive.t.FlickPad(pedal).active && drive.t.FlickPad(pedal).sector == TouchControls::FLICK_GAS);
+        CHECK(drive.t.FlickPad(steer).anchorY < drive.Y(Drive::STEER) - .1f);   // above the thumb, not under it
+        drive.Steer(-7);
+        CHECK(drive.t.FlickPad(steer).cross < -.4f && drive.t.FlickPad(steer).cross > -.7f && drive.t.FlickPad(pedal).cross == 0);
+        drive.Pedal(-9);
+        CHECK(drive.t.FlickPad(pedal).sector == TouchControls::FLICK_BRAKE);
+        drive.Pedal(9); drive.Pedal(9);
+        CHECK(drive.t.FlickPad(pedal).sector == TouchControls::FLICK_HANDBRAKE);
     }
+}
+
+int main()
+{
+    Run(false);
+    Run(true);
     std::puts("touch flicks ok");
     return 0;
 }

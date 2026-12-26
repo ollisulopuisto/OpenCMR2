@@ -150,7 +150,8 @@ static void DrawSectors(const TouchPadView *pad, const float at[4])
     }
 }
 
-// One thumb of the flicks, beside the thumb: gas in the middle, the turn rising above it, brake on top, handbrake below.
+// The flicks. Steering thumb: a level bar with its middle marked, lit from there as far as the wheel is turned. The other thumb: gas,
+// the handbrake above it (a push up), the brake below it (a pull down).
 static void DrawFlick(const TouchPadView *pad, const float at[4])
 {
     if (s_disc == NULL)
@@ -161,15 +162,18 @@ static void DrawFlick(const TouchPadView *pad, const float at[4])
         return;
     const float unit = at[2], reach = pad->radiusX > 0.0f ? pad->travel * at[2] / pad->radiusX : unit;
     const float rest = pad->pressed ? 0.22f : 0.14f, lit = 0.9f;
-    const float foot[2] = {at[0], at[1]}, top[2] = {at[0], at[1] - reach};
-    DrawStrip(s_disc, foot, top, 0.16f * unit, 0.5f, 0.5f, Alpha(0xFFFFFF, rest));
-    const float up = pad->cross < 0.0f ? 0.0f : pad->cross > 1.0f ? 1.0f : pad->cross;
-    const float level[2] = {at[0], at[1] - reach * up};
-    if (up > 0.0f)
-        DrawStrip(s_disc, foot, level, 0.16f * unit, 0.5f, 0.5f, Alpha(0xFFFFFF, lit));
-    DrawTurned(s_disc, top[0], top[1] - 0.30f * unit, 0.30f * unit, 0.0f, Alpha(0xF04038, pad->sector & 1 ? lit : rest));
+    if (pad->sector & 8) {
+        const float turn = pad->cross < -1.0f ? -1.0f : pad->cross > 1.0f ? 1.0f : pad->cross;
+        const float left[2] = {at[0] - reach, at[1]}, right[2] = {at[0] + reach, at[1]}, middle[2] = {at[0], at[1]}, end[2] = {at[0] + reach * turn, at[1]};
+        DrawStrip(s_disc, left, right, 0.16f * unit, 0.5f, 0.5f, Alpha(0xFFFFFF, rest));
+        if (turn != 0.0f)
+            DrawStrip(s_disc, middle, end, 0.16f * unit, 0.5f, 0.5f, Alpha(0xFFFFFF, lit));
+        DrawTurned(s_disc, end[0], end[1], 0.24f * unit, 0.0f, Alpha(0xFFFFFF, pad->pressed ? lit : rest));
+        return;
+    }
+    DrawTurned(s_disc, at[0], at[1] - 0.80f * unit, 0.28f * unit, 0.0f, Alpha(0xFFB428, pad->sector & 2 ? lit : rest));
     DrawTurned(s_disc, at[0], at[1], 0.34f * unit, 0.0f, Alpha(0x50DC5A, pad->sector & 4 ? lit : rest));
-    DrawTurned(s_disc, at[0], at[1] + 0.75f * unit, 0.26f * unit, 0.0f, Alpha(0xFFB428, pad->sector & 2 ? lit : rest));
+    DrawTurned(s_disc, at[0], at[1] + 0.80f * unit, 0.28f * unit, 0.0f, Alpha(0xF04038, pad->sector & 1 ? lit : rest));
 }
 
 static void DrawSpriteQuad(GfxTexture *texture, float cx, float cy, float rx, float ry, DWORD color)

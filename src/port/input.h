@@ -73,9 +73,10 @@ typedef struct TouchPadView {
     float travel;             /* kinds 0 and 1: from the middle to full along the rail */
     int sector;               /* kind 11: 0 gas, 1 brake, 2 gas and brake,
                                  3 handbrake, 4 gas and handbrake; kind 12: the
-                                 sum of 1 brake, 2 handbrake, 4 gas */
+                                 sum of 1 brake, 2 handbrake, 4 gas, or 8 for
+                                 the steering thumb */
     float cross;              /* kind 0: brake 0..1; kind 1: handbrake pulled left -1 or right +1;
-                                 kind 12: how far this thumb's lever is up, 0..1 */
+                                 kind 12: the steering thumb's turn, -1..1 */
 } TouchPadView;
 
 /* Nonzero when the shared touch layer feeds driving input (respects the
