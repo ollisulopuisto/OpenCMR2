@@ -1,3 +1,10 @@
+# iPad: the flick limit set from the owner's thumbs (26 December 2026)
+
+A recorded drive (Finland 1, 75 s, sectors, before the flicks): the resting place of the steering thumb moves under 3 mm in a minute,
+the gas thumb's 2 mm; a steering stroke is 12 mm in the middle, 6 to 25 mm for most. Of 127 strokes the old limit of 45 mm/s would
+have ignored 15, the largest 6.7 mm; 30 mm/s ignores 6, none over 2 mm. So kQuick 45 -> 30 and kSlow 22 -> 15; full lock stays 13 mm.
+The same drive ran at 60 fps with 3 ms of processor time a frame, no heat (iPad Air 5, without 3D packs). UNVERIFIED: feel.
+
 # Finland 1's start: 3D hedges stay on the graphics chip (26 December 2026)
 
 The owner saw 30 to 35 fps at Finland 1's start. A profile of it: a third of the processor's work without the picture taking was
