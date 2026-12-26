@@ -187,10 +187,6 @@ void Mesh_BuildParts(Mesh *pMesh)
             count++;
         }
     }
-    if (count > (int)(sizeof(pMesh->pParts) / sizeof(pMesh->pParts[0]))) {   // PORT
-        Sys_Log("a mesh has %d groups of triangles, more than there is room for; it is not drawn", count);
-        return;
-    }
     pMesh->partCount = count;
     if (count > 0) {
         ppPart = pMesh->pParts;
