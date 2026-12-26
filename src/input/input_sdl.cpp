@@ -796,8 +796,13 @@ void AccumulateTouch(Player &player, ChannelUse *use)
         return;
     // Between touches the pads still are the player's axis on a tablet: the
     // car must not switch to the keys' steering each time a thumb lifts.
-    if (IosTouchNavigation() || s_touchControls.HasPointers())
-        use->hasAxis[CHANNEL_STEERING] = use->hasAxis[CHANNEL_PEDALS] = true;
+    // The rails have pedals to push gradually. Everywhere else a thumb gives gas or does not, as a key: read as an axis it was
+    // full power at once, where the game lets a key's build up over 0.8 s (AutoGear_RampDigitalThrottle), and the wheels spun.
+    const bool gradual = s_touchControls.Config().mode == TOUCH_MODE_FLOATING;
+    if (IosTouchNavigation() || s_touchControls.HasPointers()) {
+        use->hasAxis[CHANNEL_STEERING] = true;
+        use->hasAxis[CHANNEL_PEDALS] = use->hasAxis[CHANNEL_PEDALS] || gradual;
+    }
     TouchInput in = s_touchControls.Input();
     const struct { int action; float amount; } actions[] = {
         {INPUT_STEER_LEFT, -in.steer}, {INPUT_STEER_RIGHT, in.steer},
@@ -814,7 +819,7 @@ void AccumulateTouch(Player &player, ChannelUse *use)
         int value = (int)lround(source.amount * INPUT_FULL);
         player.values[source.action] = std::max(player.values[source.action], value);
         if (source.action <= INPUT_BRAKE)
-            use->analog[ChannelOf(source.action)] = true;
+            (source.action <= INPUT_STEER_RIGHT || gradual ? use->analog : use->digital)[ChannelOf(source.action)] = true;
         if (source.action <= INPUT_STEER_RIGHT)
             s_touchSteering = true;
         if (use->given == NULL)

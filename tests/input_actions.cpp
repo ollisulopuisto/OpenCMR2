@@ -843,6 +843,7 @@ void CheckTouchDrivingActions()
     Input_TouchEvent(1, 121, 0.2f, 0.6f);
     Input_Update();
     Check(Input_GetAction(0, INPUT_THROTTLE) == 0 && Input_GetAction(0, INPUT_BRAKE) == INPUT_FULL, "pulled down it is the brake");
+    Check(!Input_IsAnalogPedals(0), "a thumb that is on or off is a key: the game builds its gas and brake up");
     Input_TouchEvent(2, 121, 0.2f, 0.6f);
     Sys_SetOption("input.touch_mode", 0);
     // Without a choice made, the right thumb steers.
@@ -905,6 +906,7 @@ void CheckTouchDrivingActions()
             for (int i = 1; i <= 4; i++)
                 Input_TouchEvent(1, 125, 0.2f + 0.012f * i, 0.6f);
             Input_Update();
+            Check(Input_IsAnalogSteering(0) && !Input_IsAnalogPedals(0), "flicks: the wheel is an axis, the pedals are keys");
             const int now = Input_GetAction(0, INPUT_STEER_RIGHT);
             Check(now > 0 && now < before, "a longer steering travel makes a flick turn less");
             before = now;
