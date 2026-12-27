@@ -164,8 +164,96 @@ static void TestLargeAudio(bool dct, double budgetMs, bool benchmark)
     if (dct) Check(budgetMs <= 0 || timings[3] < budgetMs, "local BIKi DCT decode budget exceeded");
 }
 
+// V and U each vary independently on an 8x8 block grid. Both clipped
+// and unclipped pixels occur, and the last odd row/column uses real chroma.
+static unsigned BlockColor(unsigned plane, unsigned bx, unsigned by)
+{
+    return (bx * (53 + 17 * plane) + by * (61 - 13 * plane) + 37 + 71 * plane) & 255;
+}
+
+static void BlockColorPlane(Writer &bits, unsigned w, unsigned h, unsigned plane)
+{
+    const bool chroma = plane != 0;
+    const unsigned width = chroma ? (w + 1) / 2 : w, height = chroma ? (h + 1) / 2 : h;
+    const unsigned codeWidth = std::max(w >> chroma, 8u), blocks = (width + 7) / 8;
+    for (int i = 0; i < 23; ++i) bits.Write(0, 4);  // identity trees, including 16 color trees
+    for (unsigned by = 0; by < (height + 7) / 8; ++by) {
+        for (int source = 0; source < 9; ++source) {
+            if (by && source != 0 && source != 2) continue;
+            const unsigned len = Length(source == 2 || source == 3 || source == 8 ? width : codeWidth, source);
+            bits.Write(source == 0 || source == 2 ? blocks : 0, len);
+            if (source == 0) {
+                bits.Write(1, 1);
+                bits.Write(6, 4);  // FILL_BLOCK
+            } else if (source == 2) {
+                bits.Write(0, 1);
+                for (unsigned bx = 0; bx < blocks; ++bx) {
+                    const auto color = BlockColor(plane, bx, by);
+                    bits.Write(color >> 4, 4);
+                    bits.Write(color & 15, 4);
+                }
+            }
+        }
+    }
+    bits.Align();
+}
+
+static std::vector<uint8_t> BlockColorVideo(unsigned w, unsigned h)
+{
+    Writer bits;
+    bits.Write(0, 32);
+    for (unsigned plane = 0; plane < 3; ++plane) BlockColorPlane(bits, w, h, plane);  // Y, V, U
+    return bits.data;
+}
+
+static void TestChroma(bool benchmark, double limitMs)
+{
+    Bink::Decoder decoder;
+    Bink::Frame frame;
+    for (auto shape : {std::array<unsigned, 2>{1, 1}, {1, 33}, {33, 1}, {16, 34}, {17, 32}, {65, 67}}) {
+        const unsigned w = shape[0], h = shape[1];
+        auto data = Container(w, h, {BlockColorVideo(w, h)});
+        Check(Open(decoder, data), "open non-neutral chroma fixture");
+        const bool decoded = decoder.Decode(frame);
+        Check(decoded, decoder.Error().c_str());
+        Check(frame.bgrx.size() == w * h * 4, "chroma crop size");
+        for (unsigned y = 0; y < h; ++y) {
+            for (unsigned x = 0; x < w; ++x) {
+                const int luma = std::max(int(BlockColor(0, x / 8, y / 8)) - 16, 0);
+                const int u = int(BlockColor(2, x / 16, y / 16)) - 128;
+                const int v = int(BlockColor(1, x / 16, y / 16)) - 128;
+                auto clip = [](int value) { return uint8_t(std::clamp(value >> 8, 0, 255)); };
+                const auto i = (y * w + x) * 4;
+                Check(frame.bgrx[i] == clip(298 * luma + 516 * u + 128) &&
+                      frame.bgrx[i + 1] == clip(298 * luma - 100 * u - 208 * v + 128) &&
+                      frame.bgrx[i + 2] == clip(298 * luma + 409 * v + 128) &&
+                      frame.bgrx[i + 3] == 255, "non-neutral chroma, clipping and odd edge");
+            }
+        }
+    }
+    if (!benchmark) return;
+    constexpr unsigned w = 640, h = 360, frames = 120;
+    auto movie = Container(w, h, std::vector<std::vector<uint8_t>>(frames, BlockColorVideo(w, h)));
+    std::array<double, 7> timings;
+    unsigned sum = 0;
+    for (double &ms : timings) {
+        Check(Open(decoder, movie), "open chroma benchmark movie");
+        const auto start = std::chrono::steady_clock::now();
+        for (unsigned n = 0; n < frames; ++n) {
+            Check(decoder.Decode(frame), "decode chroma benchmark frame");
+            sum += frame.bgrx[(8219 * n) % frame.bgrx.size()];
+        }
+        ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / frames;
+    }
+    std::sort(timings.begin(), timings.end());
+    std::printf("FILL-block BIKi %ux%u: %.4f ms/frame (sample sum %u)\n", w, h, timings[3], sum);
+    Check(limitMs <= 0 || timings[3] < limitMs, "local BIKi chroma budget exceeded");
+}
+
 int main(int argc, char **argv) {
     TestRawColors();
+    const bool chromaBenchmark = argc > 1 && std::strcmp(argv[1], "--chroma") == 0;
+    TestChroma(chromaBenchmark, chromaBenchmark && argc > 2 ? std::atof(argv[2]) : 0.0);
     const bool audioBenchmark = argc > 1 && std::strcmp(argv[1], "--audio") == 0;
     for (bool dct : {false, true})
         TestLargeAudio(dct, audioBenchmark && argc > 2 ? std::atof(argv[2]) : 0.0, audioBenchmark);
@@ -242,6 +330,6 @@ int main(int argc, char **argv) {
         mutated[offset] ^= 1u << (random & 7);
         if (Open(decoder, mutated)) while (decoder.Decode(frame)) {}
     }
-    if (argc > 1 && !audioBenchmark) BenchmarkRawColors(std::atof(argv[1]));
+    if (argc > 1 && !audioBenchmark && !chromaBenchmark) BenchmarkRawColors(std::atof(argv[1]));
     std::puts("Bink container, video, audio, truncation and corruption tests passed");
 }
