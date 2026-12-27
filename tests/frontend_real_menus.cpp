@@ -68,16 +68,16 @@ int main()
     CHECK(touch->itemCount == 8);
     Open(touch);
     Menu_Update(touch, 0);
-    const char *styles[] = {"sectors", "flicks", "rails", "buttons", "sectors"};
+    const char *styles[] = {"sectors", "keys", "rails", "buttons", "sectors"};
     for (const char *style : styles) {
         CHECK(strstr(touch->items[0].text, style) != nullptr);
         touch->cursor = 0;
         CHECK(Menu_Update(touch, MENU_INPUT_SELECT) == nullptr);
     }
-    // Flicks have no curve: that row says so and does nothing.
+    // The keys have no curve: that row says so and does nothing.
     const auto tap = [&](int row) { touch->cursor = (char)row; CHECK(Menu_Update(touch, MENU_INPUT_SELECT) == nullptr); };
     tap(2);
-    CHECK(strcmp(touch->items[2].text, "Steering curve: not with flicks") == 0 && Sys_GetOption("input.touch_curve", 2) == 2);
+    CHECK(strcmp(touch->items[2].text, "Steering curve: not with keys") == 0 && Sys_GetOption("input.touch_curve", 2) == 2);
     tap(0); tap(0); tap(0);
     CHECK(strstr(touch->items[0].text, "sectors") != nullptr);
     for (int i = 1; i < 7; i++) {
@@ -87,7 +87,7 @@ int main()
         CHECK(Menu_Update(touch, MENU_INPUT_SELECT) == nullptr);
         CHECK(strcmp(before, touch->items[i].text) != 0);
     }
-    tap(0);   // flicks again
+    tap(0);   // the keys again
     touch->cursor = 7;
     CHECK(Menu_Update(touch, MENU_INPUT_SELECT) == options);
     CHECK(Menu_Update(touch, MENU_INPUT_BACK) == options);

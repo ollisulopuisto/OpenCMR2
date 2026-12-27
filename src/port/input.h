@@ -65,7 +65,7 @@ typedef struct TouchPadView {
                                  6 pause, 7 camera, 8 gear up, 9 gear down,
                                  10 steering rail without a brake, 11 gas with
                                  its four sectors (both shown always, pressed
-                                 while held), 12 one thumb of the flicks */
+                                 while held), 12 one thumb of the keys */
     float anchorX, anchorY;   /* pad anchor (where the thumb landed); the
                                  region center for the fixed classic pads */
     float currentX, currentY; /* live finger position (center when idle) */
@@ -159,7 +159,7 @@ BOOL Input_IsAnalogPedals(int player);
    or joystick's axis is followed directly, as the original did. */
 BOOL Input_IsSmoothSteering(int player);
 /* Whether the player's axis is a thumb whose turn is to build up and run back as with the arrow keys
-   (StageObject_TurnWheelsLikeKeys): the flicks of the touch screen. */
+   (StageObject_TurnWheelsLikeKeys): the arrow keys on the touch screen. */
 BOOL Input_TurnsWheelsLikeKeys(int player);
 /* Whether a joystick or controller was connected or disconnected since the
    previous call. */

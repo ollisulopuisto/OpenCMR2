@@ -949,32 +949,43 @@ void CheckTouchDrivingActions()
         Sys_SetOption("input.touch_curve", 2);
         Input_ReloadTouchConfig();
     }
-    {   // Flicks: the same swipe turns less the longer the travel, and a longer one turns more.
+    {   // The keys: a touch steers without moving; the same place turns less the longer the travel, a farther one more.
         Input_TouchEvent(2, 123, 0.4f, 0.6f);
         Input_TouchEvent(2, 124, 0.8f, 0.6f);
         Sys_SetOption("input.touch_mode", 3);
+        // The line between the keys: the way changes there. This hand has the steering on the left.
+        float line = 0.01f;
+        Input_ReloadTouchConfig();
+        for (; line < 0.49f; line += 0.005f) {
+            Input_TouchEvent(0, 125, line, 0.6f);
+            Input_Update();
+            const int right = Input_GetAction(0, INPUT_STEER_RIGHT);
+            Input_TouchEvent(2, 125, line, 0.6f);
+            Sys_Sleep(2);
+            if (right > 0) break;
+        }
+        Check(line > 0.1f && line < 0.4f, "both keys are on the thumb's half");
+        Sys_Sleep(120);
         int before[2] = {INPUT_FULL, INPUT_FULL};
         for (int travel = 0; travel < 3; travel++) {
             Sys_SetOption("input.touch_travel", travel);
             Input_ReloadTouchConfig();
             int now[2];
             for (int k = 0; k < 2; k++) {
-                const float far = k ? 0.024f : 0.012f;
-                Input_TouchEvent(0, 125, 0.2f, 0.6f);
-                for (int i = 1; i <= 4; i++)
-                    Input_TouchEvent(1, 125, 0.2f + far * i, 0.6f);
+                const float at = line + (k ? 0.045f : 0.022f);
+                Input_TouchEvent(0, 125, at, 0.6f);
                 Input_Update();
-                Check(Input_IsAnalogSteering(0) && !Input_IsAnalogPedals(0), "flicks: the wheel is an axis, the pedals are keys");
+                Check(Input_IsAnalogSteering(0) && !Input_IsAnalogPedals(0), "keys: the wheel is an axis, the pedals are keys");
                 Check(Input_TurnsWheelsLikeKeys(0) && !Input_IsSmoothSteering(0), "it turns the wheels as keys do");
                 now[k] = Input_GetAction(0, INPUT_STEER_RIGHT);
-                Check(now[k] > 0 && now[k] < before[k], "a longer steering travel makes a swipe turn less");
+                Check(now[k] > 0 && now[k] < before[k], "a longer steering travel makes the same place turn less");
                 before[k] = now[k];
-                Input_TouchEvent(2, 125, 0.2f + far * 4, 0.6f);
+                Input_TouchEvent(2, 125, at, 0.6f);
                 Sys_Sleep(120);
                 Input_Update();
                 Check(Input_GetAction(0, INPUT_STEER_RIGHT) == 0, "and lifted it is straight");
             }
-            Check(now[1] > now[0] * 3 / 2, "twice as far turns more");
+            Check(now[1] > now[0] * 11 / 10, "farther out turns more");
         }
         Sys_SetOption("input.touch_travel", 1);
         Sys_SetOption("input.touch_mode", 0);

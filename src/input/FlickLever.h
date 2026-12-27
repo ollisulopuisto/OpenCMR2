@@ -1,14 +1,14 @@
 #ifndef OPENCMR2_FLICK_LEVER_H
 #define OPENCMR2_FLICK_LEVER_H
 /*
- * The two thumbs of the flicks pad style: only quick moves count.
+ * The two thumbs of the keys pad style (input.touch_mode 3, first called flicks).
  *
- * Nobody looks at their thumbs while driving, so they creep along the glass unnoticed; where a thumb is says little, a
- * sharp move says a lot. A swipe of the steering thumb turns the wheel that way, and lifting lets go of it: the longer the
- * touch and the longer the swipe, the farther ("not ONLY duration, also the touch range", the owner, 27 December 2026);
- * the other thumb gives gas while it rests, a quick pull down brakes, a quick push up pulls the handbrake. The owner's
- * idea, 26 December 2026 (first with both thumbs going up and down). Pure: millimetres and milliseconds in,
- * tests/touch_flicks.cpp runs exactly this. The speeds come from a recorded drive; the lengths are guesses.
+ * The steering thumb has two arrow keys side by side, with nothing to see but the line between them: a touch steers at once,
+ * for as long as it stays, harder the farther out it is. Swipes were tried for two days (26 and 27 December 2026) and are too
+ * slow: lift, land and swipe again took 0.3 s, and the owner's turns came late and lasted twice as long as with keys.
+ * The other thumb gives gas while it rests, a quick pull down brakes, a quick push up pulls the handbrake. There only
+ * quick moves count: nobody looks at their thumbs while driving, so they creep. Pure: millimetres and milliseconds in,
+ * tests/touch_flicks.cpp runs exactly this.
  */
 #include <math.h>
 
@@ -29,7 +29,6 @@ struct FlickStroke {
         way = 0;
         speed = pending = 0.0f;
     }
-    bool Over(double ms) const { return way != 0 && ms - lastMs > kStillMs; }   // stopped without an event to say so
     // How much of this event belongs to a quick move; 0 while the thumb only drifts. way changes when one begins or ends.
     float Move(float at, double ms)
     {
@@ -67,90 +66,41 @@ private:
     double lastMs = 0.0;
 };
 
-// The steering: right is plus. Both count, how far the thumb went and how long it stays: the distance says how hard, and
-// holding adds up to half as much again. Once a swipe has turned the wheel, slow moves of the thumb adjust it too.
-struct FlickLever {
-    static constexpr float kRest = 3.0f;        // mm: nearer to the middle than this is straight ahead
-    static constexpr float kOver = 5.0f;        // brought back and this little past the middle: straight too
-    static constexpr float kUndo = 10.0f;       // mm of a quick move back that undo any turn, however large; the rest turns the other way
-    static constexpr float kLeastMs = 80.0f;    // a swipe lifted at once is a tap of a key: two steps of the wheels
-    static constexpr float kGrowMs = 800.0f;    // holding adds for so long...
-    static constexpr float kGrow = 0.5f;        // ...this share of the turn
+// The steering: millimetres right of the line between the two keys.
+struct ThumbKeys {
+    static constexpr float kLine = 1.5f;        // mm: on the line is straight ahead; rolled over, it is no stop
+    static constexpr float kNear = 0.45f;       // the turn right beside the line, of all the speed allows; all of it at `full` mm
+    static constexpr float kGrow = 0.5f;        // holding adds up to this share...
+    static constexpr float kGrowMs = 800.0f;    // ...over so long
+    static constexpr float kLeastMs = 80.0f;    // a touch lifted at once still turns the wheels for two steps
 
-    float level = 0.0f;                         // mm from straight ahead, of the thumb on the glass
-
-    void Reset() { *this = FlickLever(); }
-    // A thumb lands: straight ahead is here. What the last tap still has to do goes on until this thumb turns.
-    void Land(float at, double ms)
+    void Reset() { *this = ThumbKeys(); }
+    void Put(float at, double ms, float full)   // lands or moves
     {
-        level = from = 0.0f;
-        last = at;
-        stroke.Land(at, ms);
-    }
-    void Lift(double)
-    {
-        End();
-        if (level != 0.0f)
-            tap = level;
-        level = 0.0f;
-        stroke.way = 0;
-    }
-    // The turn in mm, for a full turn of `full`: never more than that.
-    float Turn(double ms, float full) const
-    {
-        const float turn = fabsf(level) >= kRest ? level : level == 0.0f && ms < sinceMs + kLeastMs ? tap : 0.0f;
-        const float grown = turn * (1.0f + kGrow * fminf(1.0f, (float)(ms - sinceMs) / kGrowMs));
-        return fminf(fmaxf(grown, -full), full);
-    }
-    // The lever goes no farther than full, so that the way back begins at once.
-    void Move(float at, double ms, float full)
-    {
-        const int before = stroke.way;
-        float d = at - last;
-        last = at;
-        const float quick = stroke.Move(at, ms);
-        if (before != 0 && stroke.way != before)
-            End();
-        if (stroke.way != 0 && stroke.way != before)
-            from = level;
-        const float old = level;
-        if (level == 0.0f && from == 0.0f)
-            d = quick;                          // straight ahead only a quick move counts: thumbs creep
-        else if (stroke.way != 0 && d * level < 0.0f && fabsf(from) > kUndo) {
-            d *= fabsf(from) / kUndo;
-            if (fabsf(d) > fabsf(level))
-                d = -level + (d + level) * kUndo / fabsf(from);
-        }
-        level = fminf(fmaxf(level + d, -full), full);
-        const bool on = fabsf(level) >= kRest;
-        if (on && (fabsf(old) < kRest || old * level < 0.0f)) {
+        const float out = fabsf(at) - kLine;
+        const float now = out < 0.0f ? 0.0f : copysignf(kNear + (1.0f - kNear) * fminf(1.0f, out / (full - kLine)), at);
+        if (now != 0.0f && now * key <= 0.0f) {
             sinceMs = ms;
             tap = 0.0f;
         }
-        if (stroke.way == 0 && !on)
-            level = from = 0.0f;
+        key = now;
     }
-    void Tick(double ms)
+    void Lift()
     {
-        if (stroke.Over(ms)) {
-            stroke.way = 0;
-            End();
-        }
+        if (key != 0.0f)
+            tap = key;
+        key = 0.0f;
+    }
+    float Turn(double ms) const                 // -1..1
+    {
+        const float turn = key != 0.0f ? key : ms < sinceMs + kLeastMs ? tap : 0.0f;
+        return fminf(fmaxf(turn * (1.0f + kGrow * fminf(1.0f, (float)(ms - sinceMs) / kGrowMs)), -1.0f), 1.0f);
     }
 
 private:
-    FlickStroke stroke;
-    float last = 0.0f;                          // where the thumb was
-    float from = 0.0f;                          // the lever when the quick move began
-    float tap = 0.0f;                           // the turn of a lifted swipe
-    double sinceMs = -1.0e9;                    // when the wheel last left the middle, or changed sides
-
-    void End()
-    {
-        if (fabsf(level) < kRest || (from * level < 0.0f && fabsf(level) < kOver))
-            level = 0.0f;
-        from = level;
-    }
+    float key = 0.0f;                           // the key under the thumb, and how hard
+    float tap = 0.0f;                           // the one just lifted
+    double sinceMs = -1.0e9;                    // when it went down
 };
 
 // The other thumb: up is plus.

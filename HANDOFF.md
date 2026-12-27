@@ -1,3 +1,14 @@
+# iPad: two arrow keys under the steering thumb instead of swipes (27 December 2026)
+
+"Ugh terrible", after the change below. The recorded runs say why no tuning of swipes gets there: a new turn took a lift, a landing and a
+swipe, 0.3 s together, so turns came 0.9 a second and lasted 0.52 s in the middle (keys 1.5 and 0.24), each correction late and answered by
+one the other way until the car stopped. The owner chose the proposal: pad style 3 ("keys" in Options, input.touch_mode 3; "flicks" is still read)
+now has two arrow keys side by side (ThumbKeys, src/input/FlickLever.h). A touch steers at once, for as long as it stays, 0.45 of the turn
+beside the line and all of it 18 mm out (14 or 23 by input.touch_travel); holding adds up to half as much again over 0.8 s; rolling over the
+line changes sides without a lift. The wheels turn at the keys' pace as before. The line is 31 mm from the edge of the screen, where the
+owner's thumb landed in the middle of 304 touches in five runs (23 to 35 mm by run); it is drawn faintly, down past the thumb. The pedal thumb is as it was. The swipes are gone.
+Tests: touch_flicks, touch_overlay_frame, input_actions, frontend_real_menus. UNVERIFIED: feel; the line has not been looked at on a screen.
+
 # iPad: the flicks steer by distance and time (27 December 2026)
 
 "Still manages to both under and oversteer", after the change below; then: "steering not ONLY duration, also the touch range". With time alone

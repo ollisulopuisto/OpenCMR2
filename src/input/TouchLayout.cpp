@@ -176,7 +176,7 @@ void TouchControls::PointerDown(int id, float x, float y)
 void TouchControls::LandFlick(int side, float x, float y)
 {
     if (side == FlickSteerSide())
-        m_wheel.Land(RightMm(x), m_ms);
+        m_wheel.Put(KeysMm(x), m_ms, m_config.keysFull);
     else
         m_pedal.Land(UpMm(y), m_ms);
 }
@@ -184,7 +184,6 @@ void TouchControls::LandFlick(int side, float x, float y)
 void TouchControls::SetTime(double ms)
 {
     m_ms = ms;
-    m_wheel.Tick(ms);
 }
 
 void TouchControls::PointerMove(int id, float x, float y)
@@ -199,7 +198,7 @@ void TouchControls::PointerMove(int id, float x, float y)
         else if (p.role == ROLE_SECTORS)
             UpdateSector(p);
         else if ((p.role == ROLE_FLICK_LEFT || p.role == ROLE_FLICK_RIGHT) && Newest(p.role) == &p)
-            p.role - ROLE_FLICK_LEFT == FlickSteerSide() ? m_wheel.Move(RightMm(x), m_ms, m_config.flickFull) : m_pedal.Move(UpMm(y), m_ms);
+            p.role - ROLE_FLICK_LEFT == FlickSteerSide() ? m_wheel.Put(KeysMm(x), m_ms, m_config.keysFull) : m_pedal.Move(UpMm(y), m_ms);
         return;
     }
 }
@@ -216,7 +215,7 @@ void TouchControls::PointerUp(int id)
             FlickThumb &thumb = m_flick[was - ROLE_FLICK_LEFT];
             const Pointer *other = Newest(was);
             thumb.held = other != NULL;
-            was - ROLE_FLICK_LEFT == FlickSteerSide() ? m_wheel.Lift(m_ms) : m_pedal.Lift(m_ms);
+            was - ROLE_FLICK_LEFT == FlickSteerSide() ? m_wheel.Lift() : m_pedal.Lift(m_ms);
             if (other != NULL)
                 LandFlick(was - ROLE_FLICK_LEFT, other->x, other->y);
         }
@@ -280,7 +279,7 @@ TouchControls::Flicks TouchControls::ReadFlicks() const
 {
     const bool held = m_flick[1 - FlickSteerSide()].held;
     Flicks out;
-    out.turn = m_wheel.Turn(m_ms, m_config.flickFull) / m_config.flickFull;
+    out.turn = m_wheel.Turn(m_ms);
     out.gas = held && (m_pedal.state == FlickPedal::GAS ||
                        (m_pedal.state == FlickPedal::BRAKE && m_ms - m_pedal.sinceMs < m_config.brakeGasMs));
     out.brake = m_pedal.Pulled(FlickPedal::BRAKE, held, m_ms);
@@ -458,11 +457,11 @@ TouchPad TouchControls::FlickPad(int side) const
     const Flicks now = ReadFlicks();
     pad.active = thumb.held;
     pad.radius = m_config.circleRadius;
-    pad.travel = 0.13f;
-    // Near the thumb, not under it, and whole on the picture: the turn above it, the pedals between it and the middle.
+    pad.travel = m_config.keysFull * m_config.millimetre;      // drawn as wide as it is
+    // Near the thumb, not under it: the turn above it, over the line between the keys, the pedals between it and the middle.
     const bool steers = side == FlickSteerSide();
-    const float inset = (steers ? 0.20f : 0.33f) / m_unitsX, room = 0.20f / m_unitsY;
-    pad.anchorX = pad.currentX = side == 0 ? m_x0 + inset : m_x1 - inset;
+    const float inset = 0.33f / m_unitsX, room = 0.20f / m_unitsY;
+    pad.anchorX = pad.currentX = steers ? KeysLine() : side == 0 ? m_x0 + inset : m_x1 - inset;
     pad.anchorY = fminf(fmaxf(thumb.y - (steers ? 0.20f / m_unitsY : 0.0f), m_y0 + room), m_y1 - room);
     pad.currentY = pad.anchorY;
     if (steers) {

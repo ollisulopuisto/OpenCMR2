@@ -150,7 +150,7 @@ static void DrawSectors(const TouchPadView *pad, const float at[4])
     }
 }
 
-// The flicks. Steering thumb: a level bar with its middle marked, lit from there as far as the wheel is turned. The other thumb: gas,
+// The keys. Steering thumb: the line between its two arrow keys, and a level bar over it, lit from there as far as the wheel is turned. The other thumb: gas,
 // the handbrake above it (a push up), the brake below it (a pull down).
 static void DrawFlick(const TouchPadView *pad, const float at[4])
 {
@@ -165,6 +165,9 @@ static void DrawFlick(const TouchPadView *pad, const float at[4])
     if (pad->sector & 8) {
         const float turn = pad->cross < -1.0f ? -1.0f : pad->cross > 1.0f ? 1.0f : pad->cross;
         const float left[2] = {at[0] - reach, at[1]}, right[2] = {at[0] + reach, at[1]}, middle[2] = {at[0], at[1]}, end[2] = {at[0] + reach * turn, at[1]};
+        // Down past the thumb, so that the line shows on both sides of it.
+        const float top[2] = {at[0], at[1] - 0.3f * unit}, foot[2] = {at[0], at[1] + 4.0f * unit};
+        DrawStrip(s_disc, top, foot, 0.07f * unit, 0.5f, 0.5f, Alpha(0xFFFFFF, 0.22f));
         DrawStrip(s_disc, left, right, 0.16f * unit, 0.5f, 0.5f, Alpha(0xFFFFFF, rest));
         if (turn != 0.0f)
             DrawStrip(s_disc, middle, end, 0.16f * unit, 0.5f, 0.5f, Alpha(0xFFFFFF, lit));
