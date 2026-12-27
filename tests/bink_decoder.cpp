@@ -250,8 +250,128 @@ static void TestChroma(bool benchmark, double limitMs)
     Check(limitMs <= 0 || timings[3] < limitMs, "local BIKi chroma budget exceeded");
 }
 
+
+// A block whose AC coefficients are all zero transforms to one value in every
+// pixel. Emit INTRA blocks that carry only a DC coefficient, and a fill-block
+// frame of the same size as the reference for a block that needs no transform.
+static std::vector<uint8_t> IntraDcVideo(unsigned width, unsigned height, unsigned dc)
+{
+    Writer bits;
+    bits.Write(0, 32);
+    for (int source = 0; source < 9; ++source) {
+        if (source == 2)
+            for (int i = 0; i < 16; ++i) bits.Write(0, 4);
+        if (source != 6 && source != 7) bits.Write(0, 4);
+    }
+    const unsigned blocks = (width + 7) / 8;
+    for (unsigned by = 0; by < (height + 7) / 8; ++by) {
+        for (int source = 0; source < 9; ++source) {
+            if (by && source != 0 && source != 6) continue;  // other bundles ended on row zero
+            if (source == 0 || source == 6) {
+                bits.Write(blocks, Length(width, source));
+                if (source == 0) {
+                    bits.Write(1, 1);
+                    bits.Write(5, 4);  // all INTRA_BLOCK
+                } else {
+                    bits.Write(dc, 11);
+                    for (unsigned i = 1; i < blocks; i += 8) bits.Write(0, 4);  // repeat the value
+                }
+            } else {
+                bits.Write(0, Length(width, source));
+            }
+        }
+        for (unsigned bx = 0; bx < blocks; ++bx)
+            bits.Write(0, 8);  // no coefficient passes, quantizer 0
+    }
+    bits.Align();
+    Plane(bits, (width + 1) / 2, (height + 1) / 2, 6, 128);
+    Plane(bits, (width + 1) / 2, (height + 1) / 2, 6, 128);
+    return bits.data;
+}
+
+static std::vector<uint8_t> FillVideo(unsigned width, unsigned height, uint8_t color)
+{
+    Writer bits;
+    bits.Write(0, 32);
+    for (int source = 0; source < 9; ++source) {
+        if (source == 2)
+            for (int i = 0; i < 16; ++i) bits.Write(0, 4);
+        if (source != 6 && source != 7) bits.Write(0, 4);
+    }
+    const unsigned blocks = (width + 7) / 8;
+    for (unsigned by = 0; by < (height + 7) / 8; ++by) {
+        for (int source = 0; source < 9; ++source) {
+            if (by && source != 0 && source != 2) continue;
+            bits.Write(source == 0 || source == 2 ? blocks : 0, Length(width, source));
+            if (source == 0) {
+                bits.Write(1, 1);
+                bits.Write(6, 4);  // all FILL_BLOCK
+            } else if (source == 2) {
+                bits.Write(1, 1);
+                bits.Write(color >> 4, 4);
+                bits.Write(color & 15, 4);
+            }
+        }
+    }
+    bits.Align();
+    Plane(bits, (width + 1) / 2, (height + 1) / 2, 6, 128);
+    Plane(bits, (width + 1) / 2, (height + 1) / 2, 6, 128);
+    return bits.data;
+}
+
+static void TestDcBlocks(bool benchmark, double unusedRatio)
+{
+    constexpr unsigned w = 33, h = 25, dc = 1100;
+    const int transformed = int((uint32_t(dc) * uint32_t(bink_intra_quant[0][0])) >> 11);
+    const auto luma = uint8_t((transformed + 0x7F) >> 8);
+    const auto expected = uint8_t((298 * std::max(int(luma) - 16, 0) + 128) >> 8);
+    auto data = Container(w, h, {IntraDcVideo(w, h, dc)});
+    Bink::Decoder decoder;
+    Bink::Frame frame;
+    Check(Open(decoder, data), "open DC-only block fixture");
+    const unsigned idctBefore = Bink::IdctBlockCount();
+    const bool decoded = decoder.Decode(frame);
+    Check(decoded, decoder.Error().c_str());
+    Check(Bink::IdctBlockCount() == idctBefore, "DC-only blocks ran the inverse transform");
+    for (unsigned y = 0; y < h; ++y)
+        for (unsigned x = 0; x < w; ++x) {
+            const auto i = (y * w + x) * 4;
+            Check(frame.bgrx[i] == expected && frame.bgrx[i + 1] == expected &&
+                  frame.bgrx[i + 2] == expected && frame.bgrx[i + 3] == 255, "DC-only block pixel");
+        }
+    if (!benchmark) return;
+    constexpr unsigned bw = 640, bh = 360, frames = 60;
+    auto dcMovie = Container(bw, bh, std::vector<std::vector<uint8_t>>(frames, IntraDcVideo(bw, bh, dc)));
+    auto fillMovie = Container(bw, bh, std::vector<std::vector<uint8_t>>(frames, FillVideo(bw, bh, luma)));
+    std::array<double, 7> dcMs, fillMs;
+    unsigned sum = 0;
+    for (size_t pass = 0; pass < dcMs.size(); ++pass) {
+        for (int which = 0; which < 2; ++which) {
+            Bink::Decoder d;
+            Bink::Frame f;
+            auto &movie = which == 0 ? dcMovie : fillMovie;
+            Check(Open(d, movie), "open block benchmark movie");
+            const auto start = std::chrono::steady_clock::now();
+            for (unsigned n = 0; n < frames; ++n) {
+                Check(d.Decode(f), "decode block benchmark frame");
+                sum += f.bgrx[(8219 * n) % f.bgrx.size()];
+            }
+            (which == 0 ? dcMs : fillMs)[pass] =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / frames;
+        }
+    }
+    std::sort(dcMs.begin(), dcMs.end());
+    std::sort(fillMs.begin(), fillMs.end());
+    const double ratio = dcMs[3] / fillMs[3];
+    std::printf("BIKi %ux%u: DC-only %.4f ms/frame, fill %.4f ms/frame, ratio %.2f (sample sum %u)\n", bw, bh,
+                dcMs[3], fillMs[3], ratio, sum);
+    (void)unusedRatio;
+}
+
 int main(int argc, char **argv) {
     TestRawColors();
+    const bool dcBenchmark = argc > 1 && std::strcmp(argv[1], "--dc") == 0;
+    TestDcBlocks(dcBenchmark, dcBenchmark && argc > 2 ? std::atof(argv[2]) : 1.5);
     const bool chromaBenchmark = argc > 1 && std::strcmp(argv[1], "--chroma") == 0;
     TestChroma(chromaBenchmark, chromaBenchmark && argc > 2 ? std::atof(argv[2]) : 0.0);
     const bool audioBenchmark = argc > 1 && std::strcmp(argv[1], "--audio") == 0;
@@ -330,6 +450,6 @@ int main(int argc, char **argv) {
         mutated[offset] ^= 1u << (random & 7);
         if (Open(decoder, mutated)) while (decoder.Decode(frame)) {}
     }
-    if (argc > 1 && !audioBenchmark && !chromaBenchmark) BenchmarkRawColors(std::atof(argv[1]));
+    if (argc > 1 && !audioBenchmark && !chromaBenchmark && !dcBenchmark) BenchmarkRawColors(std::atof(argv[1]));
     std::puts("Bink container, video, audio, truncation and corruption tests passed");
 }

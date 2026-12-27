@@ -741,11 +741,14 @@ static inline void bink_idct_col(int *dest, const int32_t *src)
     }
 }
 
+unsigned g_idctBlocks;
+
 static void bink_idct_c(int32_t *block)
 {
     int i;
     int temp[64];
 
+    ++g_idctBlocks;
     for (i = 0; i < 8; i++)
         bink_idct_col(&temp[i], &block[i]);
     for (i = 0; i < 8; i++) {
@@ -767,6 +770,8 @@ static void bink_idct_put_c(uint8_t *dest, int linesize, int32_t *block)
 {
     int i;
     int temp[64];
+
+    ++g_idctBlocks;
     for (i = 0; i < 8; i++)
         bink_idct_col(&temp[i], &block[i]);
     for (i = 0; i < 8; i++) {
@@ -1208,4 +1213,6 @@ bool Decoder::Decode(Frame &frame) {
 }
 const Info &Decoder::GetInfo() const { return impl->info; }
 const std::string &Decoder::Error() const { return impl->error; }
+unsigned IdctBlockCount() { return g_idctBlocks; }
+
 } // namespace Bink
