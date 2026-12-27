@@ -140,14 +140,12 @@ int main()
         CHECK(afterWorld.size() == 4 && afterWorld[1].y1 < 1100 && middle(afterWorld[2], 500, 1100) && afterWorld[3].y0 > 1100);
         for (int i = 0; i < 3; i++) CHECK((afterWorld[i + 1].alpha > 180) == (i == on));
     }
-    // The steering thumb: the line between the keys, straight under the bar and past the thumb; the bar, lit from its middle to the side the wheel is turned to, and the knob at the end of that.
+    // The steering thumb: the bar, lit from its middle to the side the wheel is turned to, and the knob at the end of that.
     for (float turn : {-.5f, 0.f, 1.f}) {
         held = Pad(12, 500, 1100, turn); held.sector = 8; Frame(true);
-        CHECK(afterWorld.size() == (turn != 0 ? 5u : 4u));
-        const Quad line = afterWorld[1];
-        CHECK(near((line.x0 + line.x1) / 2, 500) && line.x1 - line.x0 < 25 && line.y1 > 1100 + 400 && line.alpha > 40 && line.alpha < 80);
-        CHECK(middle(afterWorld[2], 500, 1100) && near(afterWorld[2].x1 - afterWorld[2].x0, 2 * 123) && afterWorld[2].alpha < 60);
-        if (turn != 0) CHECK(near(afterWorld[3].x1 - afterWorld[3].x0, 123 * std::fabs(turn)) && afterWorld[3].alpha > 180);
+        CHECK(afterWorld.size() == (turn != 0 ? 4u : 3u));
+        CHECK(middle(afterWorld[1], 500, 1100) && near(afterWorld[1].x1 - afterWorld[1].x0, 2 * 123) && afterWorld[1].alpha < 60);
+        if (turn != 0) CHECK(near(afterWorld[2].x1 - afterWorld[2].x0, 123 * std::fabs(turn)) && afterWorld[2].alpha > 180);
         CHECK(middle(afterWorld.back(), 500 + 123 * turn, 1100) && afterWorld.back().alpha > 180);
     }
     held.pressed = 0; Frame(true);

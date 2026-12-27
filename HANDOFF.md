@@ -1,3 +1,16 @@
+# iPad: flicks with the thumb kept down (27 December 2026)
+
+"I wanna keep my thumb down but still do flicks", said of the two keys below, before or after a drive with their softened start: not known. Asked what the
+wheels should do when the thumb stops but stays: "straighten by themselves". So a flick is a tap of an arrow key (ThumbTaps, src/input/FlickLever.h):
+the turn is how far the thumb has flicked lately; it is kept 0.12 s after the last quick move and fades over 0.2 s, on the glass or
+off it. There is no fixed middle and no line. Quick is 45 mm/s; against the last flick, for 0.9 s, 80 mm/s, so that the thumb can go back for more
+room without steering the other way (after a lift: 45). A second flick the same way within 0.9 s is kept 0.4 s: long bends and hairpins are flick after flick.
+16 mm asks for all the turn the speed allows (12 or 22 by input.touch_travel). Pad style 3 is called "flicks" in Options again; "keys" is still read.
+Made-up flicks played through it at 80 km/h: 5, 8, 12, 20 and 30 mm turn the wheels 6, 8, 11, 14 and 16 degrees for 0.28 to 0.72 s (the owner's keys: 6, 8,
+12, 16 at the quarters and the last tenth, 0.24 to 0.60 s). In a hairpin, a flick every 0.75 s holds 24 to 39 degrees. A return quicker than 80 mm/s
+does steer the other way: it cannot be told from a flick.
+Tests: touch_flicks, input_actions, touch_overlay_frame, frontend_real_menus. UNVERIFIED: feel.
+
 # iPad: the steering thumb slides, it does not press (27 December 2026)
 
 "WAY too oversensitive", after the change below. The recording (30 s): the steering thumb never left the glass. It slid between the sides in one

@@ -179,20 +179,20 @@ void LoadTouchConfig()
     const char *mode = Platform_GetSetting("input.touch_mode", "sectors");
     config.mode = (strcmp(mode, "classic") == 0 || strcmp(mode, "1") == 0) ? TOUCH_MODE_CLASSIC
                   : (strcmp(mode, "floating") == 0 || strcmp(mode, "0") == 0) ? TOUCH_MODE_FLOATING
-                  : (strcmp(mode, "keys") == 0 || strcmp(mode, "flicks") == 0 || strcmp(mode, "3") == 0) ? TOUCH_MODE_FLICKS : TOUCH_MODE_SECTORS;
+                  : (strcmp(mode, "flicks") == 0 || strcmp(mode, "keys") == 0 || strcmp(mode, "3") == 0) ? TOUCH_MODE_FLICKS : TOUCH_MODE_SECTORS;
     const char *hand = Platform_GetSetting("input.touch_handed", "left");
     config.hand = (strcmp(hand, "left") == 0 || strcmp(hand, "1") == 0) ? TOUCH_HAND_LEFT : TOUCH_HAND_RIGHT;
     // Pause, camera and gears: a tablet has no keys for them.
     const char *buttons = Platform_GetSetting("input.touch_buttons", "auto");
     config.buttons = strcmp(buttons, "auto") == 0 ? IosTouchNavigation()
                                                   : strcmp(buttons, "on") == 0 || strcmp(buttons, "1") == 0;
-    // How far the steering thumb goes for full lock: 14, 17.5 or 22 mm on an 11-inch iPad. The arrow keys:
-    // 17, 22 or 26 mm from the line between them.
+    // How far the steering thumb goes for full lock: 14, 17.5 or 22 mm on an 11-inch iPad. The flicks: 12, 16
+    // or 22 mm of quick movement.
     const char *travel = Platform_GetSetting("input.touch_travel", "medium");
     if (strcmp(travel, "short") == 0 || strcmp(travel, "0") == 0)
-        config.steerFullDeflection = 0.09f, config.keysFull = 17.0f;
+        config.steerFullDeflection = 0.09f, config.flickFull = 12.0f;
     else if (strcmp(travel, "long") == 0 || strcmp(travel, "2") == 0)
-        config.steerFullDeflection = 0.143f, config.keysFull = 26.0f;
+        config.steerFullDeflection = 0.143f, config.flickFull = 22.0f;
     // How the steering grows over that travel: half way gives 50, 33, 22, 14 or 9 % of lock, the end always full lock.
     static const struct { const char *name; float gentle; } curves[] = {
         {"straight", 1.0f}, {"mild", 1.6f}, {"medium", 2.2f}, {"strong", 2.8f}, {"extreme", 3.5f}};

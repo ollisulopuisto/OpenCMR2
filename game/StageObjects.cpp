@@ -12787,7 +12787,7 @@ void SurfaceSound_UpdateNearestNetworkCarEngines(void)
 int AutoGear_SteeringLock(Car *pCar);   // TrackCollision.cpp
 
 // PORT: a thumbstick's travel (eased steering, a gamepad's, steeringInputMode
-// 1; also the arrow keys on a touch screen, below) spread over the lock by speed, so that each part of the travel serves an
+// 1; also the flicks on a touch screen, below) spread over the lock by speed, so that each part of the travel serves an
 // equal share of the steering drivers do at that speed, while its end still
 // gives full lock, as a key held long enough does. Fitted on the 24 recorded
 // runs of the super specials (three difficulties, both sides, 74,000 steps
@@ -12812,7 +12812,7 @@ int StageObject_ShapeThumbstickSteering(int value, int speed)
     return value + FixMul(FixMul(value, value) - value, blend);
 }
 
-// PORT: the arrow keys on a touch screen (input.touch_mode 3) turn the front wheels as real ones do. A thumb asks for any angle at once and
+// PORT: the flicks of a touch screen turn the front wheels as the arrow keys do. A thumb asks for any angle at once and
 // holds it; a key builds the turn up and lets the wheels run back when it goes. Measured on the owner's own drive with
 // keys (Finland 1, 4,400 steps, 26 December 2026), in degrees per 40 ms step:
 //  - out 2.1 from straight ahead, less as they turn, 1.0 from 13 degrees on;

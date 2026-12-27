@@ -7,7 +7,7 @@
  * behavior is unit-testable off device.
  *
  * Two modes:
- *  - TOUCH_MODE_FLICKS: one thumb has two arrow keys with a line between them, the other rests for gas (FlickLever.h).
+ *  - TOUCH_MODE_FLICKS: one thumb steers with quick moves to the side, the other rests for gas (FlickLever.h).
  *  - TOUCH_MODE_SECTORS (the standard): one thumb only steers, dragged left
  *    or right from wherever it lands; up and down mean nothing. For the
  *    other thumb the gas, on for as long as it is down, and four sectors
@@ -89,8 +89,7 @@ struct TouchConfig {
 
     // Flicks mode (FlickLever.h). The steering thumb's half of the screen follows `hand`.
     float millimetre = 0.0064f;         // in short edges
-    float keysLine = 31.0f;             // mm from the edge of the screen to the line between the arrow keys: where the owner's thumb lands
-    float keysFull = 22.0f;             // mm from that line for all the turn the speed allows (input.touch_travel)
+    float flickFull = 16.0f;            // mm of flick for all the turn the speed allows, if the wheels had the time (input.touch_travel)
     float brakeGasMs = 600.0f;          // the brake leaves the gas on for so long: with keys the owner never lets go for a short one
 
     float buttonRadius = 0.045f;       // drawn pause/camera/gear buttons
@@ -226,13 +225,11 @@ private:
     // Where each thumb landed last.
     struct Place { bool seen = false; float x = 0.0f, y = 0.0f; } m_steerPlace, m_pedalPlace;
     struct FlickThumb { bool held = false; float y = 0.60f; } m_flick[2];
-    ThumbKeys m_wheel;
+    ThumbTaps m_wheel;
     FlickPedal m_pedal;
     void LandFlick(int side, float x, float y);
     double m_ms = 0.0;
-    // The line between the arrow keys, and how far right of it a thumb is. By the screen, not the picture: that is where hands hold it.
-    float KeysLine() const { const float in = m_config.keysLine * m_config.millimetre / m_unitsX; return FlickSteerSide() == 0 ? in : 1.0f - in; }
-    float KeysMm(float x) const { return (x - KeysLine()) * m_unitsX / m_config.millimetre; }
+    float RightMm(float x) const { return x * m_unitsX / m_config.millimetre; }
     float UpMm(float y) const { return -y * m_unitsY / m_config.millimetre; }
     // Window sides in short edges, and the picture inside the window.
     float m_unitsX = 1.0f, m_unitsY = 1.0f;

@@ -28,7 +28,7 @@ extern void FrontendMenu_ReturnToParent(Menu *pMenu, int param);
 extern void FrontendScroller_UpdateMain(Menu *pMenu);
 extern void FrontendMenu_DrawOptions(Menu *pMenu);
 
-static const char *TouchModeText(int v) { return v == 1 ? "buttons" : v == 0 ? "rails" : v == 3 ? "keys" : "sectors"; }
+static const char *TouchModeText(int v) { return v == 1 ? "buttons" : v == 0 ? "rails" : v == 3 ? "flicks" : "sectors"; }
 // Stored as the hand the layout is for: "left" (1) steers with the right thumb and has the pedals on the left.
 static const char *TouchHandText(int v) { return v == 1 ? "right" : "left"; }
 static const char *TouchPadsText(int v) { return v == 1 ? "on" : v == 2 ? "off" : "auto"; }
@@ -47,7 +47,7 @@ static void FrontendMenu_RefreshTouchRows(void)
 {
     sprintf(s_travelRow, "Steering travel: %s", TouchTravelText(Sys_GetOption("input.touch_travel", 1)));
     if (Sys_GetOption("input.touch_mode", 2) == 3)
-        sprintf(s_curveRow, "Steering curve: not with keys");
+        sprintf(s_curveRow, "Steering curve: not with flicks");
     else
         sprintf(s_curveRow, "Steering curve: %s", TouchCurveText(Sys_GetOption("input.touch_curve", 2)));
     sprintf(s_responseRow, "Steering response: %s", TouchResponseText(Sys_GetOption("input.touch_response", 0)));
@@ -70,7 +70,7 @@ void FrontendMenu_CycleTouchMode(Menu *m, MenuItem *item) { FrontendMenu_CycleTo
 void FrontendMenu_CycleTouchTravel(Menu *m, MenuItem *item) { FrontendMenu_CycleTouchSetting(m, item, "input.touch_travel", 3, 1); }
 void FrontendMenu_CycleTouchCurve(Menu *m, MenuItem *item)
 {
-    if (Sys_GetOption("input.touch_mode", 2) != 3)   // the keys have no curve: nothing changes unseen
+    if (Sys_GetOption("input.touch_mode", 2) != 3)   // the flicks have no curve: nothing changes unseen
         FrontendMenu_CycleTouchSetting(m, item, "input.touch_curve", 5, 2);
 }
 void FrontendMenu_CycleTouchResponse(Menu *m, MenuItem *item) { FrontendMenu_CycleTouchSetting(m, item, "input.touch_response", 2); }
