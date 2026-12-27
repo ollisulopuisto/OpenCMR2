@@ -5,6 +5,7 @@
 #include "port/audio.h"
 #include "port/sys.h"
 
+#include <cmath>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
