@@ -741,11 +741,14 @@ static inline void bink_idct_col(int *dest, const int32_t *src)
     }
 }
 
+unsigned g_idctBlocks;
+
 static void bink_idct_c(int32_t *block)
 {
     int i;
     int temp[64];
 
+    ++g_idctBlocks;
     for (i = 0; i < 8; i++)
         bink_idct_col(&temp[i], &block[i]);
     for (i = 0; i < 8; i++) {
@@ -767,6 +770,8 @@ static void bink_idct_put_c(uint8_t *dest, int linesize, int32_t *block)
 {
     int i;
     int temp[64];
+
+    ++g_idctBlocks;
     for (i = 0; i < 8; i++)
         bink_idct_col(&temp[i], &block[i]);
     for (i = 0; i < 8; i++) {
@@ -774,6 +779,21 @@ static void bink_idct_put_c(uint8_t *dest, int linesize, int32_t *block)
     }
 }
 
+
+// A block with no AC coefficients needs no transform: the column pass leaves
+// only column zero, and the row pass repeats its value across every row. The
+// decoder already knows the coefficient count, so this is decided per block
+// without looking at the coefficients again.
+void PutDcBlock(uint8_t *dst, int stride, int32_t dc) {
+    const uint8_t value = uint8_t((dc + 0x7F) >> 8);
+    for (int y = 0; y < 8; ++y) std::memset(dst + y * stride, value, 8);
+}
+
+void AddDcBlock(uint8_t *dst, int stride, int32_t dc) {
+    const int value = (dc + 0x7F) >> 8;
+    for (int y = 0; y < 8; ++y)
+        for (int x = 0; x < 8; ++x) dst[y * stride + x] += value;
+}
 
 void CopyBlock(uint8_t *dst, const uint8_t *src, int stride) {
     for (int y = 0; y < 8; ++y) std::memcpy(dst + y * stride, src + y * stride, 8);
@@ -845,8 +865,14 @@ void DecodePlane(VideoState &s, Bits &bits, int index, bool chroma) {
                 Require(q >= 0 && q < 16, "invalid Bink DCT quantizer");
                 unquantize_dct_coeffs(block, type == INTRA_BLOCK ? bink_intra_quant[q] : bink_inter_quant[q],
                                       count, indices, bink_scan);
-                if (type == INTRA_BLOCK) bink_idct_put_c(dst, pitch, block);
-                else bink_idct_add_c(dst, pitch, block);
+                if (type == INTRA_BLOCK) {
+                    if (count == 0) PutDcBlock(dst, pitch, block[0]);
+                    else bink_idct_put_c(dst, pitch, block);
+                } else if (count == 0) {
+                    AddDcBlock(dst, pitch, block[0]);
+                } else {
+                    bink_idct_add_c(dst, pitch, block);
+                }
                 break;
             }
             case FILL_BLOCK: {
@@ -1208,4 +1234,6 @@ bool Decoder::Decode(Frame &frame) {
 }
 const Info &Decoder::GetInfo() const { return impl->info; }
 const std::string &Decoder::Error() const { return impl->error; }
+unsigned IdctBlockCount() { return g_idctBlocks; }
+
 } // namespace Bink
