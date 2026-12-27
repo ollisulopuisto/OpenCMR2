@@ -900,6 +900,45 @@ void DecodePlane(VideoState &s, Bits &bits, int index, bool chroma) {
 }
 
 uint8_t Clamp(int value) { return uint8_t(std::clamp(value, 0, 255)); }
+struct ChromaTerms {
+    int b, g, r;
+};
+ChromaTerms Chroma(uint8_t uByte, uint8_t vByte)
+{
+    const int u = int(uByte) - 128, v = int(vByte) - 128;
+    return {516 * u + 128, -100 * u - 208 * v + 128, 409 * v + 128};
+}
+void PutBgrx(uint8_t *dst, uint8_t y, ChromaTerms chroma)
+{
+    const int luma = 298 * std::max(int(y) - 16, 0);
+    dst[0] = Clamp((luma + chroma.b) >> 8);
+    dst[1] = Clamp((luma + chroma.g) >> 8);
+    dst[2] = Clamp((luma + chroma.r) >> 8);
+    dst[3] = 255;
+}
+// BIKi chroma is 4:2:0. One chroma sample supplies two luma pixels
+// on each of two rows, except at odd-sized frame edges.
+template<bool twoRows>
+void ConvertRows(const VideoState &s, unsigned y, uint8_t *dst)
+{
+    const auto *luma = s.planes[0].current.data() + y * s.planes[0].stride;
+    const auto *u = s.planes[1].current.data() + (y / 2) * s.planes[1].stride;
+    const auto *v = s.planes[2].current.data() + (y / 2) * s.planes[2].stride;
+    const auto put = [&](unsigned x, ChromaTerms c) {
+        PutBgrx(dst + 4 * x, luma[x], c);
+        if constexpr (twoRows)
+            PutBgrx(dst + 4 * (s.width + x), luma[s.planes[0].stride + x], c);
+    };
+    unsigned x = 0;
+    for (; x + 1 < s.width; x += 2) {
+        const auto c = Chroma(u[x / 2], v[x / 2]);
+        put(x, c);
+        put(x + 1, c);
+    }
+    if (x < s.width)
+        put(x, Chroma(u[x / 2], v[x / 2]));
+}
+
 void DecodeVideo(VideoState &s, const uint8_t *data, size_t bytes, Frame &frame) {
     Bits bits(data, bytes);
     if (s.alpha) { bits.Read(32); DecodePlane(s, bits, 3, false); }
@@ -908,18 +947,11 @@ void DecodeVideo(VideoState &s, const uint8_t *data, size_t bytes, Frame &frame)
     DecodePlane(s, bits, 2, true); // BIKi stores V before U.
     DecodePlane(s, bits, 1, true);
     frame.bgrx.resize(size_t(s.width) * s.height * 4);
-    for (unsigned y = 0; y < s.height; ++y) {
-        for (unsigned x = 0; x < s.width; ++x) {
-            int luma = std::max(int(s.planes[0].current[y * s.planes[0].stride + x]) - 16, 0);
-            int u = int(s.planes[1].current[(y / 2) * s.planes[1].stride + x / 2]) - 128;
-            int v = int(s.planes[2].current[(y / 2) * s.planes[2].stride + x / 2]) - 128;
-            uint8_t *dst = frame.bgrx.data() + (size_t(y) * s.width + x) * 4;
-            dst[0] = Clamp((298 * luma + 516 * u + 128) >> 8);
-            dst[1] = Clamp((298 * luma - 100 * u - 208 * v + 128) >> 8);
-            dst[2] = Clamp((298 * luma + 409 * v + 128) >> 8);
-            dst[3] = 255;
-        }
-    }
+    unsigned y = 0;
+    for (; y + 1 < s.height; y += 2)
+        ConvertRows<true>(s, y, frame.bgrx.data() + size_t(y) * s.width * 4);
+    if (y < s.height)
+        ConvertRows<false>(s, y, frame.bgrx.data() + size_t(y) * s.width * 4);
     for (Plane &plane : s.planes) plane.previous.swap(plane.current);
 }
 
