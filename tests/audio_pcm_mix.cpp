@@ -54,9 +54,10 @@ static bool CheckMix(int bits, int channels, DWORD frequency, bool loop, double 
     return false;
 }
 
-// Optional local timing: pass a mono cutoff in ns per buffer-frame.
-// CTest does not impose a timing target on other machines.
-static bool Benchmark(double maxNs)
+// Optional local timing: prints ns per buffer-frame for each format. No
+// cutoff: absolute millisecond lines only hold on the machine that measured
+// them. The ratio check below is the part that has to hold anywhere.
+static void Benchmark()
 {
     constexpr int frames = 512, passes = 12000;
     // Use one format-agnostic entry point, as the callback does.
@@ -67,7 +68,6 @@ static bool Benchmark(double maxNs)
     std::array<BYTE, 2048> octets;
     for (int i = 0; i < int(octets.size()); ++i)
         octets[i] = BYTE(i * 113);
-    bool withinBudget = true;
     for (int channels : {1, 2}) {
         for (int bits : {8, 16}) {
             auto *bytes = bits == 16 ? reinterpret_cast<BYTE *>(words.data()) : octets.data();
@@ -87,11 +87,93 @@ static bool Benchmark(double maxNs)
             }
             std::sort(timing.begin(), timing.end());
             printf("%d-bit %d-channel: %.3f ns/buffer-frame (sum %.9g)\n", bits, channels, timing[3], sum);
-            if (channels == 1 && maxNs > 0 && timing[3] > maxNs)
-                withinBudget = false;
         }
     }
-    return withinBudget;
+}
+
+
+// Output-rate voices need no interpolation: sample n of the buffer is sample
+// n of the mix. This reference does exactly that, with the same gain, wrap
+// and end-of-buffer rules the mixer uses, so the production path can be
+// checked against it for identical output and for time on this host.
+static void MixUnityReference(AudioBuffer *b, const Sint16 *data, DWORD total, float *out, int frames)
+{
+    double position = b->position;
+    const float gain = b->gain;
+    for (int i = 0; i < frames; ++i) {
+        if (position >= total) {
+            if (!b->loop) {
+                b->playing = false;
+                b->position = 0.0;
+                return;
+            }
+            position = fmod(position, double(total));
+        }
+        const DWORD frame = DWORD(position);
+        const float left = data[frame * 2] / 32768.0f;
+        out[i * 2] += left * gain;
+        out[i * 2 + 1] += (data[frame * 2 + 1] / 32768.0f) * gain;
+        position += 1.0;
+    }
+    b->position = position;
+}
+
+// A voice already at the output rate must mix bit-identically to the
+// reference, and must not cost more than a fixed ratio of it. The ratio is
+// measured in this process, on this host, in the same pass: no absolute
+// millisecond line, so the documented command reproduces anywhere.
+static bool UnityRate(double maxRatio)
+{
+    constexpr int frames = 512, passes = 4000;
+    constexpr DWORD total = 4096;
+    std::array<Sint16, total * 2> words;
+    for (int i = 0; i < int(words.size()); ++i)
+        words[i] = Sint16((i * 1873) % 65536 - 32768);
+    AudioData pcm{reinterpret_cast<BYTE *>(words.data()), DWORD(words.size() * sizeof(Sint16)),
+                  DWORD(s_outputRate), 16, 2, 1};
+    // One pass of each, same start state, compared for identical bytes.
+    std::array<float, frames * 2> produced{}, reference{};
+    produced.fill(0.125f);
+    reference.fill(0.125f);
+    AudioBuffer a{&pcm, true, true, 0.0, pcm.sampleRate, 0.42f};
+    AudioBuffer b{&pcm, true, true, 0.0, pcm.sampleRate, 0.42f};
+    MixBuffer(&a, produced.data(), frames);
+    MixUnityReference(&b, words.data(), total, reference.data(), frames);
+    if (memcmp(produced.data(), reference.data(), sizeof(produced)) != 0 || a.position != b.position ||
+        a.playing != b.playing) {
+        fputs("Output-rate mix differs from the reference\n", stderr);
+        return false;
+    }
+    std::array<double, 7> production, baseline;
+    float sum = 0;
+    for (size_t pass = 0; pass < production.size(); ++pass) {
+        for (int which = 0; which < 2; ++which) {
+            AudioBuffer buffer{&pcm, true, true, 0.0, pcm.sampleRate, 0.42f};
+            std::array<float, frames * 2> out;
+            const auto begin = std::chrono::steady_clock::now();
+            for (int i = 0; i < passes; ++i) {
+                out.fill(0);
+                if (which == 0)
+                    MixBuffer(&buffer, out.data(), frames);
+                else
+                    MixUnityReference(&buffer, words.data(), total, out.data(), frames);
+                sum += out[(unsigned(i) * 13) % out.size()];
+            }
+            const double ns = std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - begin).count() /
+                              (passes * frames);
+            (which == 0 ? production : baseline)[pass] = ns;
+        }
+    }
+    std::sort(production.begin(), production.end());
+    std::sort(baseline.begin(), baseline.end());
+    const double ratio = production[3] / baseline[3];
+    printf("output-rate stereo: production %.3f ns/frame, reference %.3f ns/frame, ratio %.2f (sum %.9g)\n",
+           production[3], baseline[3], ratio, sum);
+    if (maxRatio > 0 && ratio > maxRatio) {
+        fprintf(stderr, "output-rate mix costs %.2fx the reference (limit %.2fx)\n", ratio, maxRatio);
+        return false;
+    }
+    return true;
 }
 
 int main(int argc, char **argv)
@@ -113,8 +195,13 @@ int main(int argc, char **argv)
         fputs("Partial PCM frame changed the mix or cursor\n", stderr);
         return 1;
     }
-    if (argc > 1 && !Benchmark(strtod(argv[1], nullptr)))
-        return 1;
+    if (argc > 1) {
+        Benchmark();
+        // Optional local check: the documented command passes a ratio, not a
+        // millisecond line, so it holds on any machine.
+        if (!UnityRate(argc > 2 ? strtod(argv[2], nullptr) : 1.25))
+            return 1;
+    }
     puts("PCM mix: exact stereo output and cursor parity across formats and callback boundaries");
     return 0;
 }
