@@ -100,6 +100,37 @@ void MixPCM(AudioBuffer *b, float *out, int frames, const Sample *data, DWORD to
     b->position = position;
 }
 
+// A voice already at the output rate plays sample n as output frame n, and
+// a position that starts whole stays whole (one is added per frame), so the
+// interpolation weight is zero for the whole call: read the sample, scale it
+// and add it. The same gain, wrap and end-of-buffer rules as MixPCM, and the
+// same float expression for each output sample, so the result is identical.
+template <int channels, typename Sample>
+void MixUnity(AudioBuffer *b, float *out, int frames, const Sample *data, DWORD total)
+{
+    DWORD frame = (DWORD)b->position;
+    const float gain = b->gain;
+    const bool loop = b->loop;
+    for (int i = 0; i < frames; i++) {
+        if (frame >= total) {
+            if (!loop) {
+                b->playing = false;
+                b->position = 0.0;
+                return;
+            }
+            frame %= total;
+        }
+        const float left = PCMFloat(data[frame * channels]) * gain;
+        out[i * 2] += left;
+        if constexpr (channels == 2)
+            out[i * 2 + 1] += PCMFloat(data[frame * channels + 1]) * gain;
+        else
+            out[i * 2 + 1] += left;
+        frame++;
+    }
+    b->position = frame;
+}
+
 // Mixes one buffer's audio into the output mix.
 void MixBuffer(AudioBuffer *b, float *out, int frames)
 {
@@ -110,17 +141,21 @@ void MixBuffer(AudioBuffer *b, float *out, int frames)
         return;
     }
     const double step = (double)b->frequency / s_outputRate;
+    // Whole position at the output rate: no resampling and no interpolation
+    // weight to compute. A fractional start keeps the interpolating path,
+    // which then keeps that fraction for the whole call.
+    const bool unity = step == 1.0 && b->position == std::floor(b->position);
     // Audio_CreateBuffer accepts only these four layouts; duplicates share it.
     if (d->bits == 16) {
         const auto *data = reinterpret_cast<const Sint16 *>(d->bytes);
         if (d->channels == 1)
-            MixPCM<1>(b, out, frames, data, total, step);
+            unity ? MixUnity<1>(b, out, frames, data, total) : MixPCM<1>(b, out, frames, data, total, step);
         else
-            MixPCM<2>(b, out, frames, data, total, step);
+            unity ? MixUnity<2>(b, out, frames, data, total) : MixPCM<2>(b, out, frames, data, total, step);
     } else if (d->channels == 1) {
-        MixPCM<1>(b, out, frames, d->bytes, total, step);
+        unity ? MixUnity<1>(b, out, frames, d->bytes, total) : MixPCM<1>(b, out, frames, d->bytes, total, step);
     } else {
-        MixPCM<2>(b, out, frames, d->bytes, total, step);
+        unity ? MixUnity<2>(b, out, frames, d->bytes, total) : MixPCM<2>(b, out, frames, d->bytes, total, step);
     }
 }
 
