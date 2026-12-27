@@ -1,3 +1,13 @@
+# iPad: the steering thumb slides, it does not press (27 December 2026)
+
+"WAY too oversensitive", after the change below. The recording (30 s): the steering thumb never left the glass. It slid between the sides in one
+touch of 24 s, and each pass over the line jumped to 0.45 of the turn and grew while held: wheels straight 17 % of the time (keys 51), turns of
+17 degrees in the middle (keys 8). Now (ThumbKeys, src/input/FlickLever.h) the turn starts from nothing at the line and grows with the power 1.5 of
+the way out, all of it at 22 mm (17 or 26 by input.touch_travel); holding adds nothing. The recorded thumb played through it: peaks of 4, 6, 13
+and 21 degrees at the quarters and the last tenth, 44 % straight (keys 6, 8, 12, 16; before 13, 17, 27, 32). The same replay of the old rule
+gives what was recorded within a degree; it cannot say how the thumb would have moved with the new one.
+Tests: touch_flicks. UNVERIFIED: feel.
+
 # iPad: two arrow keys under the steering thumb instead of swipes (27 December 2026)
 
 "Ugh terrible", after the change below. The recorded runs say why no tuning of swipes gets there: a new turn took a lift, a landing and a

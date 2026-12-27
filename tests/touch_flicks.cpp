@@ -66,31 +66,39 @@ static void Run(bool mirrored)
     }
     for (float way : {-1.f, 1.f}) {   // A touch steers at once, without moving: to its side of the line, harder the farther out.
         float before = 0;
-        for (float mm : {2.f, 6.f, 12.f, 18.f}) {
+        const struct { float mm, least, most; } places[] = {{3, .001f, .05f}, {6, .05f, .15f}, {10, .2f, .33f}, {16, .5f, .65f}, {22, .999f, 1}};
+        for (const auto &place : places) {      // little near the line: the keys' middle turn, 8 degrees, is some 10 mm out
             Drive drive(mirrored);
             auto turn = [&] { return drive.t.Input().steer * way; };
             drive.Down(Drive::PEDAL);
-            drive.at[0] = mm * way;
+            drive.at[0] = place.mm * way;
             drive.Down(Drive::STEER);
             const float now = turn();
-            CHECK(now > before + .1f && now > .4f && now <= 1 && drive.t.Input().accelerate == 1 && drive.t.Input().brake == 0);
+            CHECK(now > before && now >= place.least && now <= place.most && drive.t.Input().accelerate == 1 && drive.t.Input().brake == 0);
             before = now;
-            // Holding adds up to half as much again, to the end and no farther.
-            drive.Wait(300);
-            CHECK(turn() > now * 1.1f || turn() == 1);
             drive.Wait(2000);
-            const float held = turn();
-            CHECK(std::fabs(held - std::fmin(1.f, now * 1.5f)) < .01f);
-            // Rolled over the line it is the other key, from the start; on the line it is straight.
-            drive.at[0] = 0; drive.t.PointerMove(1, drive.X(0), drive.Y(0));
-            CHECK(turn() == 0);
-            drive.at[0] = -mm * way; drive.t.PointerMove(1, drive.X(0), drive.Y(0));
+            CHECK(turn() == now);               // a thumb that rests asks for no more
+            drive.at[0] = -place.mm * way; drive.t.PointerMove(1, drive.X(0), drive.Y(0));
             CHECK(std::fabs(turn() + now) < .01f);
         }
-        if (before < .999f) { std::fprintf(stderr, "the far end is not all of the turn\n"); std::exit(1); }
+        {   // The thumb slides from side to side all stage long: nowhere on the way does the turn jump.
+            Drive drive(mirrored);
+            drive.at[0] = -22 * way;
+            drive.Down(Drive::STEER);
+            float last = drive.t.Input().steer * way;
+            CHECK(last < -.999f);
+            while (drive.at[0] * way < 22) {
+                drive.at[0] += .5f * way; drive.ms += 8; drive.t.SetTime(drive.ms);
+                drive.t.PointerMove(1, drive.X(0), drive.Y(0));
+                const float now = drive.t.Input().steer * way;
+                CHECK(now >= last && now - last < .045f);
+                last = now;
+            }
+            CHECK(last > .999f);
+        }
         {   // Slow moves count as any: farther out while held turns more.
             Drive drive(mirrored);
-            drive.at[0] = 4 * way;
+            drive.at[0] = 8 * way;
             drive.Down(Drive::STEER); drive.Wait(1000);
             const float near = drive.t.Input().steer * way;
             drive.Move(3 * way, 0, 900);
@@ -114,7 +122,7 @@ static void Run(bool mirrored)
         CHECK(drive.t.Input().brake == 1 && drive.t.Input().accelerate == 0 && !drive.t.Input().handbrake);   // a long one does not
         drive.Wait(3000);
         CHECK(drive.t.Input().brake == 1);                                // for as long as it takes to back out of the trees
-        drive.Steer(16);
+        drive.Steer(22);
         CHECK(drive.t.Input().brake == 1 && drive.t.Input().steer > .8f); // and the other thumb steers meanwhile
         drive.Pedal(24, 140);
         CHECK(drive.t.Input().brake == 0 && drive.t.Input().accelerate == 1 && !drive.t.Input().handbrake);
@@ -147,10 +155,10 @@ static void Run(bool mirrored)
     {   // A thumb that stays holds the turn. Letting go lets go.
         Drive drive(mirrored);
         drive.Down(Drive::STEER); drive.Down(Drive::PEDAL);
-        drive.Steer(16);
+        drive.Steer(22);
         CHECK(drive.t.Input().steer > .8f);
         drive.Wait(1500);
-        CHECK(drive.t.Input().steer == 1 && drive.t.Input().accelerate == 1);
+        CHECK(drive.t.Input().steer > .999f && drive.t.Input().accelerate == 1);
         drive.Up(Drive::STEER);
         CHECK(drive.t.Input().steer == 0 && drive.t.Input().accelerate == 1);   // the other thumb still gives gas
         drive.at[0] = 0;
@@ -178,9 +186,9 @@ static void Run(bool mirrored)
         CHECK(drive.t.FlickPad(steer).anchorY < drive.Y(Drive::STEER) - .1f);   // above the thumb, not under it
         drive.Steer(-7);
         const float first = drive.t.FlickPad(steer).cross;
-        CHECK(first < -.4f && first > -.9f && drive.t.FlickPad(pedal).cross == 0);
-        drive.Wait(300);
-        CHECK(drive.t.FlickPad(steer).cross < first * 1.1f);      // it grows while the thumb stays
+        CHECK(std::fabs(first - drive.t.Input().steer) < .001f && first < -.1f && first > -.2f && drive.t.FlickPad(pedal).cross == 0);
+        drive.Steer(-7);
+        CHECK(drive.t.FlickPad(steer).cross < first * 2);         // it grows as the thumb goes out
         drive.Pedal(-9);
         CHECK(drive.t.FlickPad(pedal).sector == (TouchControls::FLICK_BRAKE | TouchControls::FLICK_GAS));   // both, while both are on
         drive.t.SetTime(drive.ms + 700);

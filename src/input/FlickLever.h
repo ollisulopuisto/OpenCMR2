@@ -66,19 +66,18 @@ private:
     double lastMs = 0.0;
 };
 
-// The steering: millimetres right of the line between the two keys.
+// The steering: millimetres right of the line. The thumb stays down for a whole stage and slides across, so the turn
+// starts from nothing at the line: a step there throws the car from side to side.
 struct ThumbKeys {
-    static constexpr float kLine = 1.5f;        // mm: on the line is straight ahead; rolled over, it is no stop
-    static constexpr float kNear = 0.45f;       // the turn right beside the line, of all the speed allows; all of it at `full` mm
-    static constexpr float kGrow = 0.5f;        // holding adds up to this share...
-    static constexpr float kGrowMs = 800.0f;    // ...over so long
+    static constexpr float kLine = 1.5f;        // mm: on the line is straight ahead
+    static constexpr float kSoft = 1.5f;        // the power of the way out to `full` mm: half way is a third of the turn
     static constexpr float kLeastMs = 80.0f;    // a touch lifted at once still turns the wheels for two steps
 
     void Reset() { *this = ThumbKeys(); }
     void Put(float at, double ms, float full)   // lands or moves
     {
         const float out = fabsf(at) - kLine;
-        const float now = out < 0.0f ? 0.0f : copysignf(kNear + (1.0f - kNear) * fminf(1.0f, out / (full - kLine)), at);
+        const float now = out < 0.0f ? 0.0f : copysignf(powf(fminf(1.0f, out / (full - kLine)), kSoft), at);
         if (now != 0.0f && now * key <= 0.0f) {
             sinceMs = ms;
             tap = 0.0f;
@@ -91,16 +90,15 @@ struct ThumbKeys {
             tap = key;
         key = 0.0f;
     }
-    float Turn(double ms) const                 // -1..1
+    float Turn(double ms) const                 // -1..1, of all the speed allows
     {
-        const float turn = key != 0.0f ? key : ms < sinceMs + kLeastMs ? tap : 0.0f;
-        return fminf(fmaxf(turn * (1.0f + kGrow * fminf(1.0f, (float)(ms - sinceMs) / kGrowMs)), -1.0f), 1.0f);
+        return key != 0.0f ? key : ms < sinceMs + kLeastMs ? tap : 0.0f;
     }
 
 private:
-    float key = 0.0f;                           // the key under the thumb, and how hard
-    float tap = 0.0f;                           // the one just lifted
-    double sinceMs = -1.0e9;                    // when it went down
+    float key = 0.0f;                           // how hard the thumb steers
+    float tap = 0.0f;                           // the turn just let go
+    double sinceMs = -1.0e9;                    // when it began
 };
 
 // The other thumb: up is plus.

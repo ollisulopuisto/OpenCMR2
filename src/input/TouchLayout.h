@@ -90,7 +90,7 @@ struct TouchConfig {
     // Flicks mode (FlickLever.h). The steering thumb's half of the screen follows `hand`.
     float millimetre = 0.0064f;         // in short edges
     float keysLine = 31.0f;             // mm from the edge of the screen to the line between the arrow keys: where the owner's thumb lands
-    float keysFull = 18.0f;             // mm from that line for all the turn the speed allows (input.touch_travel)
+    float keysFull = 22.0f;             // mm from that line for all the turn the speed allows (input.touch_travel)
     float brakeGasMs = 600.0f;          // the brake leaves the gas on for so long: with keys the owner never lets go for a short one
 
     float buttonRadius = 0.045f;       // drawn pause/camera/gear buttons
