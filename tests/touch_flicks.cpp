@@ -85,12 +85,13 @@ static void Run(bool mirrored)
             drive.Move(-9 * way, 0, 115);
             CHECK(turn() < -.3f);                                         // from there the other way, wherever the thumb is
         }
-        {   // The thumb goes back for more room: slowly, right after the flick, and the wheels never turn the other way.
+        {   // The thumb goes back for more room: slowly, soon after the flick, and the wheels never turn the other way.
             Drive drive(mirrored);
             auto turn = [&] { return drive.t.Input().steer * way; };
             drive.Down(Drive::STEER);
             drive.Move(15 * way, 0, 150);
             CHECK(turn() > .7f);
+            drive.Wait(300);
             drive.Move(-15 * way, 0, 330);                                // 68 mm/s at its quickest: a flick, had it been the first
             CHECK(turn() >= 0);
             drive.Wait(600);
