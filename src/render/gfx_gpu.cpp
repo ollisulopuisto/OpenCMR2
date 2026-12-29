@@ -299,6 +299,8 @@ struct Executor : GfxExecutor {
     SDL_GPUTexture *white2D = nullptr, *whiteCube = nullptr;
     std::unordered_map<uint32_t, SDL_GPUGraphicsPipeline *> pipelines;
     std::unordered_map<uint32_t, SDL_GPUSampler *> samplers;
+    SDL_GPUSampler *samplerCache[256] = {};   // direct-mapped fast path for active anisotropy
+    int samplerCacheAniso = -1;
     bool bcSupported = true;
     bool presentModeVsync = true;
     // OpenCMR2: video.anisotropy defaults to 8 (the original sampled without
@@ -2065,29 +2067,38 @@ struct Executor : GfxExecutor {
     SDL_GPUSampler *Sampler(const GfxStageState &stage)
     {
         int aniso = anisotropy;
-        uint32_t key = (uint32_t)(stage.minFilter & 3) | (uint32_t)(stage.magFilter & 3) << 2 |
-                       (uint32_t)(stage.mipFilter & 3) << 4 | (uint32_t)(stage.address & 3) << 6 |
-                       (uint32_t)(aniso & 31) << 8;
+        const uint8_t index = (uint8_t)((stage.minFilter & 3) | (stage.magFilter & 3) << 2 |
+                                        (stage.mipFilter & 3) << 4 | (stage.address & 3) << 6);
+        // Fast path: avoids 6 unordered_map hash lookups per draw in TextureBindings.
+        if (aniso == samplerCacheAniso && samplerCache[index] != nullptr)
+            return samplerCache[index];
+        uint32_t key = (uint32_t)index | (uint32_t)(aniso & 31) << 8;
         auto it = samplers.find(key);
-        if (it != samplers.end())
-            return it->second;
-        SDL_GPUSamplerCreateInfo info = {};
-        info.min_filter = stage.minFilter == GFX_FILTER_LINEAR ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
-        info.mag_filter = stage.magFilter == GFX_FILTER_LINEAR ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
-        info.mipmap_mode = stage.mipFilter == GFX_MIPFILTER_LINEAR ? SDL_GPU_SAMPLERMIPMAPMODE_LINEAR
-                                                                   : SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
-        SDL_GPUSamplerAddressMode mode = stage.address == GFX_ADDRESS_CLAMP    ? SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE
-                                         : stage.address == GFX_ADDRESS_MIRROR ? SDL_GPU_SAMPLERADDRESSMODE_MIRRORED_REPEAT
-                                                                               : SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
-        info.address_mode_u = info.address_mode_v = info.address_mode_w = mode;
-        info.min_lod = 0.0f;
-        info.max_lod = stage.mipFilter == GFX_MIPFILTER_NONE ? 0.0f : 1000.0f;
-        if (aniso > 1 && stage.mipFilter != GFX_MIPFILTER_NONE) {
-            info.enable_anisotropy = true;
-            info.max_anisotropy = (float)aniso;
+        SDL_GPUSampler *s = it != samplers.end() ? it->second : nullptr;
+        if (s == nullptr) {
+            SDL_GPUSamplerCreateInfo info = {};
+            info.min_filter = stage.minFilter == GFX_FILTER_LINEAR ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
+            info.mag_filter = stage.magFilter == GFX_FILTER_LINEAR ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
+            info.mipmap_mode = stage.mipFilter == GFX_MIPFILTER_LINEAR ? SDL_GPU_SAMPLERMIPMAPMODE_LINEAR
+                                                                       : SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+            SDL_GPUSamplerAddressMode mode = stage.address == GFX_ADDRESS_CLAMP    ? SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE
+                                             : stage.address == GFX_ADDRESS_MIRROR ? SDL_GPU_SAMPLERADDRESSMODE_MIRRORED_REPEAT
+                                                                                   : SDL_GPU_SAMPLERADDRESSMODE_REPEAT;
+            info.address_mode_u = info.address_mode_v = info.address_mode_w = mode;
+            info.min_lod = 0.0f;
+            info.max_lod = stage.mipFilter == GFX_MIPFILTER_NONE ? 0.0f : 1000.0f;
+            if (aniso > 1 && stage.mipFilter != GFX_MIPFILTER_NONE) {
+                info.enable_anisotropy = true;
+                info.max_anisotropy = (float)aniso;
+            }
+            s = SDL_CreateGPUSampler(device, &info);
+            samplers[key] = s;
         }
-        SDL_GPUSampler *s = SDL_CreateGPUSampler(device, &info);
-        samplers[key] = s;
+        if (aniso != samplerCacheAniso) {
+            memset(samplerCache, 0, sizeof(samplerCache));
+            samplerCacheAniso = aniso;
+        }
+        samplerCache[index] = s;
         return s;
     }
 
@@ -2310,9 +2321,14 @@ struct Executor : GfxExecutor {
             bindings[i * 2] = { (texture != NULL && !cube) ? texture : white2D, sampler };
             bindings[i * 2 + 1] = { (texture != NULL && cube) ? texture : whiteCube, sampler };
             GpuTexture *native = t != NULL && (t->flags & GFX_TEXTURE_VECTOR_ICON) ? Ensure(stage.texture) : NULL;
-            GfxStageState source = stage;
-            if (ScaledPoint(stage)) source.minFilter = source.magFilter = GFX_FILTER_LINEAR;
-            bindings[5 + i] = { native != NULL ? native->texture : white2D, Sampler(source) };
+            // white2D is 1x1 solid white, so reusing sampler avoids unused lookups and spurious binds.
+            SDL_GPUSampler *sourceSampler = sampler;
+            if (native != NULL) {
+                GfxStageState source = stage;
+                if (ScaledPoint(stage)) source.minFilter = source.magFilter = GFX_FILTER_LINEAR;
+                sourceSampler = Sampler(source);
+            }
+            bindings[5 + i] = { native != NULL ? native->texture : white2D, sourceSampler };
         }
         bindings[4] = { backdrop, Sampler(GfxStageState()) };
         // Directional light shadow map, bound for the fixed-function shaders.
