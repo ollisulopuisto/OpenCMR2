@@ -181,6 +181,11 @@ CHECK(run({"t","--camera-move-chase","-60"})&&e2.empty()&&t.overrides["video.cam
 
  CHECK(Platform_GetSettingInt("video.spatial_aa",0)==0&&Platform_GetSettingInt("video.metalfx_spatial",0)==0);Platform_Shutdown();
  CHECK(read(user/"opencmr2.ini")==ini);SDL_SetEnvironmentVariable(SDL_GetEnvironment(),"SDL_VIDEODRIVER","dummy",true);CHECK(Platform_Init(5,av));gpu=GPUStartupOptions::Read();CHECK(!gpu.spatialAA&&!gpu.metalFXSpatial);Platform_Shutdown();
+ std::string rs[]={"test","--data",game.string(),"--user-dir",user.string(),"--render-scale","75"};
+ char *rsArgs[7];for(int j=0;j<7;j++)rsArgs[j]=rs[j].data();
+ SDL_SetEnvironmentVariable(SDL_GetEnvironment(),"SDL_VIDEODRIVER","dummy",true);CHECK(Platform_Init(7,rsArgs));
+ CHECK(Sys_GetOption("video.render_scale",100)==75&&Platform_GetSettingInt("video.render_scale",100)==100);Platform_Shutdown();
+ CHECK(read(user/"opencmr2.ini")==ini);
  // Per-launch keys reach real gameplay polling, not persisted records/menu keys.
  write(user/"Configuration/Controller.rcf","sentinel saved controls");
  std::string bound[]={"test","--data",game.string(),"--user-dir",user.string(),"--bind-key","left=A","--bind-key","right=D"};

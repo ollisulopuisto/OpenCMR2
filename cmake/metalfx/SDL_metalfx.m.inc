@@ -3,10 +3,12 @@
 static bool OPENCMR2_MetalFXBlit(SDL_GPUCommandBuffer *commandBuffer, const SDL_GPUBlitInfo *info)
 {
     @autoreleasepool {
-        if (@available(macOS 13.0, *)) {
+        if (@available(macOS 13.0, iOS 16.0, *)) {
             MetalCommandBuffer *cmd = (MetalCommandBuffer *)commandBuffer;
             MetalRenderer *renderer = cmd->renderer;
             MetalTextureContainer *source = (MetalTextureContainer *)info->source.texture;
+            if (![MTLFXSpatialScalerDescriptor supportsDevice:renderer->device])
+                return false;
             if (cmd->renderEncoder || cmd->blitEncoder || cmd->computeEncoder ||
                 info->source.x || info->source.y || info->source.mip_level || info->source.layer_or_depth_plane ||
                 info->source.w != source->header.info.width || info->source.h != source->header.info.height ||
