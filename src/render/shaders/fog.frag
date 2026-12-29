@@ -145,6 +145,14 @@ void main()
         // pixels outside every beam (most of the frame) fetch none. textureLod
         // because the fetch sits in non-uniform control flow (no implicit
         // derivatives there; the depth texture has a single level).
+        // Precompute the monotone raw-depth cutoff for viewZ >= 1.0 once per pixel
+        // instead of dividing inside viewZFromDepth/occluderCounts for every tap x beam.
+        bool projKnown = fog.z > 0.0 && fog.w > fog.z;
+        float minOccRaw = 0.0;
+        if (projKnown) {
+            float d1 = (fog.w - fog.z * fog.w) / (fog.w - fog.z);
+            minOccRaw = extra.z > 0.5 ? d1 * 0.5 + 0.5 : d1;
+        }
         float occTap[OCC_TAPS];
         bool occReady = false;
         for (int i = 0; i < 8; i++) {
@@ -280,8 +288,12 @@ void main()
                 // a wall) the air is open, and dimming it drew a dark band
                 // up to 12 px wide round the car in replays.
                 vec4 side = vec4(depth);   // nearest evidence towards +x, -x, +y, -y
-                for (int k = 0; k < OCC_TAPS; k++)
-                    if (occluderCounts(occTap[k], segRef)) side[k % 4] = min(side[k % 4], occTap[k]);
+                // Equivalent to occluderCounts(occTap[k], segRef) with the range floor hoisted.
+                float occLo = projKnown ? minOccRaw : segRef * 0.30;
+                for (int k = 0; k < OCC_TAPS; k++) {
+                    float ot = occTap[k];
+                    if (ot < segRef && ot >= occLo) side[k % 4] = min(side[k % 4], ot);
+                }
                 float occRaw = min(max(side.x, side.y), max(side.z, side.w));
                 // Fade magnitude from view depths (relative 25%): distant
                 // skyline transitions keep the beam; a far background
