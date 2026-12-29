@@ -2118,20 +2118,31 @@ struct Executor : GfxExecutor {
             if (a.stages[i].texCoordIndex != b.stages[i].texCoordIndex ||
                 a.stages[i].textureTransform != b.stages[i].textureTransform)
                 return false;
-        return a.viewport.width == b.viewport.width && a.viewport.height == b.viewport.height &&
-               memcmp(&a.wind, &b.wind, sizeof(a.wind)) == 0 &&
-               a.screenW == b.screenW && a.screenH == b.screenH && a.lighting == b.lighting && a.colorVertex == b.colorVertex && a.specular == b.specular &&
-               a.localViewer == b.localViewer && a.normalizeNormals == b.normalizeNormals &&
-               a.diffuseSource == b.diffuseSource && a.specularSource == b.specularSource &&
-               a.ambientSource == b.ambientSource && a.emissiveSource == b.emissiveSource && a.fog == b.fog &&
-               a.fogTableMode == b.fogTableMode && a.fogVertexMode == b.fogVertexMode &&
-               a.fogStart == b.fogStart && a.fogEnd == b.fogEnd && a.ambient == b.ambient &&
-               memcmp(&a.world, &b.world, sizeof(a.world)) == 0 && memcmp(&a.view, &b.view, sizeof(a.view)) == 0 &&
-               memcmp(&a.projection, &b.projection, sizeof(a.projection)) == 0 &&
-               memcmp(a.texture, b.texture, sizeof(a.texture)) == 0 &&
-               memcmp(&a.material, &b.material, sizeof(a.material)) == 0 &&
-               memcmp(a.lightEnabled, b.lightEnabled, sizeof(a.lightEnabled)) == 0 &&
-               memcmp(a.lights, b.lights, sizeof(a.lights)) == 0;
+        if (a.viewport.width != b.viewport.width || a.viewport.height != b.viewport.height ||
+            a.screenW != b.screenW || a.screenH != b.screenH || a.lighting != b.lighting ||
+            a.normalizeNormals != b.normalizeNormals || a.fog != b.fog ||
+            a.fogTableMode != b.fogTableMode || a.fogVertexMode != b.fogVertexMode ||
+            a.fogStart != b.fogStart || a.fogEnd != b.fogEnd ||
+            memcmp(&a.wind, &b.wind, sizeof(a.wind)) != 0 ||
+            memcmp(&a.world, &b.world, sizeof(a.world)) != 0 ||
+            memcmp(&a.view, &b.view, sizeof(a.view)) != 0 ||
+            memcmp(&a.projection, &b.projection, sizeof(a.projection)) != 0)
+            return false;
+        for (int i = 0; i < 2; i++)
+            if (a.stages[i].textureTransform && memcmp(&a.texture[i], &b.texture[i], sizeof(a.texture[i])) != 0)
+                return false;
+        if (!a.lighting)
+            return true;
+        if (a.colorVertex != b.colorVertex || a.specular != b.specular || a.localViewer != b.localViewer ||
+            a.diffuseSource != b.diffuseSource || a.specularSource != b.specularSource ||
+            a.ambientSource != b.ambientSource || a.emissiveSource != b.emissiveSource ||
+            a.ambient != b.ambient || memcmp(&a.material, &b.material, sizeof(a.material)) != 0 ||
+            memcmp(a.lightEnabled, b.lightEnabled, sizeof(a.lightEnabled)) != 0)
+            return false;
+        for (int i = 0; i < 8; i++)
+            if (a.lightEnabled[i] && memcmp(&a.lights[i], &b.lights[i], sizeof(a.lights[i])) != 0)
+                return false;
+        return true;
     }
 
     // A rectangle of the screen the game draws in (Gfx_SetVirtualScreen) in
@@ -2163,31 +2174,39 @@ struct Executor : GfxExecutor {
         memcpy(u.world, &s.world, sizeof(u.world));
         memcpy(u.lightViewProj, lightViewProj, sizeof(u.lightViewProj));
         memcpy(u.projection, &s.projection, sizeof(u.projection));
-        memcpy(u.textureMatrix[0], &s.texture[0], 64);
-        memcpy(u.textureMatrix[1], &s.texture[1], 64);
-        Copy4(s.material.diffuse, u.materialDiffuse);
-        Copy4(s.material.ambient, u.materialAmbient);
-        Copy4(s.material.specular, u.materialSpecular);
-        Copy4(s.material.emissive, u.materialEmissive);
-        Color(s.ambient, u.globalAmbient);
-        u.globalAmbient[3] = s.material.power;
-        for (int i = 0; i < 8; i++) {
-            const GfxLight &l = s.lights[i];
-            LightUniform &lu = u.lights[i];
-            Copy4(l.diffuse, lu.diffuse);
-            Copy4(l.specular, lu.specular);
-            Copy4(l.ambient, lu.ambient);
-            TransformPoint(l.position, 1.0f, s.view, lu.position);
-            lu.position[3] = (float)l.type;
-            TransformPoint(l.direction, 0.0f, s.view, lu.direction);
-            lu.direction[3] = l.range > 0.0f ? l.range : 1e30f;
-            lu.attenuation[0] = l.attenuation0;
-            lu.attenuation[1] = l.attenuation1;
-            lu.attenuation[2] = l.attenuation2;
-            lu.attenuation[3] = l.falloff;
-            lu.spot[0] = cosf(l.theta * 0.5f);
-            lu.spot[1] = cosf(l.phi * 0.5f);
-            lu.spot[2] = s.lightEnabled[i] ? 1.0f : 0.0f;
+        if (s.stages[0].textureTransform) memcpy(u.textureMatrix[0], &s.texture[0], 64);
+        if (s.stages[1].textureTransform) memcpy(u.textureMatrix[1], &s.texture[1], 64);
+        // fixed3d.vert skips lighting entirely when lightFlags.x == 0 and skips lights with spot.z == 0.
+        if (s.lighting) {
+            Copy4(s.material.diffuse, u.materialDiffuse);
+            Copy4(s.material.ambient, u.materialAmbient);
+            Copy4(s.material.specular, u.materialSpecular);
+            Copy4(s.material.emissive, u.materialEmissive);
+            Color(s.ambient, u.globalAmbient);
+            u.globalAmbient[3] = s.material.power;
+            for (int i = 0; i < 8; i++) {
+                if (!s.lightEnabled[i]) continue;
+                const GfxLight &l = s.lights[i];
+                LightUniform &lu = u.lights[i];
+                Copy4(l.diffuse, lu.diffuse);
+                Copy4(l.specular, lu.specular);
+                Copy4(l.ambient, lu.ambient);
+                lu.position[3] = (float)l.type;
+                TransformPoint(l.direction, 0.0f, s.view, lu.direction);
+                if (l.type != GFX_LIGHT_DIRECTIONAL) {
+                    TransformPoint(l.position, 1.0f, s.view, lu.position);
+                    lu.direction[3] = l.range > 0.0f ? l.range : 1e30f;
+                    lu.attenuation[0] = l.attenuation0;
+                    lu.attenuation[1] = l.attenuation1;
+                    lu.attenuation[2] = l.attenuation2;
+                    lu.attenuation[3] = l.falloff;
+                    if (l.type == GFX_LIGHT_SPOT) {
+                        lu.spot[0] = cosf(l.theta * 0.5f);
+                        lu.spot[1] = cosf(l.phi * 0.5f);
+                    }
+                }
+                lu.spot[2] = 1.0f;
+            }
         }
         u.lightFlags[0] = s.lighting;
         u.lightFlags[1] = s.colorVertex;
