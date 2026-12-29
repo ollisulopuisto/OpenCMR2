@@ -741,11 +741,14 @@ static inline void bink_idct_col(int *dest, const int32_t *src)
     }
 }
 
+unsigned g_idctBlocks;
+
 static void bink_idct_c(int32_t *block)
 {
     int i;
     int temp[64];
 
+    ++g_idctBlocks;
     for (i = 0; i < 8; i++)
         bink_idct_col(&temp[i], &block[i]);
     for (i = 0; i < 8; i++) {
@@ -767,6 +770,8 @@ static void bink_idct_put_c(uint8_t *dest, int linesize, int32_t *block)
 {
     int i;
     int temp[64];
+
+    ++g_idctBlocks;
     for (i = 0; i < 8; i++)
         bink_idct_col(&temp[i], &block[i]);
     for (i = 0; i < 8; i++) {
@@ -774,6 +779,21 @@ static void bink_idct_put_c(uint8_t *dest, int linesize, int32_t *block)
     }
 }
 
+
+// A block with no AC coefficients needs no transform: the column pass leaves
+// only column zero, and the row pass repeats its value across every row. The
+// decoder already knows the coefficient count, so this is decided per block
+// without looking at the coefficients again.
+void PutDcBlock(uint8_t *dst, int stride, int32_t dc) {
+    const uint8_t value = uint8_t((dc + 0x7F) >> 8);
+    for (int y = 0; y < 8; ++y) std::memset(dst + y * stride, value, 8);
+}
+
+void AddDcBlock(uint8_t *dst, int stride, int32_t dc) {
+    const int value = (dc + 0x7F) >> 8;
+    for (int y = 0; y < 8; ++y)
+        for (int x = 0; x < 8; ++x) dst[y * stride + x] += value;
+}
 
 void CopyBlock(uint8_t *dst, const uint8_t *src, int stride) {
     for (int y = 0; y < 8; ++y) std::memcpy(dst + y * stride, src + y * stride, 8);
@@ -845,8 +865,14 @@ void DecodePlane(VideoState &s, Bits &bits, int index, bool chroma) {
                 Require(q >= 0 && q < 16, "invalid Bink DCT quantizer");
                 unquantize_dct_coeffs(block, type == INTRA_BLOCK ? bink_intra_quant[q] : bink_inter_quant[q],
                                       count, indices, bink_scan);
-                if (type == INTRA_BLOCK) bink_idct_put_c(dst, pitch, block);
-                else bink_idct_add_c(dst, pitch, block);
+                if (type == INTRA_BLOCK) {
+                    if (count == 0) PutDcBlock(dst, pitch, block[0]);
+                    else bink_idct_put_c(dst, pitch, block);
+                } else if (count == 0) {
+                    AddDcBlock(dst, pitch, block[0]);
+                } else {
+                    bink_idct_add_c(dst, pitch, block);
+                }
                 break;
             }
             case FILL_BLOCK: {
@@ -900,6 +926,45 @@ void DecodePlane(VideoState &s, Bits &bits, int index, bool chroma) {
 }
 
 uint8_t Clamp(int value) { return uint8_t(std::clamp(value, 0, 255)); }
+struct ChromaTerms {
+    int b, g, r;
+};
+ChromaTerms Chroma(uint8_t uByte, uint8_t vByte)
+{
+    const int u = int(uByte) - 128, v = int(vByte) - 128;
+    return {516 * u + 128, -100 * u - 208 * v + 128, 409 * v + 128};
+}
+void PutBgrx(uint8_t *dst, uint8_t y, ChromaTerms chroma)
+{
+    const int luma = 298 * std::max(int(y) - 16, 0);
+    dst[0] = Clamp((luma + chroma.b) >> 8);
+    dst[1] = Clamp((luma + chroma.g) >> 8);
+    dst[2] = Clamp((luma + chroma.r) >> 8);
+    dst[3] = 255;
+}
+// BIKi chroma is 4:2:0. One chroma sample supplies two luma pixels
+// on each of two rows, except at odd-sized frame edges.
+template<bool twoRows>
+void ConvertRows(const VideoState &s, unsigned y, uint8_t *dst)
+{
+    const auto *luma = s.planes[0].current.data() + y * s.planes[0].stride;
+    const auto *u = s.planes[1].current.data() + (y / 2) * s.planes[1].stride;
+    const auto *v = s.planes[2].current.data() + (y / 2) * s.planes[2].stride;
+    const auto put = [&](unsigned x, ChromaTerms c) {
+        PutBgrx(dst + 4 * x, luma[x], c);
+        if constexpr (twoRows)
+            PutBgrx(dst + 4 * (s.width + x), luma[s.planes[0].stride + x], c);
+    };
+    unsigned x = 0;
+    for (; x + 1 < s.width; x += 2) {
+        const auto c = Chroma(u[x / 2], v[x / 2]);
+        put(x, c);
+        put(x + 1, c);
+    }
+    if (x < s.width)
+        put(x, Chroma(u[x / 2], v[x / 2]));
+}
+
 void DecodeVideo(VideoState &s, const uint8_t *data, size_t bytes, Frame &frame) {
     Bits bits(data, bytes);
     if (s.alpha) { bits.Read(32); DecodePlane(s, bits, 3, false); }
@@ -908,24 +973,33 @@ void DecodeVideo(VideoState &s, const uint8_t *data, size_t bytes, Frame &frame)
     DecodePlane(s, bits, 2, true); // BIKi stores V before U.
     DecodePlane(s, bits, 1, true);
     frame.bgrx.resize(size_t(s.width) * s.height * 4);
-    for (unsigned y = 0; y < s.height; ++y) {
-        for (unsigned x = 0; x < s.width; ++x) {
-            int luma = std::max(int(s.planes[0].current[y * s.planes[0].stride + x]) - 16, 0);
-            int u = int(s.planes[1].current[(y / 2) * s.planes[1].stride + x / 2]) - 128;
-            int v = int(s.planes[2].current[(y / 2) * s.planes[2].stride + x / 2]) - 128;
-            uint8_t *dst = frame.bgrx.data() + (size_t(y) * s.width + x) * 4;
-            dst[0] = Clamp((298 * luma + 516 * u + 128) >> 8);
-            dst[1] = Clamp((298 * luma - 100 * u - 208 * v + 128) >> 8);
-            dst[2] = Clamp((298 * luma + 409 * v + 128) >> 8);
-            dst[3] = 255;
-        }
-    }
+    unsigned y = 0;
+    for (; y + 1 < s.height; y += 2)
+        ConvertRows<true>(s, y, frame.bgrx.data() + size_t(y) * s.width * 4);
+    if (y < s.height)
+        ConvertRows<false>(s, y, frame.bgrx.data() + size_t(y) * s.width * 4);
     for (Plane &plane : s.planes) plane.previous.swap(plane.current);
 }
 
 // Radix-2 complex FFT, unnormalised inverse. Bink uses only small fixed powers of two.
 constexpr double Pi = 3.14159265358979323846;
-void InverseFFT(std::vector<std::complex<double>> &a) {
+// Stage length 2h stores h weights at offset h-1. Keep the original
+// multiplication recurrence, so reuse does not change its rounding.
+void PrepareFFT(size_t n, std::vector<std::complex<double>> &weights) {
+    weights.resize(n - 1);
+    for (size_t length = 2; length <= n; length <<= 1) {
+        const size_t half = length / 2;
+        const double angle = 2 * Pi / length;
+        const std::complex<double> step(std::cos(angle), std::sin(angle));
+        std::complex<double> w(1, 0);
+        for (size_t j = 0; j < half; ++j) {
+            weights[half - 1 + j] = w;
+            w *= step;
+        }
+    }
+}
+void InverseFFT(std::vector<std::complex<double>> &a,
+                const std::vector<std::complex<double>> &weights) {
     size_t n = a.size();
     for (size_t i = 1, j = 0; i < n; ++i) {
         size_t bit = n >> 1;
@@ -934,14 +1008,12 @@ void InverseFFT(std::vector<std::complex<double>> &a) {
         if (i < j) std::swap(a[i], a[j]);
     }
     for (size_t length = 2; length <= n; length <<= 1) {
-        double angle = 2 * Pi / length;
-        std::complex<double> step(std::cos(angle), std::sin(angle));
+        const size_t half = length / 2;
+        const auto *stage = weights.data() + half - 1;
         for (size_t start = 0; start < n; start += length) {
-            std::complex<double> w(1, 0);
-            for (size_t j = 0; j < length / 2; ++j) {
-                auto even = a[start + j], odd = a[start + j + length / 2] * w;
-                a[start + j] = even + odd; a[start + j + length / 2] = even - odd;
-                w *= step;
+            for (size_t j = 0; j < half; ++j) {
+                auto even = a[start + j], odd = a[start + j + half] * stage[j];
+                a[start + j] = even + odd; a[start + j + half] = even - odd;
             }
         }
     }
@@ -953,7 +1025,7 @@ struct AudioState {
     float root = 0;
     std::vector<unsigned> bands;
     std::vector<float> previous[2];
-    std::vector<std::complex<double>> transform;
+    std::vector<std::complex<double>> transform, fftWeights, dctPhase;
     void Init(unsigned rate, unsigned count, bool useDct) {
         channels = count; dct = useDct; first = true;
         length = rate < 22050 ? 512 : (rate < 44100 ? 1024 : 2048);
@@ -973,6 +1045,12 @@ struct AudioState {
         bands[countBands] = length;
         for (unsigned i = 0; i < codedChannels; ++i) previous[i].assign(overlap, 0);
         transform.resize(dct ? length * 2 : length);
+        PrepareFFT(transform.size(), fftWeights);
+        dctPhase.resize(dct ? length - 1 : 0);
+        for (unsigned k = 1; k <= dctPhase.size(); ++k) {
+            const double angle = Pi * k / (2 * length);
+            dctPhase[k - 1] = {std::cos(angle), std::sin(angle)};
+        }
     }
     float Float(Bits &bits) {
         int exponent = bits.Read(5);
@@ -1006,8 +1084,7 @@ struct AudioState {
             // DCT III via the even, phase-shifted spectrum of a 2N-point FFT.
             transform[0] = 2 * c[0];
             for (unsigned k = 1; k < length; ++k) {
-                double angle = Pi * k / (2 * length);
-                transform[k] = double(c[k]) * std::complex<double>(std::cos(angle), std::sin(angle));
+                transform[k] = double(c[k]) * dctPhase[k - 1];
                 transform[2 * length - k] = std::conj(transform[k]);
             }
         } else {
@@ -1017,7 +1094,7 @@ struct AudioState {
                 transform[length - k] = std::conj(transform[k]);
             }
         }
-        InverseFFT(transform);
+        InverseFFT(transform, fftWeights);
         float scale = dct ? 1.0f / length : 0.5f;
         for (unsigned i = 0; i < length; ++i) c[i] = transform[i].real() * scale;
         return c;
@@ -1157,4 +1234,6 @@ bool Decoder::Decode(Frame &frame) {
 }
 const Info &Decoder::GetInfo() const { return impl->info; }
 const std::string &Decoder::Error() const { return impl->error; }
+unsigned IdctBlockCount() { return g_idctBlocks; }
+
 } // namespace Bink

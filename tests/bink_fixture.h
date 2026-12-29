@@ -65,17 +65,18 @@ std::vector<uint8_t> Video(unsigned width, unsigned height, unsigned type, uint8
     return bits.data;
 }
 // Constant non-zero DC audio exercises the inverse transform and overlap.
-std::vector<uint8_t> Audio(bool dct) {
+std::vector<uint8_t> Audio(bool dct, unsigned rate = 8000) {
     Writer bits;
-    unsigned length = dct ? 512 : 1024;
+    unsigned length = rate < 22050 ? 512 : rate < 44100 ? 1024 : 2048;
+    if (!dct) length *= 2;
     unsigned count = (length - length / 16) * (dct ? 2 : 1);
     bits.Write(count * 2, 32);
     if (dct) bits.Write(0, 2);
     for (unsigned ch = 0; ch < (dct ? 2u : 1u); ++ch) {
         bits.Write(23, 5); bits.Write(1, 23); bits.Write(0, 1); // 1.0
         bits.Write(23, 5); bits.Write(1, 23); bits.Write(ch, 1); // Nyquist/RDFT or first DCT AC
-        // RDFT effective sample rate is 16000; DCT is 8000.
-        unsigned bands = dct ? 18 : 22;
+        // This fixture supports 8 kHz and 44.1 kHz, both stereo.
+        unsigned bands = rate == 44100 ? 25 : (dct ? 18 : 22);
         for (unsigned i = 0; i < bands; ++i) bits.Write(0, 8);
         for (unsigned i = 2; i < length; i += 8) { bits.Write(0, 1); bits.Write(0, 4); }
     }
@@ -84,13 +85,13 @@ std::vector<uint8_t> Audio(bool dct) {
 }
 std::vector<uint8_t> Container(unsigned width, unsigned height,
                                std::vector<std::vector<uint8_t>> frames,
-                               int audioFlags = -1) {
+                               int audioFlags = -1, unsigned audioRate = 8000) {
     unsigned tracks = audioFlags < 0 ? 0 : 1;
     std::vector<uint8_t> data(44 + tracks * 12 + frames.size() * 4);
     std::memcpy(data.data(), "BIKi", 4);
     Put32(data, 8, frames.size()); Put32(data, 20, width); Put32(data, 24, height);
     Put32(data, 28, 30000); Put32(data, 32, 1001); Put32(data, 40, tracks);
-    if (tracks) { Put32(data, 44, 4096); Put32(data, 48, 8000 | unsigned(audioFlags) << 16); Put32(data, 52, 7); }
+    if (tracks) { Put32(data, 44, 4096); Put32(data, 48, audioRate | unsigned(audioFlags) << 16); Put32(data, 52, 7); }
     unsigned largest = 0;
     for (size_t i = 0; i < frames.size(); ++i) {
         largest = std::max(largest, unsigned(frames[i].size()));

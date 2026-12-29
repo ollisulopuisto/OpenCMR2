@@ -47,5 +47,9 @@ private:
     std::unique_ptr<Impl> impl;
 };
 
+// Blocks that ran the inverse DCT since the process started. Diagnostics and
+// tests only; decoding does not depend on it.
+unsigned IdctBlockCount();
+
 } // namespace Bink
 #endif
