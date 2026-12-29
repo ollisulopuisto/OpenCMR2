@@ -38,6 +38,7 @@ class IOSContract(unittest.TestCase):
         self.assertEqual(p['ios-device']['cacheVariables']['CMAKE_OSX_SYSROOT'], 'iphoneos')
         self.assertEqual(p['ios-device']['inherits'], 'ios-sim')
         self.assertEqual(p['ios-sim']['cacheVariables']['OPENCMR2_METALFX'], 'OFF')
+        self.assertEqual(p['ios-device']['cacheVariables']['OPENCMR2_METALFX'], 'ON')
         self.assertEqual(p['ios-device-xcode']['generator'], 'Xcode')
         self.assertEqual(p['ios-device-xcode']['cacheVariables']['OPENCMR2_IOS_SIGNING'], 'ON')
 

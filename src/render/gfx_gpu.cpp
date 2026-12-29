@@ -21,6 +21,7 @@
 #include "port/sys.h"
 #include "render/presentation.h"
 #include "render/gpu_startup_options.h"
+#include "render/render_scale.h"
 #include "render/dust_volume_math.h"
 #include "render/postprocess_pass.h"
 #include "render/frame_plan.h"
@@ -271,6 +272,8 @@ struct Executor : GfxExecutor {
     SDL_GPUTexture *shadowDepth = nullptr; // depth buffer for the shadow pass
     SDL_GPUGraphicsPipeline *shadowPipeline = nullptr;  // depth-only shadow pass
     int backWidth = 0, backHeight = 0;
+    int windowWidth = 0, windowHeight = 0;
+    int renderScale = 100;
     SDL_GPUTextureFormat colorFormat = SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
     SDL_GPUTextureFormat depthFormat = SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT;
     SDL_GPUBuffer *vertexBuffer = nullptr, *indexBuffer = nullptr;
@@ -712,7 +715,16 @@ struct Executor : GfxExecutor {
     {
         if (device == NULL && !CreateDevice())
             return false;
-        if (backColor == NULL || backWidth != width || backHeight != height) {
+        const int nextScale = RenderScale_Clamp(Sys_GetOption("video.render_scale", 100));
+        const int renderWidth = RenderScale_Dim(width, nextScale);
+        const int renderHeight = RenderScale_Dim(height, nextScale);
+        if (nextScale != renderScale || windowWidth != width || windowHeight != height)
+            Sys_Log("options: render_scale=%d%% (%dx%d -> %dx%d)",
+                    nextScale, width, height, renderWidth, renderHeight);
+        renderScale = nextScale;
+        windowWidth = width;
+        windowHeight = height;
+        if (backColor == NULL || backWidth != renderWidth || backHeight != renderHeight) {
             SDL_WaitForGPUIdle(device);
             SDL_ReleaseGPUTexture(device, dustCompositeTarget);
             dustCompositeTarget = nullptr;
@@ -746,38 +758,38 @@ struct Executor : GfxExecutor {
             SDL_ReleaseGPUTexture(device, shadowDepth);
             shadowMap = NULL;
             shadowDepth = NULL;
-            backColor = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, width, height, 1, 1,
+            backColor = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, renderWidth, renderHeight, 1, 1,
                                       SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-            backDepth = CreateTexture(SDL_GPU_TEXTURETYPE_2D, depthFormat, width, height, 1, 1,
+            backDepth = CreateTexture(SDL_GPU_TEXTURETYPE_2D, depthFormat, renderWidth, renderHeight, 1, 1,
                 SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET |
                 (sampledDepth ? SDL_GPU_TEXTUREUSAGE_SAMPLER : 0));
-            backdrop = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, width, height, 1, 1,
+            backdrop = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, renderWidth, renderHeight, 1, 1,
                                      SDL_GPU_TEXTUREUSAGE_SAMPLER);
-            motionBlurPrevious = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, width, height, 1, 1,
+            motionBlurPrevious = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, renderWidth, renderHeight, 1, 1,
                                                SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-            motionBlurPreviousB = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, width, height, 1, 1,
+            motionBlurPreviousB = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, renderWidth, renderHeight, 1, 1,
                                                SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-            motionBlurTemp = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, width, height, 1, 1,
+            motionBlurTemp = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, renderWidth, renderHeight, 1, 1,
                                            SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
             // Bloom bright/blur run at half resolution: the four blur passes drop to a
             // quarter of the pixels, and the composite upsamples with a linear filter.
-            bloomBuf1 = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, (width + 1) / 2, (height + 1) / 2, 1, 1,
+            bloomBuf1 = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, (renderWidth + 1) / 2, (renderHeight + 1) / 2, 1, 1,
                                       SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-            bloomBuf2 = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, (width + 1) / 2, (height + 1) / 2, 1, 1,
+            bloomBuf2 = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, (renderWidth + 1) / 2, (renderHeight + 1) / 2, 1, 1,
                                       SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-            gradingTarget = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, width, height, 1, 1,
+            gradingTarget = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, renderWidth, renderHeight, 1, 1,
                 SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-            dofBuf1 = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, width, height, 1, 1,
+            dofBuf1 = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, renderWidth, renderHeight, 1, 1,
                                     SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-            godRaysBuf1 = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, width, height, 1, 1,
+            godRaysBuf1 = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, renderWidth, renderHeight, 1, 1,
                                         SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-            fogBuf1 = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, width, height, 1, 1,
+            fogBuf1 = CreateTexture(SDL_GPU_TEXTURETYPE_2D, colorFormat, renderWidth, renderHeight, 1, 1,
                                     SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
             // Shadow map is created lazily when shadows are first enabled,
             // because D24_UNORM_S8_UINT + sampler is not valid on Metal.
             shadowMap = NULL;
-            backWidth = width;
-            backHeight = height;
+            backWidth = renderWidth;
+            backHeight = renderHeight;
             if (backColor == NULL || backDepth == NULL || backdrop == NULL ||
                 motionBlurPrevious == NULL || motionBlurPreviousB == NULL || motionBlurTemp == NULL ||
                 bloomBuf1 == NULL || bloomBuf2 == NULL ||
@@ -793,7 +805,7 @@ struct Executor : GfxExecutor {
 
     void SetFullscreen(bool fullscreen) override
     {
-        Gfx_SetWindowMode(window, fullscreen, backWidth, backHeight);
+        Gfx_SetWindowMode(window, fullscreen, windowWidth, windowHeight);
     }
 
     // Builds the sun's view and projection matrices for shadow mapping: a

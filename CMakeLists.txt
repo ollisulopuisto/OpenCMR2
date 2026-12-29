@@ -44,7 +44,7 @@ set(CMAKE_C_STANDARD 99)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # OpenCMR2's maintained extension is confined to the pinned vendored Metal backend.
-option(OPENCMR2_METALFX "Build the optional SDL MetalFX spatial extension on macOS" ${APPLE})
+option(OPENCMR2_METALFX "Build the optional SDL MetalFX spatial extension on Apple platforms" ${APPLE})
 # The standalone probe is diagnostic, not a prerequisite for the game. A
 # broken/missing Objective-C++ toolchain must not break ordinary configuration.
 option(OPENCMR2_METALFX_PROBE "Compile the standalone Objective-C++ MetalFX probe" OFF)
@@ -138,9 +138,13 @@ if(NOT TARGET SDL3::SDL3)
                 ${CMAKE_SOURCE_DIR}/cmake/metalfx/patch_sdl.py ${CMAKE_SOURCE_DIR}/cmake/metalfx/SDL_metalfx.m.inc)
             add_subdirectory(${sdl3_SOURCE_DIR} ${sdl3_BINARY_DIR} EXCLUDE_FROM_ALL)
         endif()
-        # SDK symbols exist only on macOS13+. Weak-link to preserve ordinary
+        # SDK symbols exist only on macOS 13+ / iOS 16+. Weak-link to preserve ordinary
         # rendering on the project's older deployment targets; @available guards use.
-        target_link_options(SDL3-shared PRIVATE "SHELL:-weak_framework MetalFX")
+        if(TARGET SDL3-shared)
+            target_link_options(SDL3-shared PRIVATE "SHELL:-weak_framework MetalFX")
+        elseif(TARGET SDL3-static)
+            target_link_options(SDL3-static PUBLIC "SHELL:-weak_framework MetalFX")
+        endif()
     else()
         FetchContent_MakeAvailable(SDL3)
     endif()

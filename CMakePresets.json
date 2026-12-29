@@ -60,7 +60,7 @@
     {
       "name": "ios-device", "inherits": "ios-sim",
       "displayName": "iOS device, arm64 (unsigned, not directly installable)",
-      "cacheVariables": { "CMAKE_OSX_SYSROOT": "iphoneos" }
+      "cacheVariables": { "CMAKE_OSX_SYSROOT": "iphoneos", "OPENCMR2_METALFX": "ON" }
     },
     {
       "name": "ios-device-xcode", "inherits": "ios-device", "generator": "Xcode",
