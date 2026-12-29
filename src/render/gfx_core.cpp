@@ -148,6 +148,9 @@ VertexBox BoxOf(const GfxVertex *v, DWORD count)
     return b;
 }
 
+struct ClipPlane { float nx, ny, nz, d; };
+ClipPlane s_clipPlanes[6];
+
 void UpdateClipInputs()
 {
     GfxMatrix wv;
@@ -163,6 +166,14 @@ void UpdateClipInputs()
             o[r * 4 + c] = a[r * 4 + 0] * p[0 * 4 + c] + a[r * 4 + 1] * p[1 * 4 + c] + a[r * 4 + 2] * p[2 * 4 + c] + a[r * 4 + 3] * p[3 * 4 + c];
     s_clipKx = 1.0f + 8.0f / (float)std::max<DWORD>(1, s_state.viewport.width);
     s_clipKy = 1.0f + 8.0f / (float)std::max<DWORD>(1, s_state.viewport.height);
+    const float *q = &s_clipMatrix._11, kx = s_clipKx, ky = s_clipKy;
+    const float eps = 0.01f, zFar = 1.0f + 1e-4f;
+    s_clipPlanes[0] = {  q[0] - kx * q[3],    q[4] - kx * q[7],    q[8] - kx * q[11],    q[12] - kx * q[15] - eps };
+    s_clipPlanes[1] = { -q[0] - kx * q[3],   -q[4] - kx * q[7],   -q[8] - kx * q[11],   -q[12] - kx * q[15] - eps };
+    s_clipPlanes[2] = {  q[1] - ky * q[3],    q[5] - ky * q[7],    q[9] - ky * q[11],    q[13] - ky * q[15] - eps };
+    s_clipPlanes[3] = { -q[1] - ky * q[3],   -q[5] - ky * q[7],   -q[9] - ky * q[11],   -q[13] - ky * q[15] - eps };
+    s_clipPlanes[4] = { -q[2] - q[3],        -q[6] - q[7],        -q[10] - q[11],       -q[14] - q[15] - eps };
+    s_clipPlanes[5] = {  q[2] - zFar * q[3],  q[6] - zFar * q[7],  q[10] - zFar * q[11], q[14] - zFar * q[15] - eps };
     s_clipDirty = false;
 }
 
@@ -170,26 +181,16 @@ bool BoxOutsideClip(const VertexBox &b)
 {
     if (s_clipDirty)
         UpdateClipInputs();
-    const float kx = s_clipKx, ky = s_clipKy;
-    const float eps = 0.01f, depthMargin = 1e-4f;
-    unsigned outside = 0x3f;   // planes every corner so far is outside of
-    for (int i = 0; i < 8 && outside; i++) {
-        const float x = (i & 1) ? b.hi[0] : b.lo[0], y = (i & 2) ? b.hi[1] : b.lo[1], z = (i & 4) ? b.hi[2] : b.lo[2];
-        const float *q = &s_clipMatrix._11;
-        const float cx = x * q[0] + y * q[4] + z * q[8] + q[12];
-        const float cy = x * q[1] + y * q[5] + z * q[9] + q[13];
-        const float cz = x * q[2] + y * q[6] + z * q[10] + q[14];
-        const float cw = x * q[3] + y * q[7] + z * q[11] + q[15];
-        unsigned here = 0;
-        if (cx - kx * cw - eps > 0) here |= 1;
-        if (-cx - kx * cw - eps > 0) here |= 2;
-        if (cy - ky * cw - eps > 0) here |= 4;
-        if (-cy - ky * cw - eps > 0) here |= 8;
-        if (-cz - cw - eps > 0) here |= 16;
-        if (cz - (1.0f + depthMargin) * cw - eps > 0) here |= 32;
-        outside &= here;
+    // An AABB is wholly outside a half-space iff the corner minimizing the plane normal is outside.
+    for (int i = 0; i < 6; i++) {
+        const ClipPlane &pl = s_clipPlanes[i];
+        const float x = pl.nx > 0.0f ? b.lo[0] : b.hi[0];
+        const float y = pl.ny > 0.0f ? b.lo[1] : b.hi[1];
+        const float z = pl.nz > 0.0f ? b.lo[2] : b.hi[2];
+        if (x * pl.nx + y * pl.ny + z * pl.nz + pl.d > 0.0f)
+            return true;
     }
-    return outside != 0;
+    return false;
 }
 
 // True when the draw would put no fragment on the target (see above).
