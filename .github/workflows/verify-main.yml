@@ -10,6 +10,8 @@ name: verify-main
 # Windows runs here for pull requests and main alike: the build workflow has it
 # only for tags and manual runs, and on 2026-12-23 main did not compile there and
 # rejected every prepared scenery pack, unnoticed.
+# iOS/iPadOS is compiled here for the device and the simulator (one app for both
+# iPhone and iPad), unsigned and without tests: nothing else in CI builds it.
 # No packaging, no artifacts, no caches: this workflow stays within the free
 # tier for public repositories on standard GitHub-hosted runners
 # (docs.github.com/billing - "GitHub Actions usage is free for ... public
@@ -74,6 +76,24 @@ jobs:
       - run: cmake --preset macos -DOPENCMR2_VENDORED_SDL=ON
       - run: cmake --build --preset macos
       - run: ctest --timeout 120 --preset macos
+      # In this job, not its own: GitHub is short of Mac runners, and a second
+      # Mac job per PR was cancelled three times without getting one. Runs even
+      # when the macOS steps fail. Only the device build has MetalFX.
+      # iOS cannot build this tool for itself; macOS above keeps testing its own copy.
+      - run: brew install spirv-cross
+        if: ${{ !cancelled() }}
+      - name: iOS device build
+        if: ${{ !cancelled() }}
+        run: |
+          cmake --preset ios-device
+          cmake --build --preset ios-device
+          xcrun vtool -show-build build/ios-device/src/opencmr2.app/opencmr2 | grep -E 'platform IOS$'
+      - name: iOS simulator build
+        if: ${{ !cancelled() }}
+        run: |
+          cmake --preset ios-sim
+          cmake --build --preset ios-sim
+          xcrun vtool -show-build build/ios-sim/src/opencmr2.app/opencmr2 | grep -E 'platform IOSSIMULATOR$'
 
   windows:
     timeout-minutes: 60
