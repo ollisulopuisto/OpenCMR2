@@ -79,6 +79,9 @@ jobs:
       # In this job, not its own: GitHub is short of Mac runners, and a second
       # Mac job per PR was cancelled three times without getting one. Runs even
       # when the macOS steps fail. Only the device build has MetalFX.
+      # iOS cannot build this tool for itself; macOS above keeps testing its own copy.
+      - run: brew install spirv-cross
+        if: ${{ !cancelled() }}
       - name: iOS device build
         if: ${{ !cancelled() }}
         run: |
