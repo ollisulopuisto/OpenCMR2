@@ -76,21 +76,20 @@ jobs:
       - run: cmake --preset macos -DOPENCMR2_VENDORED_SDL=ON
       - run: cmake --build --preset macos
       - run: ctest --timeout 120 --preset macos
-
-  ios:
-    timeout-minutes: 60
-    runs-on: macos-15
-    steps:
-      - run: brew install ninja glslang
-      - uses: actions/checkout@v4
-      # SDL3 and spirv-cross are fetched. The presets differ: only the device build has MetalFX.
-      - run: cmake --preset ios-device
-      - run: cmake --build --preset ios-device
-      - run: cmake --preset ios-sim
-      - run: cmake --build --preset ios-sim
-      - name: Check that the apps are for iOS
+      # In this job, not its own: GitHub is short of Mac runners, and a second
+      # Mac job per PR was cancelled three times without getting one. Runs even
+      # when the macOS steps fail. Only the device build has MetalFX.
+      - name: iOS device build
+        if: ${{ !cancelled() }}
         run: |
+          cmake --preset ios-device
+          cmake --build --preset ios-device
           xcrun vtool -show-build build/ios-device/src/opencmr2.app/opencmr2 | grep -E 'platform IOS$'
+      - name: iOS simulator build
+        if: ${{ !cancelled() }}
+        run: |
+          cmake --preset ios-sim
+          cmake --build --preset ios-sim
           xcrun vtool -show-build build/ios-sim/src/opencmr2.app/opencmr2 | grep -E 'platform IOSSIMULATOR$'
 
   windows:
