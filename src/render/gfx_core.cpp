@@ -1382,6 +1382,22 @@ extern "C" GfxTexture *Gfx_GetCubeFace(GfxTexture *cube, int face)
     return cube->faceViews[face] != NULL ? cube->faceViews[face] : cube;
 }
 
+// The executor has uploaded the texture: its mip levels below the top are only
+// read again if something locks one, which allocates it back. A game keeps
+// hundreds of textures resident, so those levels are a quarter of their memory.
+// Staging, render-target and cube textures keep every level: their CPU copy is
+// what the game reads back or copies from.
+void Gfx_TextureUploaded(GfxTexture *texture)
+{
+    if (texture == NULL || texture->cube != NULL || texture->mipLevels <= 1)
+        return;
+    if (texture->flags & (GFX_TEXTURE_STAGING | GFX_TEXTURE_RENDER_TARGET | GFX_TEXTURE_CUBE))
+        return;
+    for (int f = 0; f < 6; f++)
+        for (int m = 1; m < texture->mipLevels; m++)
+            std::vector<uint8_t>().swap(texture->levels[f][m]);
+}
+
 extern "C" BOOL Gfx_LockTexture(GfxTexture *texture, int face, int mip, GfxLockedRect *out)
 {
     if (texture == NULL)
@@ -1390,8 +1406,12 @@ extern "C" BOOL Gfx_LockTexture(GfxTexture *texture, int face, int mip, GfxLocke
         face = texture->face;
         texture = texture->cube;
     }
-    if (mip < 0 || mip >= texture->mipLevels || face < 0 || face > 5 || texture->levels[face][mip].empty())
+    if (mip < 0 || mip >= texture->mipLevels || face < 0 || face > 5)
         return FALSE;
+    // A level freed after its upload comes back when something locks it.
+    if (texture->levels[face][mip].empty())
+        texture->levels[face][mip].assign(
+            Gfx_LevelSize(texture->format, std::max(1, texture->width >> mip), std::max(1, texture->height >> mip), NULL), 0);
     if (texture->renderedTo && s_executor != NULL) {
         s_executor->ReadTexture(texture);
         texture->renderedTo = false;
@@ -1623,8 +1643,10 @@ struct NullExecutor : GfxExecutor {
     void Execute(GfxFrame &, std::vector<GfxTexture *> &textures, GfxReadback &readback, bool present, bool,
                  bool) override
     {
-        for (GfxTexture *t : textures)
+        for (GfxTexture *t : textures) {
             t->dirty = false;
+            Gfx_TextureUploaded(t);
+        }
         if (present && readback.requested) {
             readback.pixels.assign((size_t)readback.width * readback.height, 0xff000000);
             readback.readyWidth = readback.width;

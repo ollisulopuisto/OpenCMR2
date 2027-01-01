@@ -710,7 +710,9 @@ struct Executor : GfxExecutor {
                 int w = std::max(1, t->width >> m), h = std::max(1, t->height >> m);
                 const std::vector<uint8_t> &cpu = t->levels[f][m];
                 if (cpu.empty()) {
-                    gl.TexImage2D(face, m, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
+                    // A level freed after its upload: keep what the GPU has.
+                    if (!g->specified)
+                        gl.TexImage2D(face, m, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
                     continue;
                 }
                 ConvertLevel(t, g, cpu.data(), w, h, level);
@@ -732,6 +734,7 @@ struct Executor : GfxExecutor {
                 continue;
             Upload(t, Ensure(t));
             t->dirty = false;
+            Gfx_TextureUploaded(t);
         }
     }
 

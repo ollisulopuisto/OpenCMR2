@@ -1105,7 +1105,8 @@ struct Executor : GfxExecutor {
             int faces = (t->flags & GFX_TEXTURE_CUBE) ? 6 : 1;
             for (int f = 0; f < faces; f++)
                 for (int m = 0; m < t->mipLevels; m++)
-                    total += UploadSize(t, g, std::max(1, t->width >> m), std::max(1, t->height >> m));
+                    if (!t->levels[f][m].empty())   // freed after its upload; the GPU keeps it
+                        total += UploadSize(t, g, std::max(1, t->width >> m), std::max(1, t->height >> m));
         }
         if (total == 0)
             return;
@@ -1126,6 +1127,8 @@ struct Executor : GfxExecutor {
             int faces = (t->flags & GFX_TEXTURE_CUBE) ? 6 : 1;
             for (int f = 0; f < faces; f++) {
                 for (int m = 0; m < t->mipLevels; m++) {
+                    if (t->levels[f][m].empty())
+                        continue;
                     int w = std::max(1, t->width >> m), h = std::max(1, t->height >> m);
                     ConvertLevel(t, g, t->levels[f][m].data(), w, h, map + offset);
                     pending.push_back({ g->texture, f, m, w, h, offset });
@@ -1133,6 +1136,7 @@ struct Executor : GfxExecutor {
                 }
             }
             t->dirty = false;
+            Gfx_TextureUploaded(t);
         }
         SDL_UnmapGPUTransferBuffer(device, tb);
         SDL_GPUCopyPass *copy = BeginCopyPass(cmd, "upload textures");
