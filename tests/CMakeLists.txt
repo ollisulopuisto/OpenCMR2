@@ -45,6 +45,7 @@ add_test(NAME movie_playback COMMAND movie_playback_test)
 add_executable(texture_mips_test texture_mips.cpp
     ${PROJECT_SOURCE_DIR}/src/diagnostics/observer.cpp
     ${PROJECT_SOURCE_DIR}/src/render/gfx_core.cpp ${PROJECT_SOURCE_DIR}/src/render/touch_overlay.cpp ${PROJECT_SOURCE_DIR}/src/render/touch_overlay_shapes.cpp ${CMAKE_CURRENT_SOURCE_DIR}/touch_input_stub.cpp)
+target_include_directories(texture_mips_test PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(texture_mips_test PRIVATE SDL3::SDL3)
 add_test(NAME texture_mips COMMAND texture_mips_test)
 

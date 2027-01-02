@@ -33,7 +33,11 @@ static size_t Held(GfxTexture *t) {
 }
 
 int main() {
+#ifdef _WIN32
+    _putenv_s("OPENCMR2_HEADLESS", "1");
+#else
     setenv("OPENCMR2_HEADLESS", "1", 1);
+#endif
     Gfx_SetVideoMode(640, 480, FALSE);
 
     GfxTexture *t = Gfx_CreateTexture(64, 64, GFX_FORMAT_BGRA8, 7, 0);
