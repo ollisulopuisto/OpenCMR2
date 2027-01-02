@@ -243,6 +243,22 @@ struct GfxExecutor {
 
 GfxExecutor *Gfx_CreateGpuExecutor(void);
 GfxExecutor *Gfx_CreateNullExecutor(void);
+// Called by an executor once a texture's levels are on the GPU: the levels
+// below the top are only read again if something locks one, which allocates it
+// back. A game keeps hundreds of textures resident, so those levels are a
+// quarter of their memory. Staging, render-target and cube textures keep every
+// level: their CPU copy is what the game reads back or copies from. Inline, so a
+// test that compiles one executor against gfx_core does not need to link it.
+inline void Gfx_TextureUploaded(GfxTexture *texture)
+{
+    if (texture == NULL || texture->cube != NULL || texture->mipLevels <= 1)
+        return;
+    if (texture->flags & (GFX_TEXTURE_STAGING | GFX_TEXTURE_RENDER_TARGET | GFX_TEXTURE_CUBE))
+        return;
+    for (int f = 0; f < 6; f++)
+        for (int m = 1; m < texture->mipLevels; m++)
+            std::vector<uint8_t>().swap(texture->levels[f][m]);
+}
 // Tests: from here on the recorded frames go to this executor (Gfx_Shutdown deletes it). The game never calls it.
 void Gfx_UseExecutor(GfxExecutor *executor);
 // Whether SDL_GPU has a hardware device on this system (gfx_gpu.cpp).
