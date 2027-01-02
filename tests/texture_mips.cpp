@@ -15,10 +15,12 @@
 
 extern "C" unsigned int Sys_GetTicksPrecise(void) { return 0; }
 extern "C" void Sys_Log(const char *, ...) {}
-extern "C" void Input_SetTouchPicture(int, int, BOOL) {}
 extern "C" void *Sys_GetDesktopSize(void) { return nullptr; }
 int Platform_GetSettingInt(const char *, int value) { return value; }
 const char *Platform_GetSetting(const char *, const char *value) { return value; }
+
+// The null executor is the one under test; no GPU device is created.
+GfxExecutor *Gfx_CreateGpuExecutor() { return nullptr; }
 
 static int failures = 0;
 #define CHECK(cond) do { if (!(cond)) { failures++; printf("FAIL line %d: %s\n", __LINE__, #cond); } } while (0)
