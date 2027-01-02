@@ -1508,6 +1508,12 @@ extern "C" void Gfx_GenerateMipmaps(GfxTexture *texture)
     texture = Root(texture);
     if (texture == NULL || (texture->format != GFX_FORMAT_BGRX8 && texture->format != GFX_FORMAT_BGRA8))
         return;
+    // An uploaded texture has let go of its mip levels, and this generates into
+    // them: bring back any that are gone rather than write through a null pointer.
+    for (int m = 0; m < texture->mipLevels; m++)
+        if (texture->levels[0][m].empty())
+            texture->levels[0][m].assign(
+                Gfx_LevelSize(texture->format, std::max(1, texture->width >> m), std::max(1, texture->height >> m), NULL), 0);
     for (int m = 1; m < texture->mipLevels; m++) {
         int sw = std::max(1, texture->width >> (m - 1)), sh = std::max(1, texture->height >> (m - 1));
         int dw = std::max(1, texture->width >> m), dh = std::max(1, texture->height >> m);
