@@ -75,6 +75,13 @@ int main() {
     Gfx_UnlockTexture(t, 0, 2);
     CHECK(t->dirty);
 
+    // Generating mipmaps on an uploaded texture writes into levels that are no
+    // longer held: they have to come back rather than be written through null.
+    Gfx_GenerateMipmaps(t);
+    CHECK(t->levels[0][1].size() == (size_t)32 * 32 * 4);
+    CHECK(t->levels[0][6].size() == (size_t)1 * 1 * 4);
+    CHECK(t->dirty);
+
     printf("mipmapped 64x64 held %zu bytes before the frame and %zu after\n", full, after);
     if (failures)
         printf("FAILED (%d)\n", failures);
